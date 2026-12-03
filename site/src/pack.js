@@ -1,6 +1,6 @@
 const PACK = (() => {
   const W = WORLD;
-  const draw = body => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#e6e8eb" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`);
+  const draw = body => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#8a8f98" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`);
   const DEF = {
     water: ['Water', '<path d="M27 8h10v7l5 8v29a4 4 0 0 1-4 4H26a4 4 0 0 1-4-4V23l5-8zM22 30h20M22 44h20"/>'],
     burger: ['Burger', '<path d="M10 28c0-11 10-16 22-16s22 5 22 16zM10 36h44M12 43h40v3a7 7 0 0 1-7 7H19a7 7 0 0 1-7-7zM24 20h.1M33 18h.1M41 22h.1"/>'],
