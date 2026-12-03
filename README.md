@@ -10,8 +10,8 @@
 <h3 align="center">Clothing System</h3>
 
 <p align="center">
-A Windows app that fixes FiveM clothing packs, makes them lighter, takes a picture of every piece, and exports a clothing
-script for your server.
+A Windows app that optimises FiveM clothing packs: smaller textures, fewer collections, and crash checks. It also takes
+a picture of every piece and exports a clothing script for your server.
 </p>
 
 <p align="center">
@@ -26,6 +26,28 @@ script for your server.
 </p>
 
 ![The Library in PureFX](docs/images/library.webp)
+
+## Optimise your FiveM clothing packs
+
+Big add-on clothing packs (`.ydd`, `.ytd`, `.ymt`) make players load slowly, eat video memory, and can crash the game.
+PureFX optimises both the textures and the models:
+
+- **Smaller textures.** Cap every texture at 4096, 2048, 1024 or 512 px, and compress them: BC7 with no visible change,
+  or DXT5 and DXT1 for the smallest packs.
+- **Textures hidden inside models shrunk too.** Many packs store uncompressed textures inside the model files
+  themselves; PureFX resizes and compresses those like any other texture.
+- **Missing mip levels added.** Textures without them flicker and cost streaming.
+- **Fewer collections.** Packs are combined into as few collections as possible, because too many add-on collections
+  on one body crash players while they load in. Every piece keeps its number on later exports, so saved outfits stay
+  right.
+- **Big resources split** into 5, 2 or 1 GB parts, so the server starts faster.
+- **Broken models fixed.** Model parts too big to draw in full (over 65,535 indices) are split, and badges, zip pulls
+  and hems that spike out when the arm moves get the weights of the cloth around them.
+- **Crash checks before your players find them:** too many collections per body, more than 512 alternate variations
+  in a pack, files over 16 MiB, files your server's game build can't load, texture names the game would lose, compressed
+  textures with sides that aren't a multiple of 4, and missing models or colours.
+- **Heavy models flagged.** Models with more detail than their type needs (for example over 40,000 points for a top)
+  are listed, so you can replace them. PureFX doesn't reduce model detail yet.
 
 ## Please read this first
 
@@ -45,7 +67,7 @@ Your reports and pull requests are how it gets better. If something works for yo
 - **Adds clothing from any release:** folders, zip, rar, 7z, oiv, `.rpf` files, XML exports, and files made for GTA V Enhanced.
 - **Finds problems:** pieces in the wrong slot, shorts without legs, duplicates, empty pieces, police and fire clothing. You
   decide what happens to each one.
-- **Makes packs lighter:** joins collections and fixes textures. Pieces keep their numbers on later exports.
+- **Optimises packs:** see above.
 - **Fits arms and undershirts** to tops, so skin does not poke through.
 - **Takes a picture of every piece** and shows it on a character in 3D, with animations.
 - **Exports a run-ready setup:** the packs, the items, the pictures and the clothing script. For GTA V Legacy, and a copy
