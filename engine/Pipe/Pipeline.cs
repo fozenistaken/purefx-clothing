@@ -57,7 +57,7 @@ namespace ArmFit.Pipe
             // layout.json of the last export: every shirt and arm in it keeps its collection and number. A path that does not
             // exist yet starts a new one. Empty = no layout is kept. Example: "layout.json" in the project folder
             public string Layout { get; set; }
-            // pack torsos ("collection:index") the arm check may pick. Women: empty = every torso found in the packs
+            // pack torsos ("collection:index") the arm check may pick. Empty = every custom torso found in the packs
             public List<string> CustomArms { get; set; }
             // tops whose movement is repaired before they are fitted. Example: ["f:my_pack_f1:25"]
             public List<string> Repair { get; set; }
@@ -78,13 +78,18 @@ namespace ArmFit.Pipe
         static readonly HashSet<string> Optional = new(StringComparer.OrdinalIgnoreCase);   // small-V tops: optional T-shirt only
         static BodyFacts Body => BodyFacts.Of(G);
         static bool OpenNeck(string st) => st != "t";
+        const double CustomFrom = 10000, PokeFrom = 300;
+        static List<string> packArms;
         static List<string> PackArms()
         {
-            if (C.CustomArms != null || !Body.Women) return C.CustomArms ?? new();
+            if (C.CustomArms != null) return C.CustomArms;
+            if (packArms != null) return packArms;
             var ours = C.TorsoCollection.TrimEnd("0123456789".ToCharArray());
             var skip = (C.SkipTorsos ?? new()).Select(s => { int colon = s.LastIndexOf(':'); var n = s[(colon + 1)..].Split('-').Select(int.Parse).ToArray(); return (coll: s[..colon], from: n[0], to: n[^1]); }).ToList();
-            return Catalog.PackTorsos(G).Where(x => !x.coll.StartsWith(ours, StringComparison.OrdinalIgnoreCase) && !skip.Any(s => s.coll.Equals(x.coll, StringComparison.OrdinalIgnoreCase) && x.index >= s.from && x.index <= s.to))
-                .Select(x => $"{x.coll}:{x.index}").ToList();
+            var rows = CustomTorsos.Find(G, Catalog.PackTorsos(G).Where(x => !x.coll.StartsWith(ours, StringComparison.OrdinalIgnoreCase) && !skip.Any(s => s.coll.Equals(x.coll, StringComparison.OrdinalIgnoreCase) && x.index >= s.from && x.index <= s.to)), Path.Combine(W, "arms", "pack_torsos.json"));
+            packArms = rows.Where(r => r.Left == null).Select(r => r.Key).ToList();
+            Log($"custom torsos: {packArms.Count} of {rows.Count} in the packs; " + string.Join(", ", rows.Where(r => r.Left != null).GroupBy(r => r.Left.StartsWith("a fitted copy") ? "fitted copies" : r.Left).Select(g => $"{g.Count()} {g.Key}")));
+            return packArms;
         }
 
         static string Tpl(string st) => st == "t" ? Body.Tee : st == "c" ? Body.Crop : Body.ButtonUp;
@@ -1028,9 +1033,9 @@ namespace ArmFit.Pipe
                     var best = rough.ToDictionary(x => x.Key, x => x.Value.OrderBy(y => y.Value).Take(5).Select(y => y.Key).Append("body").Append("thinv").ToHashSet());
                     foreach (var c in mine.Where(c => c != "cur")) wanted[c] = group.keys.Where(k => best.TryGetValue(k, out var f) && f.Contains(c)).ToList();
                 }
-                foreach (var c in mine)
+                foreach (var c in mine.Where(c => group.bin != null || C.CustomArms != null || !custom.ContainsKey(c)).ToList().Concat(Tried()))
                 {
-                    var kj = c == "cur" ? kjCur : group.bin == null ? kjAll : Kj(wanted[c], $"keys_{c.Replace(':', '_')}{group.name}{only}.json");
+                    var kj = c == "cur" ? kjCur : group.bin == null && wanted[c].Count == group.keys.Count ? kjAll : Kj(wanted[c], $"keys_{c.Replace(':', '_')}{group.name}{only}.json");
                     foreach (var (key, hole, poke, _) in Scores(c, group, wanted[c], kj, C.Poses, ""))
                     {
                         if (!cost.TryGetValue(key, out var m)) cost[key] = m = new();
@@ -1039,11 +1044,26 @@ namespace ArmFit.Pipe
                         pm[c] = poke;
                     }
                 }
+                IEnumerable<string> Tried()
+                {
+                    if (group.bin != null || C.CustomArms != null || custom.Count == 0) yield break;
+                    var poor = group.keys.Where(k => cost.TryGetValue(k, out var m) && m.Values.Min() > CustomFrom).ToList(); var all = Kj(poor, $"keys_custom{only}.json");
+                    var rough = new Dictionary<string, Dictionary<string, double>>();
+                    foreach (var c in custom.Keys)
+                        foreach (var (key, hole, poke, _) in Scores(c, group, poor, all, C.PosesCalm, "rough_"))
+                        { if (!rough.TryGetValue(key, out var r)) rough[key] = r = new(); r[c] = hole + 3 * poke; }
+                    var best = rough.ToDictionary(x => x.Key, x => x.Value.OrderBy(y => y.Value).Take(3).Select(y => y.Key).ToHashSet());
+                    foreach (var c in custom.Keys) { wanted[c] = poor.Where(k => best.TryGetValue(k, out var f) && f.Contains(c)).ToList(); yield return c; }
+                }
             }
+            var showing = new Dictionary<string, string>();
             foreach (var k in ks)
             {
-                if (!cost.TryGetValue(k, out var c) || c.Count == 0) continue;
-                var pk = pokes[k]; double pmin = pk.Values.Min();
+                if (!cost.TryGetValue(k, out var scored) || scored.Count == 0) continue;
+                bool auto = !Body.Women && C.CustomArms == null;
+                var c = auto ? scored.Where(x => !custom.ContainsKey(x.Key)).ToDictionary(x => x.Key, x => x.Value) : scored;
+                if (c.Count == 0) continue;
+                var pk = pokes[k]; double pmin = c.Keys.Min(x => pk[x]);
                 // the least cost; a less poking one instead only when it does not leave far more body missing (Rockstar 8
                 // won that way on a short-sleeved jersey and the upper arm was gone)
                 var best = c.Keys.OrderBy(x => c[x]).First();
@@ -1061,17 +1081,45 @@ namespace ArmFit.Pipe
                     var asIs = c.Keys.Where(x => custom.ContainsKey(x) && c[x] <= c[best] + 2500 && pk[x] <= pk[best] + 800).OrderBy(x => c[x]).FirstOrDefault();
                     if (asIs != null) best = asIs;
                 }
-                string why = string.Join(", ", c.OrderBy(x => x.Value).Select(x => $"{x.Key} {x.Value / 1000:F0}k (poke {pk[x.Key] / 1000:F1}k)"));
+                if (auto && !vPref && scored.Keys.Where(custom.ContainsKey).OrderBy(x => scored[x]).FirstOrDefault() is string own
+                    && scored[own] <= c[best] && (scored[own] <= c[best] * 0.9 - 2000 || pk[own] <= pk[best] - 1200)) best = own;
+                string why = string.Join(", ", scored.OrderBy(x => x.Value).Select(x => $"{x.Key} {x.Value / 1000:F0}k (poke {pk[x.Key] / 1000:F1}k)"));
                 if (c.ContainsKey("cur"))
                 {
                     // the current arm stays unless the new one is clearly better: far less poking, or far less missing,
                     // or the chest in the V without more poking
-                    bool better = best != "cur" && (pk[best] < pk["cur"] * 0.5 - 1000 || c[best] < c["cur"] * 0.7 - 5000 || (vPref && pk[best] <= pk["cur"] + 1000));
+                    bool better = best != "cur" && (pk[best] < pk["cur"] * 0.5 - 1000 || scored[best] < c["cur"] * 0.7 - 5000 || (vPref && pk[best] <= pk["cur"] + 1000));
                     if (!better) { Log($"{k} arm: current kept ({why})"); continue; }
                 }
+                if (auto && custom.ContainsKey(best) && pk[best] > PokeFrom) showing[k] = best;
                 res[k] = (best, ArmFile(k, best));
                 if (every) known[mesh[k]] = best;
                 Log($"{k} arm: {best} ({why})");
+            }
+            if (showing.Count > 0)
+            {
+                var files = Catalog.Tops(G).GroupBy(x => x.Key).ToDictionary(x => x.Key, x => x.First().File); var textures = Catalog.TorsoTextures(G);
+                var poses = Skel.Load(Paths.Yft(G)).FromGameCapture(C.PosesCalm).poses; var made = new List<string>();
+                foreach (var (k, pick) in showing)
+                {
+                    var p = pick.Split(':'); var torso = Catalog.Resolve(G, p[1], "uppr", int.Parse(p[2])); string bin = ArmFile(k, "body"), ydd = Path.ChangeExtension(bin, ".ydd");
+                    try
+                    {
+                        var (moved, most) = FitArm.Make(torso, files[k], ydd, 0.004, poses, keepEdges: true, coveredEdgesMove: true);
+                        if (CustomTorsos.Texture(textures, torso) is string t) SafeFile.WriteAllText(bin + ".tex", t);
+                        SaveSkin(SkinMesh.Load(ydd), bin); made.Add(k);
+                        Log($"{k} {pick}: {moved} covered skin vertices pushed in (at most {most * 1000:F1} mm)");
+                    }
+                    catch (Exception e) { Flag(k, "arms", $"its custom torso could not be fitted: {e.Message}", skipped: false); }
+                }
+                foreach (var (k, hole, poke, _) in Scores("body", groups[0], made, Kj(made, $"keys_body{only}.json"), C.Poses, ""))
+                {
+                    var pick = showing[k]; bool better = poke < pokes[k][pick] && hole + 3 * poke <= cost[k][pick];
+                    Log($"{k} arm: {(better ? "body" : pick)} (body {(hole + 3 * poke) / 1000:F0}k (poke {poke / 1000:F1}k), {pick} {cost[k][pick] / 1000:F0}k (poke {pokes[k][pick] / 1000:F1}k))");
+                    if (!better) continue;
+                    res[k] = ("body", ArmFile(k, "body"));
+                    if (every) known[mesh[k]] = "body";
+                }
             }
             if (every) SafeFile.WriteAllText(knownFile, JsonSerializer.Serialize(known));
             if (Only == null) SafeFile.WriteAllText(Path.Combine(dir, "picks.json"), JsonSerializer.Serialize(res.ToDictionary(x => x.Key, x => x.Value.c), new JsonSerializerOptions { WriteIndented = true }));
@@ -1232,7 +1280,7 @@ namespace ArmFit.Pipe
                 if (c.StartsWith("cust:")) { var p = c.Split(':'); armMap[k] = new object[] { p[1], int.Parse(p[2]), "custom torso" }; continue; }
                 if (f == null && !fixedOnes.Contains(c)) continue;
                 var spot = f != null ? torsos.Of(TorsoUse("arm", k)) : Fixed(c);
-                armMap[k] = new object[] { spot.Coll, spot.Index, c == "thin" ? "thin arms for this top" : c == "thinv" ? "thin arms + chest in the V, for this top" : c == "body" ? "whole body, covered skin pushed in, for this top" : c == "gen" ? "skin this top shows" : names.GetValueOrDefault(c, c) };
+                armMap[k] = new object[] { spot.Coll, spot.Index, c == "thin" ? "thin arms for this top" : c == "thinv" ? "thin arms + chest in the V, for this top" : c == "body" ? Body.Women ? "whole body, covered skin pushed in, for this top" : "custom torso, covered skin pushed in, for this top" : c == "gen" ? "skin this top shows" : names.GetValueOrDefault(c, c) };
             }
             var torsoColls = torsos.Slots.Names.Where(n => torsos.Slots.Size(n) > 0).ToList();
             string Made(string hash) => Path.Combine(W, "export", "torso", hash + ".ydd");

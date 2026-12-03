@@ -24,6 +24,9 @@ switch (args[0])
             Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new { finds }, ArmFit.Pipe.Detect.Json));
         }
         break;
+    case "packtorsos":
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new { torsos = ArmFit.Pipe.CustomTorsos.Find(args[1][0], Catalog.PackTorsos(args[1][0])) }));
+        break;
     case "tags":
         {
             if (!ArmFit.Pipe.PieceKey.TryParse(args[1], out var tk)) { Environment.ExitCode = 3; break; }
