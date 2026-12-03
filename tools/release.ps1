@@ -51,7 +51,7 @@ Copy-Item (Join-Path $root 'third_party\texconv\texconv.exe') (Join-Path $stage 
 
 Copy-Item (Join-Path $root 'data') $stage -Recurse
 Copy-Item (Join-Path $root 'resource\purefx_wardrobe') (Join-Path $stage 'data') -Recurse
-foreach ($name in 'LICENSE', 'LICENSE-EXCEPTION.md', 'PRIVACY.md', 'TRADEMARKS.md') { Copy-Item (Join-Path $root $name) $stage }
+foreach ($name in 'LICENSE', 'LICENSE-EXCEPTION.md', 'docs\PRIVACY.md', 'docs\TRADEMARKS.md') { Copy-Item (Join-Path $root $name) $stage }
 Run 'notices' { & $Python -I (Join-Path $PSScriptRoot 'notices.py') (Join-Path $stage 'THIRD_PARTY_NOTICES.md') }
 Run 'leak scan' { & $Python -I (Join-Path $PSScriptRoot 'leakscan.py') --built $stage }
 

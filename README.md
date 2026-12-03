@@ -22,7 +22,7 @@ a picture of every piece and exports a clothing script for your server.
 <p align="center">
   <a href="https://github.com/fozenistaken/purefx-clothing/releases">Download</a> ·
   <a href="https://github.com/fozenistaken/purefx-clothing/issues/new/choose">Report a bug</a> ·
-  <a href="CONTRIBUTING.md">Contribute</a>
+  <a href=".github/CONTRIBUTING.md">Contribute</a>
 </p>
 
 ![The Library in PureFX](docs/images/library.webp)
@@ -169,13 +169,13 @@ The versions it was built for are in the [script's guide](resource/purefx_wardro
 
 **May I process any pack?** Only packs you have the right to use and change.
 
-**Does it send anything over the internet?** Only an update check: it asks GitHub if a newer version is out, and sends nothing about you. You can turn it off in Settings. See [PRIVACY.md](PRIVACY.md).
+**Does it send anything over the internet?** Only an update check: it asks GitHub if a newer version is out, and sends nothing about you. You can turn it off in Settings. See [PRIVACY.md](docs/PRIVACY.md).
 
 ## Help make it better
 
 - Try it and [tell us](https://github.com/fozenistaken/purefx-clothing/issues/new/choose) what worked and what broke,
   with your framework and inventory.
-- Send a [pull request](CONTRIBUTING.md). Small fixes are welcome, and every framework is one file.
+- Send a [pull request](.github/CONTRIBUTING.md). Small fixes are welcome, and every framework is one file.
 - Ask and talk on [Discord](https://discord.gg/XGfdb8KCKU).
 
 ## License
@@ -184,7 +184,7 @@ Copyright (C) 2026 PureFX contributors.
 
 [GPL-3.0](LICENSE), with [added permissions](LICENSE-EXCEPTION.md) for CodeWalker.Core and the RAR support. You may use, change and share
 PureFX, and anyone you share it with must get the source under the same license. The PureFX name and logo are
-[not included](TRADEMARKS.md).
+[not included](docs/TRADEMARKS.md).
 
 PureFX reads and writes GTA V files with [CodeWalker](https://github.com/dexyfex/CodeWalker) by dexyfex, included with
 the author's permission. Thank you, dexyfex.
