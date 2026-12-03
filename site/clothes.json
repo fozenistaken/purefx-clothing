@@ -1,0 +1,209 @@
+{
+ "m": {
+  "tops": [
+   ["", 0, "T-shirt", ["#bababa", "#6c6c6c", "#282728"]],
+   ["", 1, "V-neck", ["#b6b7b9", "#767676"]],
+   ["", 4, "Suit jacket", ["#2c2c2c"]],
+   ["", 5, "Tank top", ["#b1b1b1", "#8e8e8e", "#414141"]],
+   ["", 6, "Leather jacket", ["#2b2b2d", "#282729"]],
+   ["", 7, "Zip hoodie", ["#c0c0c0", "#878787", "#2f2f2f"]],
+   ["", 8, "Baseball tee", ["#426e9f"]],
+   ["", 10, "Blazer", ["#2a2a2a", "#4f4f56", "#41465d"]],
+   ["", 11, "Waistcoat", ["#6d6d6d", "#28282a"]],
+   ["", 12, "Shirt", ["#b0b0b0", "#6d6d6d", "#303030"]],
+   ["", 13, "Short sleeve shirt", ["#a9a9a9", "#7f7f7f", "#393939"]],
+   ["", 14, "Plaid shirt", ["#244b84", "#c2af40", "#a6acaa"]],
+   ["mp_m_2023_02", 3, "Bomber jacket", ["#2d2d2d", "#7d7d7d", "#b4b4b4"]],
+   ["mp_m_2023_02", 7, "Work shirt", ["#343645"]],
+   ["mp_m_2023_02", 12, "Varsity jacket", ["#ba9a9a", "#332f2b", "#b7b3b0"]],
+   ["mp_m_2023_02", 24, "Denim jacket", ["#435976", "#63786f"]],
+   ["mp_m_2023_02", 26, "Slim T-shirt", ["#e2d404"]],
+   ["mp_m_2023_02", 27, "Winter sweater", ["#8cb593", "#b79090"]],
+   ["mp_m_battle", 3, "Argyle cardigan", ["#385881", "#b56283", "#b7612d"]],
+   ["mp_m_battle", 10, "Check shirt", ["#71667d", "#a9c999", "#8e7164"]],
+   ["mp_m_battle", 12, "Field jacket", ["#727f5b", "#222222", "#737375"]],
+   ["mp_m_battle", 14, "Puffer jacket", ["#cf6a56", "#ca6098", "#c0ced2"]],
+   ["mp_m_battle", 15, "Track top", ["#529b88", "#e2da4a"]],
+   ["mp_m_christmas2017", 0, "Tactical polo", ["#535353", "#577ea1", "#d7d8d5"]],
+   ["mp_m_christmas2017", 3, "Cargo jacket", ["#6c6452", "#5c652f", "#6f6f6f"]],
+   ["mp_m_christmas2017", 8, "Navy jacket", ["#162133", "#063531"]]
+  ],
+  "legs": [
+   ["", 0, "Jeans", ["#303848", "#2b3031", "#63727a"]],
+   ["", 1, "Washed jeans", ["#29282c", "#282828", "#525152"]],
+   ["", 3, "Joggers", ["#b3b3b3", "#8d8d8d", "#2d2d2d"]],
+   ["", 4, "Slim jeans", ["#2b2a2a", "#2a2e33", "#404040"]],
+   ["", 5, "Track pants", ["#a9a9a9", "#7c7a7c", "#292828"]],
+   ["", 6, "Sports shorts", ["#b6b6b6", "#393939", "#636363"]],
+   ["", 7, "Trousers", ["#2d2d2d", "#4d392e", "#727377"]],
+   ["", 8, "Chinos", ["#5c5556"]],
+   ["", 9, "Cargo trousers", ["#4e5246", "#a69b89", "#544a54"]],
+   ["", 10, "Suit trousers", ["#282828", "#494951", "#3e4157"]],
+   ["", 12, "Long shorts", ["#383838"]],
+   ["", 14, "Running shorts", ["#6c6d7a", "#323232"]],
+   ["", 15, "Cargo shorts", ["#b4a68d", "#807c67", "#b4b4b4"]],
+   ["mp_m_2023_02", 0, "Sweatpants", ["#1d1d1d"]],
+   ["mp_m_2023_02", 11, "Loose jeans", ["#353d5a"]],
+   ["mp_m_christmas2017", 2, "Navy trousers", ["#172438", "#033b36"]]
+  ],
+  "shoes": [
+   ["", 1, "Skate shoes", ["#323232", "#a4a4a4", "#292929"]],
+   ["", 3, "Boat shoes", ["#43413f", "#32383c", "#44443c"]],
+   ["", 4, "High tops", ["#a7a8a8", "#242423", "#bababa"]],
+   ["", 5, "Flip-flops", ["#ad8d76", "#988579", "#856d5a"]],
+   ["", 6, "Slides", ["#393939", "#555370"]],
+   ["", 7, "Trainers", ["#b3b3b3", "#777777", "#2f2f2f"]],
+   ["", 8, "Street shoes", ["#a0a0a0", "#817f7f", "#303030"]],
+   ["", 10, "Dress shoes", ["#222222"]],
+   ["", 12, "Work boots", ["#a87242", "#656561", "#799499"]],
+   ["", 14, "Brogues", ["#575659", "#42403f", "#474646"]],
+   ["", 15, "Ankle boots", ["#252427", "#633f20", "#573234"]],
+   ["mp_m_battle", 1, "Runners", ["#c0b9a7", "#906860", "#939394"]],
+   ["mp_m_christmas2017", 2, "Biker boots", ["#262626", "#3a3a3a", "#24262b"]],
+   ["mp_m_christmas2017", 3, "Combat boots", ["#373734", "#363634", "#6a6a6a"]]
+  ],
+  "vests": [
+   ["male_apt01", 1, "Plate carrier", ["#625b51", "#393f38", "#212121"]],
+   ["male_apt01", 2, "Pouch vest", ["#6e655a", "#3d423b", "#232323"]],
+   ["mp_m_2023_01", 0, "Utility vest", ["#55574c", "#9d866d", "#262525"]],
+   ["mp_m_2023_02", 1, "Denim vest", ["#3f5e78"]],
+   ["mp_m_2023_02", 2, "Riding vest", ["#363738"]],
+   ["mp_m_2023_02", 3, "Armour vest", ["#6f6e63"]]
+  ],
+  "bags": [
+   ["mp_m_bikerdlc_01", 4, "Backpack", ["#2c2c2c", "#727272", "#505052"]],
+   ["mp_m_bikerdlc_01", 7, "Hiking pack", ["#2e2f2a", "#352d2b", "#2f2a2e"]]
+  ],
+  "chains": [
+   ["male_apt01", 0, "Scarf", ["#898178", "#80857e", "#2f2f2f"]],
+   ["male_apt01", 1, "Pendant", ["#b4b3b3"]],
+   ["male_apt01", 3, "Striped tie", ["#90949c", "#8e393e"]],
+   ["male_freemode_hipster", 0, "Knit scarf", ["#b4b4b4", "#a4a4a4", "#a5a5a5"]],
+   ["male_heist", 0, "Bow tie", ["#b6b6b6"]],
+   ["male_heist", 2, "Tie", ["#3f3f3f", "#9d967d", "#c5c5c5"]]
+  ],
+  "masks": [
+   ["", 2, "Skull mask", ["#74767a", "#736250", "#736b61"]],
+   ["", 5, "Ape mask", ["#8c5938", "#473328", "#494a3b"]],
+   ["", 6, "Painted mask", ["#816433", "#777777", "#5c6c6c"]],
+   ["mp_m_2023_02", 4, "Neck gaiter", ["#969592", "#ada494", "#a59d96"]],
+   ["mp_m_2023_02", 8, "Bandana mask", ["#babcc0", "#63697f", "#7792af"]],
+   ["mp_m_christmas2017", 1, "Balaclava", ["#969696", "#969696", "#95a0a7"]],
+   ["mp_m_christmas2017", 4, "Goggle mask", ["#2a2c31", "#5e5e64", "#ababab"]],
+   ["mp_m_christmas2017", 8, "Gas mask", ["#636363", "#343434", "#76746e"]]
+  ],
+  "hats": [
+   ["", 2, "Beanie", ["#383738", "#7d7d7d", "#5f6b7e"]],
+   ["", 5, "Rolled beanie", ["#313131", "#7b7d7b"]],
+   ["", 6, "Army cap", ["#484a38", "#2a2a2a", "#7d7d7d"]],
+   ["", 7, "Flat cap", ["#cbcbcb", "#7f7f7f", "#343333"]],
+   ["", 12, "Fedora", ["#2f2f2f", "#d3d3d3", "#737373"]],
+   ["", 13, "Cowboy hat", ["#494950", "#685131", "#3f3435"]],
+   ["", 14, "Bandana", ["#dbdbdb", "#262626", "#38445d"]],
+   ["", 15, "Headphones", ["#b8b8b8", "#b7b7b7", "#b7b7b6"]],
+   ["", 17, "Open helmet", ["#4098b5", "#e0914c", "#a0c4b9"]],
+   ["", 18, "Helmet", ["#303030", "#05295b", "#171717"]],
+   ["mp_m_2023_02", 2, "Winter hat", ["#c03c3b"]],
+   ["mp_m_2023_02", 16, "Backwards cap", ["#5c83b8", "#242d65", "#eaeaec"]]
+  ],
+  "glasses": [
+   ["", 2, "Shades", ["#241e21", "#848484", "#1d0c0d"]],
+   ["", 3, "Square glasses", ["#767677", "#959595", "#959595"]],
+   ["", 4, "Wide glasses", ["#636363", "#656463", "#505050"]],
+   ["", 5, "Aviators", ["#87847f", "#888787", "#898987"]],
+   ["", 7, "Sport shades", ["#151515", "#462c49", "#414040"]],
+   ["", 8, "Blue aviators", ["#808180", "#82827e", "#88817b"]],
+   ["", 9, "Wraparounds", ["#1c1b19", "#3b3f4d", "#868685"]],
+   ["", 10, "Tinted glasses", ["#554b3c", "#46526a", "#82807e"]],
+   ["", 12, "Round glasses", ["#89542a", "#4c4b48", "#7c2c60"]],
+   ["", 13, "Frames", ["#6d2a21", "#6f5e70", "#362f26"]]
+  ],
+  "watches": [
+   ["", 0, "Steel watch", ["#9c9da7"]],
+   ["", 1, "Digital watch", ["#24201f"]],
+   ["male_freemode_beach", 0, "Dive watch", ["#414141", "#b63839", "#d7d7d7"]],
+   ["male_freemode_business", 0, "Gold watch", ["#baa982", "#b2b2b1", "#37383a"]],
+   ["mp_m_luxe_01", 0, "Open watch", ["#887d68", "#6c6a6a", "#303235"]],
+   ["mp_m_luxe_02", 1, "Leather watch", ["#828283", "#938475", "#969696"]]
+  ],
+  "under": [
+   ["", 0, "Loose T-shirt", ["#c4c4c4", "#727272", "#292829"]],
+   ["", 2, "Short T-shirt", ["#c1c1c1", "#767676", "#292929"]],
+   ["", 3, "Shirt and waistcoat", ["#303030", "#505058", "#41465c"]],
+   ["", 4, "Buttoned waistcoat", ["#2f2f2f", "#4f4f57", "#42475d"]],
+   ["", 5, "Tank top", ["#c8c8c8", "#818181", "#383838"]],
+   ["", 6, "Rolled shirt", ["#cfcfcf", "#858585", "#484848"]],
+   ["", 9, "Polo shirt", ["#bababa", "#747474", "#353835"]],
+   ["", 10, "Tucked shirt", ["#cdcdcd", "#828282", "#474747"]],
+   ["", 12, "Shirt", ["#b4b4b4", "#888888", "#3f3f3f"]],
+   ["", 13, "Pocket shirt", ["#b0b0b0", "#828282", "#3b3b3b"]]
+  ],
+  "bracelets": [
+   ["mp_m_2023_01", 0, "Beads", ["#9fa3a1", "#a2a2a1", "#a19f9b"]],
+   ["mp_m_bikerdlc_01", 0, "Link chain", ["#9e9e9e"]],
+   ["mp_m_bikerdlc_01", 2, "Plate chain", ["#b2b2b2"]],
+   ["mp_m_bikerdlc_01", 6, "Spiked band", ["#333333"]],
+   ["mp_m_bikerdlc_01", 7, "Leather cuff", ["#1c1a19", "#372718", "#826b4b"]]
+  ]
+ },
+ "f": {
+  "tops": [
+   ["", 0, "Tank top", ["#a9a9a9", "#94878a"]],
+   ["", 1, "Denim jacket", ["#474a4d", "#892b2c"]],
+   ["", 2, "T-shirt", ["#afafaf", "#939393"]],
+   ["", 3, "Zip hoodie", ["#c8c8c8", "#828282"]],
+   ["", 5, "Vest top", ["#ababab", "#a8a8a8"]],
+   ["", 6, "Blazer", ["#252525", "#474747"]],
+   ["", 7, "Suit jacket", ["#242424", "#b2b2b2"]],
+   ["", 8, "Leather jacket", ["#575757", "#a09e8a"]],
+   ["", 9, "Shirt", ["#2a2a2a", "#b8b8b8"]],
+   ["", 10, "Track jacket", ["#252525", "#75b6c5"]],
+   ["", 11, "Sports top", ["#aaadad", "#aaaaaa"]],
+   ["", 13, "Bustier", ["#a5a5a5", "#a7a5a5"]],
+   ["", 14, "Polo shirt", ["#afafaf", "#ad436d"]]
+  ],
+  "legs": [
+   ["", 0, "Skinny jeans", ["#53575d", "#232323"]],
+   ["", 1, "Jeans", ["#525961", "#353b4d"]],
+   ["", 2, "Cropped joggers", ["#ababab", "#5b5b5b"]],
+   ["", 3, "Cargo trousers", ["#292928", "#655a4f"]],
+   ["", 4, "Cropped jeans", ["#342e2e", "#3c464e"]],
+   ["", 6, "Trousers", ["#232323", "#454545"]],
+   ["", 7, "Pencil skirt", ["#252525", "#494949"]],
+   ["", 8, "Mini skirt", ["#262525", "#494949"]],
+   ["", 10, "Running shorts", ["#c2c2c2", "#74a2b8"]],
+   ["", 11, "Joggers", ["#716f5f", "#2c2c2c"]],
+   ["", 12, "Plaid skirt", ["#9d938c", "#7b3e47"]]
+  ],
+  "shoes": [
+   ["", 0, "Heels", ["#343333", "#5a5a57"]],
+   ["", 1, "Trainers", ["#a3a3a3", "#484949"]],
+   ["", 2, "Winter boots", ["#9d7552", "#3d3f3d"]],
+   ["", 3, "Skate shoes", ["#959595", "#b6b6b6"]],
+   ["", 4, "Street shoes", ["#545353", "#b9b9b9"]],
+   ["", 5, "Flip-flops", ["#8f6e5e", "#b0937e"]],
+   ["", 7, "Ankle boots", ["#2c2c2c", "#9a9a9a"]],
+   ["", 9, "Tall boots", ["#1f1f1f", "#8f7466"]],
+   ["", 11, "High tops", ["#685572", "#72394f"]],
+   ["", 13, "Flats", ["#21201f", "#80735a"]]
+  ],
+  "hats": [
+   ["", 5, "Beanie", ["#3a3b3a", "#bebebe"]],
+   ["", 6, "Sailor cap", ["#303030", "#5a5e45"]],
+   ["", 7, "Beret", ["#232f53", "#e1e1e1"]],
+   ["", 12, "Rolled beanie", ["#323232"]],
+   ["", 13, "Straw hat", ["#d7c8a4", "#ddd8ce"]],
+   ["", 14, "Black beret", ["#333333", "#b60000"]],
+   ["", 17, "Open helmet", ["#4198b5", "#e0914d"]]
+  ],
+  "glasses": [
+   ["", 1, "Round shades", ["#301e18", "#575d72"]],
+   ["", 2, "Shades", ["#120401", "#2b1106"]],
+   ["", 4, "Tortoise frames", ["#5c3b48", "#554635"]],
+   ["", 6, "Large shades", ["#584c5d"]],
+   ["", 8, "Square shades", ["#937465"]],
+   ["", 11, "Aviators", ["#575757", "#9ea1a6"]],
+   ["", 14, "Cat-eye glasses", ["#8e8e8e", "#908f8e"]]
+  ]
+ }
+}
