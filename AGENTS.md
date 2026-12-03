@@ -5,7 +5,8 @@
 - Setup: `tools\dev-setup.ps1`. Tests: `tools\test.ps1 -Cloud`; they must pass before a pull request.
 - Parts: `app` (Rust window, pages in `app/ui`), `engine` (C#), `resource/purefx_wardrobe` (the in-game Lua script),
   `tools`, `tests`.
-- Never add GTA files, clothing, or pictures of them. Never add personal paths, names, e-mail addresses or keys.
+- Never add GTA files or clothing that isn't ours. Pictures of the game's own clothing made by PureFX are fine in docs and
+  the demo. Never add personal paths, names, e-mail addresses or keys.
   `python tools\leakscan.py .` must print nothing.
 - Don't touch `third_party` (downloaded) or `app/ui/vendor` (someone else's code).
 - A new file in `app/ui` also needs an `include_bytes!` and a line in `asset()` in `app/src/main.rs`.
