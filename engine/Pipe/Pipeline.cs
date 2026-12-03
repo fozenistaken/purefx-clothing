@@ -59,6 +59,8 @@ namespace ArmFit.Pipe
             public string Layout { get; set; }
             // pack torsos ("collection:index") the arm check may pick. Women: empty = every torso found in the packs
             public List<string> CustomArms { get; set; }
+            // tops whose movement is repaired before they are fitted. Example: ["f:my_pack_f1:25"]
+            public List<string> Repair { get; set; }
             // pack torsos never used as a body or an arm, one number or a range. Example: ["my_pack_f1:0-240", "my_pack_f2:3"]
             public List<string> SkipTorsos { get; set; }
         }
@@ -530,10 +532,11 @@ namespace ArmFit.Pipe
         static List<string> Tops(List<string> keys)
         {
             var tops = Catalog.Tops(G).GroupBy(t => t.Key).ToDictionary(g => g.Key, g => g.First());
-            var ok = new List<string>();
+            var ok = new List<string>(); MeshBin body = null;
             foreach (var k in keys)
             {
-                if (!Need(TopBin(k))) { Prog.Skip("top"); ok.Add(k); continue; }
+                bool repair = C.Repair?.Contains(k, StringComparer.OrdinalIgnoreCase) == true; var repaired = TopBin(k) + ".repaired";
+                if (!Need(TopBin(k)) && repair == File.Exists(repaired)) { Prog.Skip("top"); ok.Add(k); continue; }
                 Prog.Start("top");
                 try
                 {
@@ -541,7 +544,9 @@ namespace ArmFit.Pipe
                     if (t.File == null) { Empty.Add(k); Flag(k, "tops", "no drawable: an empty placeholder model or a missing file (the game shows nothing new for it)"); continue; }
                     var m = SkinMesh.Load(t.File);
                     if (m == null || m.TriCount == 0) { Empty.Add(k); Flag(k, "tops", "the model has no triangles"); continue; }
+                    if (repair) Rerig.Fix(m, body ??= MeshBin.Merge(MeshBin.Load(A("arm15.bin")), MeshBin.Load(A("lowr.bin"))));
                     SaveSkin(m, TopBin(k)); ok.Add(k);
+                    if (repair) SafeFile.WriteAllText(repaired, ""); else File.Delete(repaired);
                 }
                 catch (Exception e) { Flag(k, "tops", "unreadable model: " + e.Message); }
                 finally { Prog.Done("top"); }

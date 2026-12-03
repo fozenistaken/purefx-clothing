@@ -33,6 +33,7 @@ namespace ArmFit.Pipe
             public int GameBuild { get; set; }
             public string Out { get; set; }
             public LegFiles Legs { get; set; }
+            public List<string> Body { get; set; }
             public double Load { get; set; } = 0.7;
         }
 
@@ -54,7 +55,7 @@ namespace ArmFit.Pipe
             public Layout Locked, Now; public Dictionary<PieceKey, ItemRef> MadeFrom = new(); public HashSet<string> Left = new(); public HashSet<PieceKey> LeftKeys = new(), Removed = new(); public List<(string id, PieceKey at, string[] files)> Made = new(); public HashSet<(string coll, string comp, int index)> Filled = new();
             public Trail Trail; public Dictionary<PieceKey, (PieceKey key, JsonObject edits)> Edited = new();
             public List<(string from, string to)> Folders = new(); public Dictionary<string, XmlDocument> Before = new();
-            public HashSet<Collection> Touched = new(); public Dictionary<ItemRef, Contents> Prints = new();
+            public Dictionary<char, MeshBin> Bodies = new(); public HashSet<Collection> Touched = new(); public Dictionary<ItemRef, Contents> Prints = new();
         }
 
         public static int Run(string[] args)
@@ -235,6 +236,13 @@ namespace ArmFit.Pipe
                 AddData(J, at.ToString(), data);
                 return;
             }
+            if (Yes("repair"))
+                try
+                {
+                    SafeFile.WriteAllBytes(item.Files[0], Rerig.File(item.Files[0], BodyOf(J, at.Gender)));
+                    J.Changes.Add(new("repaired", text, at.ToString(), print));
+                }
+                catch (Exception ex) { J.Skips.Add(new(text, print, $"its movement could not be repaired ({ex.Message})")); }
             int? slot = e["slot"] is JsonValue sv && sv.TryGetValue<int>(out var n2) ? n2 : null;
             bool move = slot != null && !at.Prop && slot != (int)at.Slot, legs = Yes("addLegs");
             if (!at.Prop && (move || legs))
@@ -424,6 +432,14 @@ namespace ArmFit.Pipe
             var game = ProjectGame.Open(J.C.Gta, J.C.GameBuild, Array.Empty<string>(), ProjectGame.CacheOf(J.C.Out));
             string ped = Paths.Ped(gender), n = gender == 'm' ? "014" : "015";
             return (game.PathOf(ped, $"lowr_{n}_r.ydd") ?? throw new Exception("the game has no bare legs"), game.PathOf(ped, $"lowr_diff_{n}_a_whi.ytd") ?? throw new Exception("the game has no skin for the legs"));
+        }
+
+        static MeshBin BodyOf(Job J, char gender)
+        {
+            if (J.Bodies.TryGetValue(gender, out var b)) return b;
+            if (J.C.Body != null) return J.Bodies[gender] = Rerig.Body(J.C.Body.ToArray());
+            var game = ProjectGame.Open(J.C.Gta, J.C.GameBuild, Array.Empty<string>(), ProjectGame.CacheOf(J.C.Out));
+            return J.Bodies[gender] = Rerig.Body(game.PathOf(Paths.Ped(gender), "uppr_015_r.ydd") ?? throw new Exception("the game has no bare body"), LegsOf(J, gender).ydd);
         }
 
         internal static void AddToYmt(Collection c, string comp, YmtPiece piece)
