@@ -49,6 +49,25 @@ PureFX optimises both the textures and the models:
 - **Heavy models flagged.** Models with more detail than their type needs (for example over 40,000 points for a top)
   are listed, so you can replace them. PureFX doesn't reduce model detail yet.
 
+## No more skin through clothes
+
+Custom tops often show bare skin through the cloth, because they're worn over the wrong torso. PureFX fixes that for
+every top:
+
+- **The right torso, picked for you.** For each top, PureFX tries the game's own torsos and the custom torsos already
+  in your packs, checks each one in many poses, and picks the one where the least skin pokes through. Custom torsos are
+  found automatically for women's tops; men's tops get this in the next update.
+- **New torsos made where none fits.** If no torso fits a top, PureFX makes one for it.
+- **Women's tops fitted on their own body.** Many women's tops are made for a different body than the game's. PureFX
+  finds that body and fits the top on it.
+- **Undershirts made for each top:** a T-shirt or a button-up that fits under it, and a crop top for women's tops.
+  Players choose one in the store.
+- **Gloves that don't clip:** each glove keeps its own hand, worn on arms that have no hands.
+- **Fix the rest by hand.** The torso editor shows skin poking through in yellow and see-through gaps in red. Push,
+  smooth or move the torso until they're gone, then save.
+- **Check it moving.** Watch any top while the character walks, runs, crouches, sits, raises their hands, aims and
+  jumps.
+
 ## Please read this first
 
 PureFX is new. Some parts have been tested much more than others.
@@ -62,14 +81,15 @@ PureFX is new. Some parts have been tested much more than others.
 
 Your reports and pull requests are how it gets better. If something works for you, that is worth telling us too.
 
-## What it does
+## And more
 
-- **Adds clothing from any release:** folders, zip, rar, 7z, oiv, `.rpf` files, XML exports, and files made for GTA V Enhanced.
-- **Finds problems:** pieces in the wrong slot, shorts without legs, duplicates, empty pieces, police and fire clothing. You
-  decide what happens to each one.
-- **Optimises packs:** see above.
-- **Fits arms and undershirts** to tops, so skin does not poke through.
-- **Takes a picture of every piece** and shows it on a character in 3D, with animations.
+- **Adds clothing from any download:** folders, zip, rar, 7z, oiv, `.rpf` files, XML exports, and files made for GTA V
+  Enhanced. A new piece that matches one you have is shown next to it before anything merges.
+- **Finds problems:** pieces in the wrong slot, shorts without legs, duplicates, empty pieces, and police and fire
+  clothing. You decide what happens to each one.
+- **Takes a picture of every piece,** and of any colour when you filter by it. Every piece also shows on a character
+  in 3D.
+- **Safe updates:** running PureFX again never renumbers clothing your players already own.
 - **Exports a run-ready setup:** the packs, the items, the pictures and the clothing script. For GTA V Legacy, and a copy
   for GTA V Enhanced ([not tested](docs/enhanced.md)).
 
