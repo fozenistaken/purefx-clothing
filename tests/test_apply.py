@@ -97,6 +97,26 @@ class ApplyTest(unittest.TestCase):
         self.assertEqual((again, data_again), (report, data))
         self.assertEqual(tree(self.out / "testpack"), first)
 
+    def test_repair(self):
+        pack = self.src / "stiffpack" / "testpack"
+        shutil.copytree(self.pack, pack)
+        shutil.copy(self.src / "tags" / "stiff.ydd", pack / "stream" / "mp_m_freemode_01_testpack_m^jbib_001_u.ydd")
+        _, found = classify(self, self.root, [pack], name="stiff")
+        piece = {p["key"]: p for p in found["m"]["pieces"]}[KEYS["colours"]]
+        self.assertEqual([f["kind"] for f in piece["finds"]], ["stiff"])
+        source = tree(pack)
+        self.before = {p["key"]: p for g in "mf" for p in found[g]["pieces"]}
+        report, _ = self.apply({KEYS["colours"]: {"repair": True}}, [pack], body=[str(pack / "stream" / "mp_m_freemode_01_testpack_m^jbib_000_u.ydd"), str(self.src / "legs.ydd")])
+        self.assertEqual(tree(pack), source)
+        self.assertEqual([(c["kind"], c["newKey"]) for c in report["changes"]], [("repaired", KEYS["colours"])])
+        self.assertEqual(report["skipped"], [])
+        after = self.after()
+        self.assertEqual([f["kind"] for f in after[KEYS["colours"]]["finds"]], [])
+        self.assertEqual(set(after), set(self.before))
+        for key, p in self.before.items():
+            if key != KEYS["colours"]:
+                self.assertEqual(after[key]["fingerprint"], p["fingerprint"], key)
+
     def apply_library(self, library, packs, **more):
         path = write_json(self.root / "project" / "library.json", {"version": 1, "pieces": library})
         r = run_engine("apply", write_json(self.root / "apply.json", {"library": path, "packs": [str(p) for p in packs], "out": str(self.out), **more}))

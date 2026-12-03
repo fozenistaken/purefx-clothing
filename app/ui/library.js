@@ -113,7 +113,7 @@ const ADAPTER = {
   // the ped wearing the piece (and the torso picked for it) as one GLB; null = keep showing the picture
   // the top, the undershirt picked for it (from match_<g>.json) and the arms that go with that undershirt
   sceneWear(p, tex) {
-    const d = dec(p), wear = [{ key: p.key, texture: tex }];
+    const d = dec(p), wear = [{ key: p.key, texture: tex, ...(d.repair ? { repair: true } : {}) }];
     if (!isTop(p)) return wear;
     const mt = matchOf(p) || {}, s = mt.s || {}, st = d.shirt || 'auto';
     const pair = st === 'tee' ? s.t : st === 'bu' ? s.b : st === 'crop' ? s.c : st === 'auto' && !mt.o ? (s.t || s.b) : null;
@@ -123,7 +123,7 @@ const ADAPTER = {
     if (pair) wear.push({ key: pairKey(p.g, 8, pair), texture: 0 });
     return wear;
   },
-  sceneFile(p, tex, animated) { return S.output ? join(S.output, '_scene', this.sceneWear(p, tex).map(w => `${w.key}_t${w.texture}`).join('+').replace(/[:|]/g, '_') + (isTop(p) && L.matchStamp ? '_' + L.matchStamp : '') + (animated ? '_anim' : '') + '.glb') : ''; },
+  sceneFile(p, tex, animated) { return S.output ? join(S.output, '_scene', this.sceneWear(p, tex).map(w => `${w.key}_t${w.texture}${w.repair ? '_r' : ''}`).join('+').replace(/[:|]/g, '_') + (isTop(p) && L.matchStamp ? '_' + L.matchStamp : '') + (animated ? '_anim' : '') + '.glb') : ''; },
   // animated: the skinned ped with one clip per ANIMS name, for checking clipping in motion
   async scene(p, tex, animated) {
     if (L.sample || !S.output || job || L.viewBusy) return null;
@@ -915,6 +915,7 @@ function drawPanel() {
     body.appendChild(field('Undershirt', seg(SHIRTS.filter(([v]) => v === 'auto' || v === 'none' || f[v] || v === cur), () => { }, v => setShirt([p], v), false, cur)));
     body.appendChild(fitButton(p, !f.tee && !f.bu ? 'Fit a T-shirt' : 'Refit this top'));
   }
+  if (d.repair || p.finds.some(f => f.kind === 'stiff')) body.appendChild(toggle('Repair how it moves', 'The piece takes its movement from the body under it', { on: !!d.repair }, v => { edit([p], x => { x.repair = v || undefined; }, null); drawPanel(); }));
   if (slot === '4') body.appendChild(toggle('Add bare legs', 'For shorts that leave the legs empty', { on: !!d.addLegs }, v => edit([p], x => { x.addLegs = v || undefined; }, null)));
   if (p.textures > 1) {
     const sw = el('div', 'sws'), cd = () => (d.colours || {})[L.tex] || {};
@@ -1015,12 +1016,13 @@ async function runImport() {
 
 // ================================================================= Problems: Needs you (one yes or no per piece) and Notes (from the steps)
 function answers(p, f) {
-  const what = nameOf(p), mark = (yes, change, msg) => () => edit([p], x => { (x.answers || (x.answers = {}))[f.kind] = yes ? 'yes' : 'no'; if (yes) change(x); }, msg);
+  const what = nameOf(p), mark = (yes, change, msg, other) => () => edit([p], x => { (x.answers || (x.answers = {}))[f.kind] = yes ? 'yes' : other ? 'hide' : 'no'; if (yes) change(x); else if (other) other(x); }, msg);
   const s = f.suggest || {};
   if (f.kind === 'job') { const j = s.job || 'other'; return [[`Mark ${JOBNAME[j].toLowerCase()}`, mark(true, x => { x.job = j; }, `${what} marked ${JOBNAME[j].toLowerCase()}`)], ['Not job clothing', mark(false, null, `${what}: not job clothing`)]]; }
   if (f.kind === 'wrongSlot') { const k = String(s.slot); return [[`Move to ${(SLOT[k] || [0, 'the other slot'])[1]}`, mark(true, x => { x.slot = s.slot; }, `${what} moved to ${(SLOT[k] || [0, 'the other slot'])[1]}`)], ['Keep here', mark(false, null, `${what} kept where it is`)]]; }
   if (f.kind === 'legless') return [['Add legs', mark(true, x => { x.addLegs = true; }, `Legs added to ${what}`)], ['Keep as is', mark(false, null, `${what} kept as is`)]];
-  if (f.kind === 'empty' || f.kind === 'stiff') return [['Hide it', mark(true, x => { x.hidden = true; }, `${what} hidden`)], ['Keep it', mark(false, null, `${what} kept`)]];
+  if (f.kind === 'stiff') return [['Repair it', mark(true, x => { x.repair = true; }, `${what} repaired`)], ['Keep it', mark(false, null, `${what} kept`)], ['Hide it', mark(false, null, `${what} hidden`, x => { x.hidden = true; })]];
+  if (f.kind === 'empty') return [['Hide it', mark(true, x => { x.hidden = true; }, `${what} hidden`)], ['Keep it', mark(false, null, `${what} kept`)]];
   return [['Hide the copy', mark(true, x => { x.hidden = true; }, `${what} hidden`)], ['Keep both', mark(false, null, `${what}: both kept`)]];
 }
 // the game's own pieces are not asked about (its empty placeholders stay out of the store anyway)
@@ -1060,14 +1062,14 @@ function drawNeeds() {
       const labels = [...new Set(og.map(r => answers(r.p, r.f)[0][0]))];
       head.appendChild(btn(`${labels.length === 1 ? labels[0] : 'Use every suggestion'} · all ${og.length}`, null, () => {
         edit(og.map(r => r.p), (d, p) => { const s = (p.finds.find(f => f.kind === kind) || {}).suggest || {}; (d.answers || (d.answers = {}))[kind] = 'yes';
-          if (kind === 'job') d.job = s.job || 'other'; if (kind === 'wrongSlot') d.slot = s.slot; if (kind === 'legless') d.addLegs = true; if (kind === 'duplicate' || kind === 'empty' || kind === 'stiff') d.hidden = true; }, `${og.length} answered`);
+          if (kind === 'job') d.job = s.job || 'other'; if (kind === 'wrongSlot') d.slot = s.slot; if (kind === 'legless') d.addLegs = true; if (kind === 'duplicate' || kind === 'empty') d.hidden = true; if (kind === 'stiff') d.repair = true; }, `${og.length} answered`);
       }, 'small'));
     }
     const shown = (L.groupShown || (L.groupShown = {}))[kind] || GROUP_PAGE;
     for (const r of g.slice(0, shown)) sec.appendChild(problemRow(r));
     if (g.length > shown) sec.appendChild(btn(`Show ${Math.min(GROUP_PAGE * 5, g.length - shown)} more of ${g.length - shown}`, null, () => { L.groupShown[kind] = shown + GROUP_PAGE * 5; drawNeeds(); }));
   }
-  box.appendChild(note('Keys 1 and 2 answer the highlighted piece and go to the next. Ctrl+Z undoes.'));
+  box.appendChild(note('The number keys answer the highlighted piece and go to the next. Ctrl+Z undoes.'));
 }
 function problemRow(r) {
   const { p, f } = r, done = !isOpen(r), cur = r.id === L.cur;
@@ -1075,11 +1077,11 @@ function problemRow(r) {
   const th = el('button', 'th', picHTML(p)); th.setAttribute('aria-label', 'Open ' + nameOf(p)); th.onclick = () => showPiece(p);
   const tx = el('div', 'tx'); tx.appendChild(txt(el('b'), nameOf(p)));
   const a = (dec(p).answers || {})[f.kind];
-  tx.appendChild(txt(el('span', 'why'), done ? (a === 'yes' ? answers(p, f)[0][0].replace(/^Mark /, 'Marked ').replace(/^Move to /, 'Moved to ').replace(/^Add legs$/, 'Legs added').replace(/^Hide.*/, 'Hidden') : answers(p, f)[1][0]) : cap(f.reason)));
+  tx.appendChild(txt(el('span', 'why'), done ? (a === 'yes' ? answers(p, f)[0][0].replace(/^Mark /, 'Marked ').replace(/^Move to /, 'Moved to ').replace(/^Add legs$/, 'Legs added').replace(/^Hide.*/, 'Hidden').replace(/^Repair it$/, 'Repaired') : a === 'hide' ? 'Hidden' : answers(p, f)[1][0]) : cap(f.reason)));
   tx.appendChild(txt(el('span', 'key mono'), p.key));
   const dc = el('div', 'dec');
   dc.appendChild(reportButton(p.key, () => $('probBody')));
-  if (done) dc.appendChild(btn('Undo', 'undo', () => edit([p], x => { const an = x.answers || {}; delete an[f.kind]; if (a === 'yes') { const s = f.suggest || {}; if (f.kind === 'job') x.job = undefined; if (f.kind === 'wrongSlot') x.slot = undefined; if (f.kind === 'legless') x.addLegs = undefined; if (f.kind === 'duplicate' || f.kind === 'empty' || f.kind === 'stiff') x.hidden = undefined; } L.cur = r.id; }, null), 'small'));
+  if (done) dc.appendChild(btn('Undo', 'undo', () => edit([p], x => { const an = x.answers || {}; delete an[f.kind]; if (a === 'yes') { const s = f.suggest || {}; if (f.kind === 'job') x.job = undefined; if (f.kind === 'wrongSlot') x.slot = undefined; if (f.kind === 'legless') x.addLegs = undefined; if (f.kind === 'duplicate' || f.kind === 'empty') x.hidden = undefined; if (f.kind === 'stiff') x.repair = undefined; } else if (a === 'hide') x.hidden = undefined; L.cur = r.id; }, null), 'small'));
   else answers(p, f).forEach(([l, fn], i) => { const b = el('button', 'btn small' + (i ? '' : ' primary'), (cur ? `<span class="kc">${i + 1}</span>` : '') + `<span>${esc(l)}</span>`); b.onclick = fn; dc.appendChild(b); });
   row.append(th, tx, dc);
   row.onclick = e => { if (done || e.target.closest('button')) return; L.cur = r.id; drawNeeds(); };
@@ -1138,7 +1140,7 @@ function libKey(e) {
   }
   if (page === 'problems' && L.ptab === 'needs') {
     const open = rows().filter(isOpen), i = open.findIndex(r => r.id === L.cur);
-    if ((e.key === '1' || e.key === '2') && i >= 0) { const r = open[i]; answers(r.p, r.f)[+e.key - 1][1](); L.cur = (open[i + 1] || open[i - 1] || {}).id || null; drawNeeds(); return; }
+    if (i >= 0 && answers(open[i].p, open[i].f)[+e.key - 1]) { const r = open[i]; answers(r.p, r.f)[+e.key - 1][1](); L.cur = (open[i + 1] || open[i - 1] || {}).id || null; drawNeeds(); return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = open[Math.max(0, Math.min(open.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]; if (n) { L.cur = n.id; drawNeeds(); const r = document.querySelector(`.pr[data-id="${CSS.escape(n.id)}"]`); if (r) r.scrollIntoView({ block: 'nearest' }); } }
   }
 }
@@ -1163,6 +1165,7 @@ const LIB = {
   openCount: () => L.sample ? 0 : rows().filter(isOpen).length,
   isSample: () => L.sample,
   refitKey: () => L.refit,
+  repairs: g => L.sample ? [] : L.pieces.filter(p => p.g === g && isTop(p) && dec(p).repair).map(p => `${g}:${p.coll || 'base'}:${p.drawable}`),
   // moves the edits of replaced pieces in library.json (and in the open Library); Undo starts over, as its steps
   // point at the old fingerprints
   async moveEdits(rows) {

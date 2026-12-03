@@ -1194,7 +1194,7 @@ const STEPS = {
       const cfg = { gender: g, data: d, poses: data['poses' + g.toUpperCase() + 'All'] || data['poses' + g.toUpperCase()], posesCalm: data['poses' + g.toUpperCase()],
         work: OUT.fitWork(g), out: OUT.fit(g), textures: join(d, 'tex_' + g), ymtTemplate: join(d, 'tex_' + g, 'template.ymt'), load: S.load,
         openChest: +S.fit.openChest || 10000, optionalChest: +S.fit.optionalChest || 6000, armCheck: 'all', layout: OUT.layout(), shaped: OUT.shaped(),
-        skipTorsos: String(S.fit.skipTorsos || '').split(/[\s,]+/).filter(Boolean) };
+        repair: LIB.repairs(g), skipTorsos: String(S.fit.skipTorsos || '').split(/[\s,]+/).filter(Boolean) };
       const path = join(OUT.jobs(), `fit_${g}.json`);
       const args = ['run', path]; if (S.fit.onlyNew === false || (fitOnce && fitOnce.force)) args.push('--force');
       const only = (fitOnce ? [fitOnce.only] : String(S.fit.only || '').split(/[\s,]+/)).filter(k => k.startsWith(g + ':'));

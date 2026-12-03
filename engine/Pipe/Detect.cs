@@ -23,7 +23,7 @@ namespace ArmFit.Pipe
             }
             if (game || key.Prop) return finds;
             if (f.MainBone == RootBone && f.MainBoneShare >= StiffShare && f.High - f.Low >= StiffTall)
-                finds.Add(One("stiff", "hide", true, "Doesn't move with the body: every part of this model is tied to one point, so it stays still when the character moves.", 0.95));
+                finds.Add(One("stiff", "repair", true, "every part of this model is tied to one point, so it stays still when the character moves", 0.95));
             int slot = (int)key.Slot;
             if (Bottom(slot, f)) finds.Add(One("wrongSlot", "slot", 4, "covers hips and legs", 0.9));
             else if (Vest(slot, f)) finds.Add(One("wrongSlot", "slot", 9, "a vest, worn over a top", 0.6));

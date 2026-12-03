@@ -45,8 +45,8 @@ class DetectTest(unittest.TestCase):
                 return json_lines(r)[0]["finds"]
 
             found = stiff("f:testpack_f:11:25")
-            self.assertEqual([(f["kind"], f["suggest"]) for f in found], [("stiff", {"hide": True})])
-            self.assertIn("Doesn't move with the body", found[0]["reason"])
+            self.assertEqual([(f["kind"], f["suggest"]) for f in found], [("stiff", {"repair": True})])
+            self.assertIn("tied to one point", found[0]["reason"])
             self.assertEqual(stiff("f:mp_f_2023_01:11:25", "game"), [])
             self.assertEqual(stiff("f:testpack_f:p0:25"), [])
             self.assertEqual(stiff("m:testpack_m:5:95", model="gear"), [])

@@ -1,10 +1,11 @@
 using System.Text.Json;
+using CodeWalker.GameFiles;
 
 namespace ArmFit.Pipe
 {
     public static class Scene
     {
-        public sealed class Worn { public string Key { get; set; } public int Texture { get; set; } }
+        public sealed class Worn { public string Key { get; set; } public int Texture { get; set; } public bool Repair { get; set; } }
 
         public sealed class Config
         {
@@ -28,12 +29,12 @@ namespace ArmFit.Pipe
             var sceneDir = Path.GetDirectoryName(Path.GetFullPath(C.Out));
             var game = ProjectGame.Open(C.Gta, C.GameBuild, C.Packs, ProjectGame.CacheOf(sceneDir));
 
-            var wear = new Dictionary<string, (PieceKey key, int texture)>();
+            var wear = new Dictionary<string, (PieceKey key, int texture)>(); var repair = new HashSet<string>();
             foreach (var w in C.Wear)
             {
                 if (!PieceKey.TryParse(w.Key, out var k)) return Views.Missing($"not a piece key: {w.Key}");
                 if (k.Gender != g) return Views.Missing($"{k} is not for this ped");
-                wear[k.SlotText] = (k, w.Texture);
+                wear[k.SlotText] = (k, w.Texture); if (w.Repair) repair.Add(k.SlotText);
             }
             var unknown = C.Anims.FirstOrDefault(a => !Rig.Known(g).ContainsKey(a));
             if (C.Animated && unknown != null) return Views.Missing($"not an animation: {unknown} (known: {string.Join(", ", Rig.Known(g).Keys)})");
@@ -60,7 +61,14 @@ namespace ArmFit.Pipe
                 var colour = it.Colours.FirstOrDefault(c => c.letter[0] - 'a' == texture);
                 if (colour.tex == null && asked.Contains(slot) && it.Colours.Count > 0) return Views.Missing($"{key} has no colour {texture}");
                 var (d, e) = it.Ydd();
-                var geos = Studio.LoadYdd(d, e, colour.tex?.Invoke());
+                List<Geo> geos;
+                if (repair.Contains(slot))
+                {
+                    var y = new YddFile(); y.Load(d, e);
+                    Rerig.Fix(y, Rerig.Body(game.PathOf(Paths.Ped(g), "uppr_015_r.ydd"), game.PathOf(Paths.Ped(g), $"lowr_{(g == 'm' ? "014" : "015")}_r.ydd")));
+                    geos = Studio.Geometries(y, colour.tex?.Invoke());
+                }
+                else geos = Studio.LoadYdd(d, e, colour.tex?.Invoke());
                 if (slot == "0") Pictures.NeutralFace(geos, sk);
                 if (rig != null) foreach (var geo in geos) { if (key.Prop) rig.SkinProp(geo, it.Comp); else rig.Skin(geo); }
                 else if (key.Prop) Pictures.PoseProp(geos, it.Comp, sk, pose); else Studio.Pose(geos, pose);
