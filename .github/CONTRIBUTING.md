@@ -14,7 +14,8 @@ feature.
 ## Never add these
 
 - GTA V files of any kind (models, textures, `.ymt` files, animations). `data\template.ymt` is made by our own code.
-- Clothing that is not yours, or pictures of it.
+- Clothing that is not yours, or pictures of it. Pictures of the game's own clothing made by PureFX are fine in docs and
+  the demo.
 - Keys, passwords, private paths, or anyone's personal data.
 
 A pull request that has one of these is closed, because it would stay in the history.
