@@ -90,7 +90,7 @@ The title says what changed, with a type in front: `feat:`, `fix:`, `docs:`, `te
 in-game script may use `wardrobe:`. Example: `fix: Library tiles show pictures right after Item pictures`.
 
 Every commit needs a sign-off line. It says that you wrote the change, or may pass it on, under the project's license
-(the [DCO](DCO.md)). There is no contributor agreement to sign. `git commit -s` adds the line:
+(the [Developer Certificate of Origin](https://developercertificate.org)). There is no contributor agreement to sign. `git commit -s` adds the line:
 
 ```
 Signed-off-by: Your Name <your email>
@@ -108,3 +108,9 @@ several commits, then `git push --force-with-lease`.
 4. If an AI tool helped, say so. You answer for the change either way.
 
 The maintainer reads it, may ask for changes, and squashes it into one commit.
+
+## Who decides
+
+[fozenistaken](https://github.com/fozenistaken) owns the project, reviews and merges every change, and makes the releases.
+Decisions are made in public, in issues and pull requests, with the reason written there. Someone who sends good changes
+and helps others over some months may be asked to become a maintainer.

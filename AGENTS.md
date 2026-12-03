@@ -1,6 +1,6 @@
 # For AI coding agents
 
-[CONTRIBUTING.md](CONTRIBUTING.md) is the guide. This is the short list.
+[CONTRIBUTING.md](.github/CONTRIBUTING.md) is the guide. This is the short list.
 
 - Setup: `tools\dev-setup.ps1`. Tests: `tools\test.ps1 -Cloud`; they must pass before a pull request.
 - Parts: `app` (Rust window, pages in `app/ui`), `engine` (C#), `resource/purefx_wardrobe` (the in-game Lua script),

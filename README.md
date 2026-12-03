@@ -10,8 +10,8 @@
 <h3 align="center">Clothing System</h3>
 
 <p align="center">
-A Windows app that fixes FiveM clothing packs, makes them lighter, takes a picture of every piece, and exports a clothing
-script for your server.
+A Windows app that optimises FiveM clothing packs: smaller textures, fewer collections, and crash checks. It also takes
+a picture of every piece and exports a clothing script for your server.
 </p>
 
 <p align="center">
@@ -22,10 +22,51 @@ script for your server.
 <p align="center">
   <a href="https://github.com/fozenistaken/purefx-clothing/releases">Download</a> ·
   <a href="https://github.com/fozenistaken/purefx-clothing/issues/new/choose">Report a bug</a> ·
-  <a href="CONTRIBUTING.md">Contribute</a>
+  <a href=".github/CONTRIBUTING.md">Contribute</a>
 </p>
 
 ![The Library in PureFX](docs/images/library.webp)
+
+## Optimise your FiveM clothing packs
+
+Big add-on clothing packs (`.ydd`, `.ytd`, `.ymt`) make players load slowly, eat video memory, and can crash the game.
+PureFX optimises both the textures and the models:
+
+- **Smaller textures.** Cap every texture at 4096, 2048, 1024 or 512 px, and compress them: BC7 with no visible change,
+  or DXT5 and DXT1 for the smallest packs.
+- **Textures hidden inside models shrunk too.** Many packs store uncompressed textures inside the model files
+  themselves; PureFX resizes and compresses those like any other texture.
+- **Missing mip levels added.** Textures without them flicker and cost streaming.
+- **Fewer collections.** Packs are combined into as few collections as possible, because too many add-on collections
+  on one body crash players while they load in. Every piece keeps its number on later exports, so saved outfits stay
+  right.
+- **Big resources split** into 5, 2 or 1 GB parts, so the server starts faster.
+- **Broken models fixed.** Model parts too big to draw in full (over 65,535 indices) are split, and badges, zip pulls
+  and hems that spike out when the arm moves get the weights of the cloth around them.
+- **Crash checks before your players find them:** too many collections per body, more than 512 alternate variations
+  in a pack, files over 16 MiB, files your server's game build can't load, texture names the game would lose, compressed
+  textures with sides that aren't a multiple of 4, and missing models or colours.
+- **Heavy models flagged.** Models with more detail than their type needs (for example over 40,000 points for a top)
+  are listed, so you can replace them. PureFX doesn't reduce model detail yet.
+
+## No more skin through clothes
+
+Custom tops often show bare skin through the cloth, because they're worn over the wrong torso. PureFX fixes that for
+every top:
+
+- **The right torso, picked for you.** For each top, PureFX tries the game's own torsos and the custom torsos already
+  in your packs, checks each one in many poses, and picks the one where the least skin pokes through. Custom torsos are
+  found automatically for women's tops; men's tops get this in the next update.
+- **New torsos made where none fits.** If no torso fits a top, PureFX makes one for it.
+- **Women's tops fitted on their own body.** Many women's tops are made for a different body than the game's. PureFX
+  finds that body and fits the top on it.
+- **Undershirts made for each top:** a T-shirt or a button-up that fits under it, and a crop top for women's tops.
+  Players choose one in the store.
+- **Gloves that don't clip:** each glove keeps its own hand, worn on arms that have no hands.
+- **Fix the rest by hand.** The torso editor shows skin poking through in yellow and see-through gaps in red. Push,
+  smooth or move the torso until they're gone, then save.
+- **Check it moving.** Watch any top while the character walks, runs, crouches, sits, raises their hands, aims and
+  jumps.
 
 ## Please read this first
 
@@ -40,14 +81,15 @@ PureFX is new. Some parts have been tested much more than others.
 
 Your reports and pull requests are how it gets better. If something works for you, that is worth telling us too.
 
-## What it does
+## And more
 
-- **Adds clothing from any release:** folders, zip, rar, 7z, oiv, `.rpf` files, XML exports, and files made for GTA V Enhanced.
-- **Finds problems:** pieces in the wrong slot, shorts without legs, duplicates, empty pieces, police and fire clothing. You
-  decide what happens to each one.
-- **Makes packs lighter:** joins collections and fixes textures. Pieces keep their numbers on later exports.
-- **Fits arms and undershirts** to tops, so skin does not poke through.
-- **Takes a picture of every piece** and shows it on a character in 3D, with animations.
+- **Adds clothing from any download:** folders, zip, rar, 7z, oiv, `.rpf` files, XML exports, and files made for GTA V
+  Enhanced. A new piece that matches one you have is shown next to it before anything merges.
+- **Finds problems:** pieces in the wrong slot, shorts without legs, duplicates, empty pieces, and police and fire
+  clothing. You decide what happens to each one.
+- **Takes a picture of every piece,** and of any colour when you filter by it. Every piece also shows on a character
+  in 3D.
+- **Safe updates:** running PureFX again never renumbers clothing your players already own.
 - **Exports a run-ready setup:** the packs, the items, the pictures and the clothing script. For GTA V Legacy, and a copy
   for GTA V Enhanced ([not tested](docs/enhanced.md)).
 
@@ -127,13 +169,13 @@ The versions it was built for are in the [script's guide](resource/purefx_wardro
 
 **May I process any pack?** Only packs you have the right to use and change.
 
-**Does it send anything over the internet?** Only an update check: it asks GitHub if a newer version is out, and sends nothing about you. You can turn it off in Settings. See [PRIVACY.md](PRIVACY.md).
+**Does it send anything over the internet?** Only an update check: it asks GitHub if a newer version is out, and sends nothing about you. You can turn it off in Settings. See [PRIVACY.md](docs/PRIVACY.md).
 
 ## Help make it better
 
 - Try it and [tell us](https://github.com/fozenistaken/purefx-clothing/issues/new/choose) what worked and what broke,
   with your framework and inventory.
-- Send a [pull request](CONTRIBUTING.md). Small fixes are welcome, and every framework is one file.
+- Send a [pull request](.github/CONTRIBUTING.md). Small fixes are welcome, and every framework is one file.
 - Ask and talk on [Discord](https://discord.gg/XGfdb8KCKU).
 
 ## License
@@ -142,7 +184,7 @@ Copyright (C) 2026 PureFX contributors.
 
 [GPL-3.0](LICENSE), with [added permissions](LICENSE-EXCEPTION.md) for CodeWalker.Core and the RAR support. You may use, change and share
 PureFX, and anyone you share it with must get the source under the same license. The PureFX name and logo are
-[not included](TRADEMARKS.md).
+[not included](docs/TRADEMARKS.md).
 
 PureFX reads and writes GTA V files with [CodeWalker](https://github.com/dexyfex/CodeWalker) by dexyfex, included with
 the author's permission. Thank you, dexyfex.

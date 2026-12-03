@@ -1,4 +1,5 @@
 import hashlib
+import os
 import re
 import shutil
 import sys
@@ -131,8 +132,8 @@ class ClassifyTest(unittest.TestCase):
                 f.write_bytes(b"x")
             _, out = classify(self, tmp, [pack])
             by_key = {p["key"]: p["picture"] for g in "mf" for p in out[g]["pieces"]}
-            self.assertEqual(by_key["m:testpack_m:11:1"], str(picture))
-            self.assertEqual(by_key["f:testpack_f:11:0"], str(plain))
+            self.assertTrue(os.path.samefile(by_key["m:testpack_m:11:1"], picture))
+            self.assertTrue(os.path.samefile(by_key["f:testpack_f:11:0"], plain))
             self.assertIsNone(by_key["m:testpack_m:11:0"])
 
 
