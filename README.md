@@ -21,6 +21,7 @@ a picture of every piece and exports a clothing script for your server.
 
 <p align="center">
   <a href="https://github.com/fozenistaken/purefx-clothing/releases">Download</a> ·
+  <a href="https://fozenistaken.github.io/purefx-clothing/">Try the menus in your browser</a> ·
   <a href="https://github.com/fozenistaken/purefx-clothing/issues/new/choose">Report a bug</a> ·
   <a href=".github/CONTRIBUTING.md">Contribute</a>
 </p>
