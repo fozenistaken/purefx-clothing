@@ -7,7 +7,7 @@ body:
       value: |
         In PureFX, open the piece (Library or Problems) and press **Report a problem**. It makes one zip with the piece's model, its textures and the error details.
 
-        **Only attach clothing you made or are allowed to share.** Everything in an issue is public. If the piece is someone else's (a paid or private mod), do not attach the zip here: send it in the [PureFX Discord](https://discord.gg/XGfdb8KCKU) instead and link this issue.
+        **Only attach clothing you made or are allowed to share.** Everything in an issue is public. If the piece is someone else's (a paid or private mod), do not attach the zip here: send it in the [PureFX Discord](https://discord.purefx.dev) instead and link this issue.
   - type: input
     id: piece
     attributes:

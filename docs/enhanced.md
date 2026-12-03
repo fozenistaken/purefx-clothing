@@ -3,7 +3,7 @@
 > **Not tested.** No one has run a PureFX export on a GTA V Enhanced server yet. The steps below follow Cfx.re's
 > documentation and what Cfx.re staff have said. FiveM for GTA V Enhanced is in early access and changes often. Try it
 > on a test server first, never on a live one. If you try it, please tell us what happened on
-> [Discord](https://discord.gg/XGfdb8KCKU).
+> [Discord](https://discord.purefx.dev).
 
 PureFX reads and fixes clothing in the GTA V Legacy format. On export it can also make a copy for GTA V Enhanced.
 

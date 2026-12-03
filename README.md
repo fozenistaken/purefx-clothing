@@ -14,7 +14,7 @@
 <p align="center">
   <a href="https://github.com/fozenistaken/purefx-clothing/releases/latest"><img alt="Download for Windows" src="https://img.shields.io/badge/Download-for_Windows-ff7aa8?style=for-the-badge&labelColor=0a0a0b"></a>
   <a href="https://fozenistaken.github.io/purefx-clothing/"><img alt="Try it in your browser" src="https://img.shields.io/badge/Live_demo-try_it_in_your_browser-ff7aa8?style=for-the-badge&labelColor=0a0a0b"></a>
-  <a href="https://discord.gg/XGfdb8KCKU"><img alt="Discord: help and updates" src="https://img.shields.io/badge/Discord-help_and_updates-ff7aa8?style=for-the-badge&logo=discord&logoColor=white&labelColor=0a0a0b"></a>
+  <a href="https://discord.purefx.dev"><img alt="Discord: help and updates" src="https://img.shields.io/badge/Discord-help_and_updates-ff7aa8?style=for-the-badge&logo=discord&logoColor=white&labelColor=0a0a0b"></a>
   <a href="https://purefx.dev"><img alt="Website: purefx.dev" src="https://img.shields.io/badge/Website-purefx.dev-ff7aa8?style=for-the-badge&labelColor=0a0a0b"></a>
 </p>
 
@@ -151,7 +151,7 @@ You need:
 3. **Run the other steps** you want, then **Export**. Copy the result to your test server and follow the
    [script's install guide](resource/purefx_wardrobe/README.md).
 
-Stuck? Ask on [Discord](https://discord.gg/XGfdb8KCKU). News and guides are on [purefx.dev](https://purefx.dev).
+Stuck? Ask on [Discord](https://discord.purefx.dev). News and guides are on [purefx.dev](https://purefx.dev).
 
 ## The in-game script
 
@@ -182,7 +182,7 @@ The versions it was built for are in the [script's guide](resource/purefx_wardro
 - Try it and [tell us](https://github.com/fozenistaken/purefx-clothing/issues/new/choose) what worked and what broke,
   with your framework and inventory.
 - Send a [pull request](.github/CONTRIBUTING.md). Small fixes are welcome, and every framework is one file.
-- Ask and talk on [Discord](https://discord.gg/XGfdb8KCKU).
+- Ask and talk on [Discord](https://discord.purefx.dev).
 
 ## License
 
@@ -198,5 +198,9 @@ the author's permission. Thank you, dexyfex.
 PureFX also builds on SharpCompress, SkiaSharp, SharpDX, BCnEncoder.Net, DirectXTex, three.js, tao,
 wry and Velopack. The installer holds a full list, `THIRD_PARTY_NOTICES.md`.
 
-PureFX is not affiliated with or endorsed by Rockstar Games, Take-Two Interactive or Cfx.re. GTA V and FiveM are their
-trademarks.
+---
+
+<p align="center">
+  <sub>Free, by <a href="https://purefx.dev">PureFX</a>. Made by fozen. More scripts at <a href="https://purefx.dev">purefx.dev</a> · help at <a href="https://discord.purefx.dev">discord.purefx.dev</a></sub><br>
+  <sub>PureFX is not affiliated with, approved, sponsored or endorsed by Rockstar Games, Take-Two Interactive or Cfx.re. Grand Theft Auto, GTA V and FiveM are their trademarks.</sub>
+</p>

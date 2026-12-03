@@ -2,7 +2,7 @@
 
 | You want to | Go to |
 |---|---|
-| ask for help, or show what you made | [PureFX Discord](https://discord.gg/XGfdb8KCKU) |
+| ask for help, or show what you made | [PureFX Discord](https://discord.purefx.dev) |
 | report a bug, or a piece that looks wrong | [Issues](https://github.com/fozenistaken/purefx-clothing/issues/new/choose) |
 | suggest a feature | [Issues](https://github.com/fozenistaken/purefx-clothing/issues/new/choose) |
 | report a security problem | in private, see [SECURITY.md](SECURITY.md) |

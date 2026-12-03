@@ -66,7 +66,7 @@ pub fn missing_files(base: &Path) -> Vec<String> {
 }
 
 /// The only addresses the page may open in the browser.
-const LINKS: [&str; 3] = ["https://discord.gg/XGfdb8KCKU", "https://purefx.dev", "https://github.com/dexyfex/CodeWalker"];
+const LINKS: [&str; 3] = ["https://discord.purefx.dev", "https://purefx.dev", "https://github.com/dexyfex/CodeWalker"];
 
 pub fn handle(cmd: &str, a: &Value) -> Result<Value, String> {
     match cmd {
@@ -219,7 +219,7 @@ mod tests {
 
     #[test]
     fn open_url_refuses_other_addresses() {
-        for u in ["https://example.com", "file:///C:/Windows", "C:\\Windows\\notepad.exe", "https://discord.gg/XGfdb8KCKU.evil"] { // leakscan:ignore
+        for u in ["https://example.com", "file:///C:/Windows", "C:\\Windows\\notepad.exe", "https://discord.purefx.dev.evil"] { // leakscan:ignore
             assert!(handle("openUrl", &json!({ "url": u })).is_err(), "{u}");
         }
     }
