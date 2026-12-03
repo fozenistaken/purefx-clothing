@@ -1,0 +1,52 @@
+name: Clothing problem
+description: A piece looks wrong, crashes the game, or a step fails on it.
+labels: ["pack-problem"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        In PureFX, open the piece (Library or Problems) and press **Report a problem**. It makes one zip with the piece's model, its textures and the error details.
+
+        **Only attach clothing you made or are allowed to share.** Everything in an issue is public. If the piece is someone else's (a paid or private mod), do not attach the zip here: send it in the [PureFX Discord](https://discord.gg/XGfdb8KCKU) instead and link this issue.
+  - type: input
+    id: piece
+    attributes:
+      label: Piece
+      description: The key shown in the app, for example m:mypack_m1:11:4.
+    validations:
+      required: true
+  - type: dropdown
+    id: step
+    attributes:
+      label: Where it goes wrong
+      options:
+        - In game
+        - Analyse
+        - Optimise packs
+        - Shirts and arms
+        - Gloves
+        - Item pictures
+        - Export
+        - Library or 3D view
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you see, and what you expected. A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: zip
+    attributes:
+      label: Report zip
+      description: Drag the zip from Report a problem here. Leave it empty if the clothing is not yours to share, and say where you sent it.
+  - type: checkboxes
+    id: rights
+    attributes:
+      label: Sharing
+      options:
+        - label: I made the attached clothing or I am allowed to share it, or I attached no clothing files.
+          required: true

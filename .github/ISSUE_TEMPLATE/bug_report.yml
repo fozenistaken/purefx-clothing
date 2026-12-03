@@ -1,0 +1,68 @@
+name: Bug report
+description: A step fails, the app breaks, or the in-game script does something wrong.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        PureFX has only had light testing, so every report helps. For one piece that looks wrong, use **Clothing problem** instead.
+
+        Everything here is public. Don't attach clothing that is not yours. For a security problem, use **Report a vulnerability** on the Security tab.
+  - type: dropdown
+    id: part
+    attributes:
+      label: Part
+      options:
+        - App
+        - Installer
+        - In-game script
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: PureFX version
+      description: On the app's About page.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you did, step by step, what you saw, and what you expected. A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report from the app
+      description: When a step fails, press **Copy report** and paste it here. It holds the Windows version, graphics card, game build, step and last log lines.
+      render: text
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and graphics card
+      description: Only if there is no report above.
+  - type: dropdown
+    id: framework
+    attributes:
+      label: Framework
+      description: Only for the in-game script.
+      options:
+        - Qbox
+        - QBCore
+        - ESX
+        - WHIP
+        - Another one
+  - type: input
+    id: server
+    attributes:
+      label: Inventory, character creator, game build and server artifact
+      description: Only for the in-game script. With versions, for example ox_inventory 2.48.1, illenium-appearance 5.7.0, build 3570.
+  - type: textarea
+    id: console
+    attributes:
+      label: Server console and F8 lines
+      description: Only for the in-game script. Remove keys, IP addresses and player names.
+      render: text

@@ -1,0 +1,592 @@
+local H = require('harness')
+local F = require('fakes')
+
+local MALE, FEMALE = H.joaat('mp_m_freemode_01'), H.joaat('mp_f_freemode_01')
+
+local function piece(uid, slot, over)
+  local p = { uid = uid, g = 'm', slot = slot or 'top', coll = 'pack_m1', li = 1, tex = 0, label = 'x', description = 'y' }
+  for k, v in pairs(over or {}) do p[k] = v end
+  return p
+end
+
+local function setup(opts)
+  local e = H.new({ files = opts and opts.files or {}, globals = { GetPlayerPed = function(s) return s end } })
+  local model = MALE
+  e.GetEntityModel = function() return model end
+  e.load('config.lua')
+  e.load('shared/locale.lua')
+  e.load('shared/pieces.lua')
+  e.load('shared/live.lua')
+  e.load('server/guard.lua')
+  local t = { e = e, db = F.db(e), inv = F.inventory(e, opts), fw = F.framework(e), ui = F.ui(e) }
+  function t.model(m) model = m end
+  e.Bridge = { framework = t.fw.impl, inventory = t.inv.impl, ui = t.ui.impl, onReady = function(fn) fn() end }
+  e.load('server/worn.lua')
+  function t.run(fn, ...)
+    local r = e.spawn(fn, ...)
+    e.advance(5000)
+    return table.unpack(r.values, 1, r.values.n)
+  end
+  function t.login(src)
+    for _, fn in ipairs(t.fw.loaded) do fn(src, t.fw.chars[src]) end
+    e.advance(5000)
+  end
+  function t.worn(char)
+    local out = {}
+    for uid, r in pairs(t.db.worn) do if r.char == char and r.slot then out[r.slot] = uid end end
+    return out
+  end
+  function t.lastNotice() return t.ui.notices[#t.ui.notices] and t.ui.notices[#t.ui.notices].key end
+  t.login(1)
+  return t
+end
+
+local function outside(t, uid)
+  local n = 0
+  for _, bag in pairs(t.inv.bag) do for _, p in pairs(bag) do if p.uid == uid then n = n + 1 end end end
+  return n
+end
+
+H.test('wearing moves the item from the pocket to its slot', function()
+  local t = setup()
+  t.inv.give(1, 4, piece('a'))
+  H.ok(t.run(t.e.Worn.wear, 1, 4))
+  H.eq(t.worn('A'), { top = 'a' })
+  H.eq(outside(t, 'a'), 0)
+  local sent = t.e.sentTo('purefx_wardrobe:worn')
+  H.eq(sent[#sent].args[1].top[1], 'pack_m1')
+end)
+
+H.test('two wear requests for one item: one is worn, one refused, nothing doubled', function()
+  local t = setup({ wait = 50 })
+  t.inv.give(1, 4, piece('a'))
+  local one = t.e.spawn(t.e.Worn.wear, 1, 4)
+  local two = t.e.spawn(t.e.Worn.wear, 1, 4)
+  t.e.advance(5000)
+  H.eq({ one.values[1], two.values[1] }, { true, false })
+  H.eq(t.worn('A'), { top = 'a' })
+  H.eq(outside(t, 'a'), 0)
+end)
+
+H.test('the take fails: nothing is written', function()
+  local t = setup()
+  t.inv.give(1, 4, piece('a'))
+  t.inv.fail.take = true
+  H.no(t.run(t.e.Worn.wear, 1, 4))
+  H.eq(t.worn('A'), {})
+  H.eq(outside(t, 'a'), 1)
+end)
+
+H.test('the write fails: the item is back', function()
+  local t = setup()
+  t.inv.give(1, 4, piece('a'))
+  t.db.fail.wornAdd = true
+  H.no(t.run(t.e.Worn.wear, 1, 4))
+  H.eq(t.worn('A'), {})
+  H.eq(t.inv.bag[1][4].uid, 'a')
+end)
+
+H.test('wearing over a worn piece gives that one back', function()
+  local t = setup()
+  t.inv.give(1, 1, piece('a'))
+  t.run(t.e.Worn.wear, 1, 1)
+  t.inv.give(1, 2, piece('b'))
+  H.ok(t.run(t.e.Worn.wear, 1, 2))
+  H.eq(t.worn('A'), { top = 'b' })
+  H.eq(t.inv.uids(1), { 'a' })
+end)
+
+H.test('a full inventory still swaps, because the new piece leaves its place', function()
+  local t = setup({ size = 1 })
+  t.inv.give(1, 1, piece('a'))
+  t.run(t.e.Worn.wear, 1, 1)
+  t.inv.give(1, 1, piece('b'))
+  H.ok(t.run(t.e.Worn.wear, 1, 1))
+  H.eq(t.inv.uids(1), { 'a' })
+end)
+
+H.test('no room for what comes off: everything stays and the player is told', function()
+  local t = setup({ size = 2 })
+  t.inv.give(1, 1, piece('g', 'gloves'))
+  t.run(t.e.Worn.wear, 1, 1)
+  t.inv.give(1, 1, piece('x', 'hat'))
+  t.inv.give(1, 2, piece('y', 'hat'))
+  local ok = t.run(t.e.Worn.takeOff, 1, 'gloves')
+  H.no(ok)
+  H.eq(t.worn('A'), { gloves = 'g' })
+  H.eq(t.inv.uids(1), { 'x', 'y' })
+  H.eq(t.lastNotice(), 'no_room_takeoff')
+end)
+
+H.test('gloves push off the decal and the other way round', function()
+  local t = setup()
+  t.inv.give(1, 1, piece('g', 'gloves'))
+  t.run(t.e.Worn.wear, 1, 1)
+  t.inv.give(1, 1, piece('d', 'decal'))
+  H.ok(t.run(t.e.Worn.wear, 1, 1))
+  H.eq(t.worn('A'), { decal = 'd' })
+  H.eq(t.inv.uids(1), { 'g' })
+  local at
+  for s in pairs(t.inv.bag[1]) do at = s end
+  H.ok(t.run(t.e.Worn.wear, 1, at))
+  H.eq(t.worn('A'), { gloves = 'g' })
+end)
+
+H.test('a piece for the other model is refused and never dressed', function()
+  local t = setup()
+  t.inv.give(1, 1, piece('a'))
+  t.inv.give(1, 2, piece('f', 'top', { g = 'f' }))
+  t.run(t.e.Worn.wear, 1, 1)
+  H.no(t.run(t.e.Worn.wear, 1, 2))
+  H.eq(t.lastNotice(), 'wear_other_model')
+  t.model(FEMALE)
+  t.e.Worn.push(1)
+  local sent = t.e.sentTo('purefx_wardrobe:worn')
+  H.eq(sent[#sent].args[1].top, nil)
+end)
+
+H.test('an item that is already worn somewhere is a copy: destroyed and logged', function()
+  local t = setup()
+  t.inv.give(1, 1, piece('a'))
+  t.run(t.e.Worn.wear, 1, 1)
+  t.login(2)
+  t.inv.give(2, 1, piece('a'))
+  H.no(t.run(t.e.Worn.wear, 2, 1))
+  H.eq(outside(t, 'a'), 0)
+  H.eq(t.worn('A'), { top = 'a' })
+  H.eq(t.worn('B'), {})
+  H.eq(t.lastNotice(), 'wear_copy')
+  H.ok(table.concat(t.e.printed, '\n'):find('copy'))
+end)
+
+H.test('an item without a uid or with a slot that does not exist is refused', function()
+  local t = setup()
+  t.inv.give(1, 1, piece(nil))
+  t.inv.give(1, 2, piece('b', 'wings'))
+  H.no(t.run(t.e.Worn.wear, 1, 1))
+  H.no(t.run(t.e.Worn.wear, 1, 2))
+  H.no(t.run(t.e.Worn.wear, 1, 9))
+  H.eq(outside(t, 'b'), 1)
+end)
+
+H.test('taking off gives the item back and the row waits', function()
+  local t = setup()
+  t.inv.give(1, 1, piece('a'))
+  t.run(t.e.Worn.wear, 1, 1)
+  H.ok(t.run(t.e.Worn.takeOff, 1, 'top'))
+  H.eq(t.inv.uids(1), { 'a' })
+  H.eq(t.worn('A'), {})
+  H.ok(t.db.worn.a, 'row is kept until the inventory has saved')
+end)
+
+H.test('the row goes when ten minutes passed or the player left', function()
+  local t = setup()
+  t.inv.give(1, 1, piece('a'))
+  t.run(t.e.Worn.wear, 1, 1)
+  t.run(t.e.Worn.takeOff, 1, 'top')
+  t.e.advance(10 * 60 * 1000)
+  H.eq(t.db.worn.a, nil)
+  t.inv.bag[1] = {}
+  t.inv.give(1, 1, piece('b'))
+  t.run(t.e.Worn.wear, 1, 1)
+  t.run(t.e.Worn.takeOff, 1, 'top')
+  for _, fn in ipairs(t.fw.unloaded) do fn(1, 'A') end
+  H.eq(t.db.worn.b, nil)
+end)
+
+H.test('wearing it again in that time works, also for someone it was given to', function()
+  local t = setup()
+  t.login(2)
+  t.inv.give(1, 1, piece('a'))
+  t.run(t.e.Worn.wear, 1, 1)
+  t.run(t.e.Worn.takeOff, 1, 'top')
+  H.ok(t.run(t.e.Worn.wear, 1, 1))
+  t.run(t.e.Worn.takeOff, 1, 'top')
+  t.inv.bag[1] = {}
+  t.inv.give(2, 1, piece('a'))
+  H.ok(t.run(t.e.Worn.wear, 2, 1))
+  H.eq(t.worn('B'), { top = 'a' })
+  t.e.advance(20 * 60 * 1000)
+  H.eq(t.worn('B'), { top = 'a' })
+end)
+
+H.test('a crash after taking off: the piece is back on at the next login', function()
+  local t = setup()
+  t.inv.give(1, 1, piece('a'))
+  t.run(t.e.Worn.wear, 1, 1)
+  t.run(t.e.Worn.takeOff, 1, 'top')
+  t.inv.bag[1] = {}
+  t.login(1)
+  H.eq(t.worn('A'), { top = 'a' })
+  H.eq(outside(t, 'a'), 0)
+end)
+
+H.test('a crash after the inventory saved: the piece stays in the pocket only', function()
+  local t = setup()
+  t.inv.give(1, 1, piece('a'))
+  t.run(t.e.Worn.wear, 1, 1)
+  t.run(t.e.Worn.takeOff, 1, 'top')
+  t.login(1)
+  H.eq(t.worn('A'), {})
+  H.eq(t.db.worn.a, nil)
+  H.eq(outside(t, 'a'), 1)
+end)
+
+H.test('an inventory that has not loaded yet settles nothing', function()
+  local t = setup()
+  t.inv.give(1, 1, piece('a'))
+  t.run(t.e.Worn.wear, 1, 1)
+  t.run(t.e.Worn.takeOff, 1, 'top')
+  t.inv.loaded = false
+  for _, fn in ipairs(t.fw.loaded) do t.e.spawn(fn, 1, 'A') end
+  t.e.advance(60000)
+  H.ok(t.db.worn.a)
+  H.eq(t.worn('A'), {})
+end)
+
+H.test('the player leaves while taking off: the piece is not lost', function()
+  local t = setup({ wait = 100 })
+  t.inv.give(1, 1, piece('a'))
+  t.run(t.e.Worn.wear, 1, 1)
+  t.e.spawn(t.e.Worn.takeOff, 1, 'top')
+  t.e.advance(50)
+  t.fw.chars[1] = nil
+  t.inv.gone = true
+  for _, fn in ipairs(t.fw.unloaded) do fn(1, 'A') end
+  t.e.advance(5000)
+  H.eq(outside(t, 'a'), 0)
+  t.fw.chars[1], t.inv.gone = 'A', false
+  t.login(1)
+  H.eq(t.worn('A'), { top = 'a' })
+end)
+
+H.test('the player leaves while wearing: the piece is not lost', function()
+  local t = setup({ wait = 100 })
+  t.inv.give(1, 1, piece('a'))
+  t.e.spawn(t.e.Worn.wear, 1, 1)
+  t.e.advance(50)
+  t.fw.chars[1] = nil
+  t.inv.gone = true
+  for _, fn in ipairs(t.fw.unloaded) do fn(1, 'A') end
+  t.e.advance(5000)
+  t.fw.chars[1], t.inv.gone = 'A', false
+  t.login(1)
+  H.eq(outside(t, 'a') + (t.worn('A').top == 'a' and 1 or 0), 1)
+end)
+
+H.test('a character switch while wearing puts nothing on the other character', function()
+  local t = setup({ wait = 100 })
+  t.inv.give(1, 1, piece('a'))
+  t.e.spawn(t.e.Worn.wear, 1, 1)
+  t.e.advance(50)
+  for _, fn in ipairs(t.fw.unloaded) do fn(1, 'A') end
+  t.fw.chars[1] = 'C'
+  t.inv.gone = true
+  t.e.advance(5000)
+  H.eq(t.worn('C'), {})
+  H.eq(t.db.worn.a.char, 'A')
+end)
+
+H.test('what is worn cannot come off while wearing: the new piece goes back to its place', function()
+  local t = setup()
+  t.inv.give(1, 1, piece('a'))
+  t.run(t.e.Worn.wear, 1, 1)
+  t.inv.give(1, 5, piece('b'))
+  t.inv.fail.carry = true
+  H.no(t.run(t.e.Worn.wear, 1, 5))
+  H.eq(t.worn('A'), { top = 'a' })
+  H.eq(t.inv.bag[1][5].uid, 'b')
+  H.eq(t.lastNotice(), 'no_room_takeoff')
+end)
+
+H.test('a character switch while wearing leaves the old clothes on the old character', function()
+  local t = setup()
+  t.inv.give(1, 1, piece('a'))
+  t.run(t.e.Worn.wear, 1, 1)
+  t.inv.give(1, 1, piece('b'))
+  local take = t.inv.impl.take
+  t.inv.impl.take = function(...)
+    t.e.Wait(100)
+    return take(...)
+  end
+  t.e.spawn(t.e.Worn.wear, 1, 1)
+  t.e.advance(50)
+  for _, fn in ipairs(t.fw.unloaded) do fn(1, 'A') end
+  t.fw.chars[1] = 'C'
+  t.e.advance(5000)
+  H.eq(t.worn('A'), { top = 'a' })
+  H.eq(t.db.worn.b.char, 'A')
+  H.eq(t.inv.uids(1), {})
+end)
+
+H.test('the player leaves after the row was cleared and before the item arrived: not lost', function()
+  local t = setup({ wait = 100 })
+  t.inv.give(1, 1, piece('a'))
+  t.run(t.e.Worn.wear, 1, 1)
+  t.e.spawn(t.e.Worn.takeOff, 1, 'top')
+  t.e.advance(150)
+  H.eq(t.db.worn.a.slot, nil)
+  t.fw.chars[1] = nil
+  t.inv.gone = true
+  for _, fn in ipairs(t.fw.unloaded) do fn(1, 'A') end
+  t.e.advance(5000)
+  t.fw.chars[1], t.inv.gone = 'A', false
+  t.login(1)
+  H.eq(t.worn('A'), { top = 'a' })
+end)
+
+H.test('take everything off stops at the first piece that does not fit', function()
+  local t = setup({ size = 1 })
+  t.inv.give(1, 1, piece('a', 'hat'))
+  t.run(t.e.Worn.wear, 1, 1)
+  t.inv.give(1, 1, piece('b', 'top'))
+  t.run(t.e.Worn.wear, 1, 1)
+  H.no(t.run(t.e.Worn.strip, 1))
+  H.eq(t.worn('A'), { top = 'b' })
+  H.eq(t.lastNotice(), 'no_room_take_all')
+end)
+
+H.test('a new piece is worn at once; without room for the old one it goes in the pocket', function()
+  local t = setup({ size = 1 })
+  H.ok(t.run(t.e.Worn.wearNew, 1, piece('n1')))
+  H.eq(t.worn('A'), { top = 'n1' })
+  H.ok(t.run(t.e.Worn.wearNew, 1, piece('n2')))
+  H.eq(t.worn('A'), { top = 'n2' })
+  H.eq(t.inv.uids(1), { 'n1' })
+  H.no(t.run(t.e.Worn.wearNew, 1, piece('n3')))
+  H.eq(t.worn('A'), { top = 'n2' })
+end)
+
+H.test('the worn exports keep their names', function()
+  local t = setup()
+  t.e.load('server/live.lua')
+  t.e.load('server/api.lua')
+  t.inv.give(1, 1, piece('a'))
+  t.run(t.e.Worn.wear, 1, 1)
+  H.eq(t.e.ownExports.slotOf('top'), 9)
+  H.eq(t.e.ownExports.wornOf(1).top.uid, 'a')
+  H.ok(t.e.ownExports.pushWorn)
+  H.ok(t.run(t.e.ownExports.takeOff, 1, 9))
+  H.eq(t.worn('A'), {})
+end)
+
+H.test('the calls check what the client sends', function()
+  local t = setup()
+  t.inv.give(1, 1, piece('a'))
+  H.no(t.ui.call('wear', 1, {}))
+  H.no(t.ui.call('wear', 1, 0 / 0))
+  H.no(t.ui.call('takeOff', 1, 'wings'))
+  H.no(t.ui.call('takeOff', 1, {}))
+  H.ok(t.ui.call('wear', 1, 1))
+  H.ok(t.ui.call('takeOff', 1, 'top'))
+  for name, o in pairs(t.ui.opts) do H.ok(o.rate and o.rate >= 100, name .. ' has a rate') end
+end)
+
+H.test('a piece can come back to the slot the player dropped it on', function()
+  local t = setup()
+  t.inv.give(1, 1, piece('a'))
+  t.run(t.e.Worn.wear, 1, 1)
+  H.ok(t.ui.call('takeOff', 1, 'top', 4))
+  H.eq(t.inv.impl.get(1, 4).uid, 'a')
+  t.run(t.e.Worn.wear, 1, 4)
+  H.ok(t.ui.call('takeOff', 1, 'top', {}))
+  H.eq(t.inv.impl.get(1, 1).uid, 'a')
+end)
+
+H.test('using the item wears it', function()
+  local t = setup()
+  t.inv.give(1, 3, piece('a'))
+  t.run(t.inv.used, 1, 3)
+  H.eq(t.worn('A'), { top = 'a' })
+end)
+
+H.test('the wardrobe lists what is worn and what is in the pockets', function()
+  local t = setup()
+  t.inv.give(1, 1, piece('a'))
+  t.inv.give(1, 2, piece('b', 'hat'))
+  t.run(t.e.Worn.wear, 1, 1)
+  local w = t.ui.call('wardrobe', 1)
+  H.eq(w.worn.top.label, 'x')
+  H.eq(#w.list, 1)
+  H.eq(w.list[1].slot, 2)
+  H.eq(w.list[1].key, 'hat')
+end)
+
+H.test('every piece keeps one number while the player is on, worn or carried', function()
+  local t = setup()
+  t.inv.give(1, 1, piece('a'))
+  t.inv.give(1, 2, piece('b', 'hat'))
+  local before = t.ui.call('wardrobe', 1)
+  local a, b = before.list[1].id, before.list[2].id
+  H.ok(a and b and a ~= b)
+  t.run(t.e.Worn.wear, 1, 1)
+  local w = t.ui.call('wardrobe', 1)
+  H.eq({ w.worn.top.id, w.list[1].id }, { a, b })
+  t.run(t.e.Worn.takeOff, 1, 'top')
+  local back = {}
+  for _, x in ipairs(t.ui.call('wardrobe', 1).list) do back[x.key] = x.id end
+  H.eq(back, { top = a, hat = b })
+end)
+
+H.test('an uid never leaves the server', function()
+  local t = setup()
+  t.inv.give(1, 1, piece('a1b2'))
+  t.inv.give(1, 2, piece('c3d4', 'hat'))
+  t.run(t.e.Worn.wear, 1, 1)
+  local json = require('json')
+  H.no(json.encode(t.ui.call('wardrobe', 1)):find('c3d4'))
+  for _, s in ipairs(t.e.sent) do H.no(json.encode(s.args):find('a1b2')) end
+end)
+
+local ALIAS = { files = { ['data/items_m.json'] = '{"pieces":[{"key":"m:pack_m1:11:1","aliasOf":"x","aliasKey":"m:pack_m1:9:4"}]}' } }
+
+H.test('an item of an old place is worn in the slot of its new place and comes off as the new piece', function()
+  local t = setup(ALIAS)
+  t.inv.give(1, 4, piece('a'))
+  t.inv.give(1, 5, piece('b', 'top', { li = 2 }))
+  H.ok(t.run(t.e.Worn.wear, 1, 5))
+  H.ok(t.run(t.e.Worn.wear, 1, 4))
+  H.eq(t.worn('A'), { top = 'b', vest = 'a' })
+  H.eq({ t.db.worn.a.piece.slot, t.db.worn.a.piece.li }, { 'vest', 4 })
+  local sent = t.e.sentTo('purefx_wardrobe:worn')
+  H.eq({ sent[#sent].args[1].vest[2], sent[#sent].args[1].top[2] }, { 4, 2 })
+  H.ok(t.run(t.e.Worn.takeOff, 1, 'vest'))
+  H.eq({ t.inv.uids(1), outside(t, 'a') }, { { 'a' }, 1 })
+  for _, p in pairs(t.inv.bag[1]) do H.eq({ p.slot, p.li }, { 'vest', 4 }) end
+end)
+
+H.test('an item of an old place gives back what is worn in the new slot', function()
+  local t = setup(ALIAS)
+  t.inv.give(1, 1, piece('v', 'vest', { li = 9 }))
+  H.ok(t.run(t.e.Worn.wear, 1, 1))
+  t.inv.give(1, 4, piece('a'))
+  H.ok(t.run(t.e.Worn.wear, 1, 4))
+  H.eq({ t.worn('A'), t.inv.uids(1) }, { { vest = 'a' }, { 'v' } })
+end)
+
+H.test('an item of an old place is not lost when the write fails or nothing can come off', function()
+  local t = setup(ALIAS)
+  t.inv.give(1, 4, piece('a'))
+  t.db.fail.wornAdd = true
+  H.no(t.run(t.e.Worn.wear, 1, 4))
+  H.eq({ t.worn('A'), t.inv.uids(1) }, { {}, { 'a' } })
+  H.eq(t.inv.bag[1][4].slot, 'vest')
+end)
+
+H.test('the clothing list shows an item of an old place in its new slot', function()
+  local t = setup(ALIAS)
+  t.inv.give(1, 4, piece('a'))
+  t.inv.give(1, 5, piece('b', 'top', { li = 2 }))
+  local list = t.run(t.e.Worn.wardrobe, 1).list
+  H.eq({ list[1].key, list[1].slot, list[2].key }, { 'vest', 4, 'top' })
+end)
+
+H.test('gloves on their way back do not go over a worn decal', function()
+  local t = setup()
+  t.db.worn.d = { uid = 'd', char = 'A', slot = 'decal', piece = piece('d', 'decal'), parked = false }
+  t.db.worn.g = { uid = 'g', char = 'A', piece = piece('g', 'gloves'), parked = true }
+  t.login(1)
+  H.eq({ t.worn('A'), t.inv.uids(1) }, { { decal = 'd' }, { 'g' } })
+end)
+
+H.test('a moved piece whose slot is taken comes back as an item, and waits while there is no room', function()
+  local t = setup({ size = 1 })
+  t.db.worn.v = { uid = 'v', char = 'A', slot = 'vest', piece = piece('v', 'vest'), parked = false }
+  t.db.worn.m = { uid = 'm', char = 'A', piece = piece('m', 'vest', { li = 4 }), parked = true }
+  t.inv.give(1, 1, piece('h', 'hat'))
+  t.login(1)
+  for _, fn in ipairs(t.fw.unloaded) do fn(1, 'A') end
+  H.eq({ t.worn('A'), t.inv.uids(1), t.db.worn.m ~= nil }, { { vest = 'v' }, { 'h' }, true })
+  t.inv.bag[1] = {}
+  t.login(1)
+  H.eq({ t.worn('A'), t.inv.uids(1), t.db.worn.m == nil }, { { vest = 'v' }, { 'm' }, true })
+end)
+
+H.test('a piece that went to someone else is kept for them, not for its last wearer', function()
+  local t = setup({ wait = 100 })
+  t.login(2)
+  t.db.worn.a = { uid = 'a', char = 'A', piece = piece('a'), parked = false }
+  t.inv.give(2, 1, piece('a'))
+  t.e.spawn(t.e.Worn.wear, 2, 1)
+  t.e.advance(50)
+  t.fw.chars[2] = nil
+  for _, fn in ipairs(t.fw.unloaded) do fn(2, 'B') end
+  t.e.advance(5000)
+  H.eq({ t.db.worn.a.char, t.db.worn.a.parked }, { 'B', true })
+end)
+
+H.test('a copy whose wearer leaves does not take the worn piece off its owner', function()
+  local t = setup({ wait = 100 })
+  t.login(2)
+  t.db.worn.a = { uid = 'a', char = 'A', slot = 'top', piece = piece('a'), parked = false }
+  t.inv.give(2, 1, piece('a'))
+  t.e.spawn(t.e.Worn.wear, 2, 1)
+  t.e.advance(50)
+  t.fw.chars[2] = nil
+  for _, fn in ipairs(t.fw.unloaded) do fn(2, 'B') end
+  t.e.advance(5000)
+  H.eq({ t.db.worn.a.char, t.db.worn.a.slot, t.db.worn.a.parked }, { 'A', 'top', false })
+end)
+
+H.test('what is worn in memory only makes no item', function()
+  for _, row in ipairs({ false, { uid = 'a', char = 'B', slot = 'top', parked = false }, { uid = 'a', char = 'A', parked = true } }) do
+    local t = setup()
+    t.inv.give(1, 1, piece('a'))
+    t.run(t.e.Worn.wear, 1, 1)
+    t.db.worn.a = row or nil
+    H.ok(t.run(t.e.Worn.takeOff, 1, 'top'))
+    H.eq({ outside(t, 'a'), next(t.e.Worn.slots(1)) }, { 0 })
+  end
+end)
+
+H.test('a piece on its way back does not land at another character of the same player', function()
+  local t = setup()
+  t.db.worn.x = { uid = 'x', char = 'A', piece = piece('x'), parked = true }
+  t.db.worn.y = { uid = 'y', char = 'A', slot = 'top', piece = piece('y'), parked = false }
+  local run = t.e.DB.run
+  t.e.DB.run = function(list)
+    t.e.Wait(50)
+    t.fw.chars[1] = 'C'
+    return run(list)
+  end
+  for _, fn in ipairs(t.fw.loaded) do t.e.spawn(fn, 1, 'A') end
+  t.e.advance(2000)
+  H.eq(t.inv.uids(1), {})
+  H.eq({ t.db.worn.x.char, t.db.worn.x.parked }, { 'A', true })
+end)
+
+H.test('a piece taken off and given away does not come back when the script restarts', function()
+  local t = setup()
+  t.login(2)
+  t.inv.give(1, 1, piece('a'))
+  t.run(t.e.Worn.wear, 1, 1)
+  t.run(t.e.Worn.takeOff, 1, 'top')
+  t.inv.bag[1] = {}
+  t.inv.give(2, 1, piece('a'))
+  t.db.worn.old = { uid = 'old', char = 'Z', piece = piece('old'), parked = false }
+  t.e.fire('onResourceStop', '', 'another')
+  H.ok(t.db.worn.a)
+  t.e.fire('onResourceStop', '', 'purefx_wardrobe')
+  t.login(1)
+  H.eq({ t.worn('A'), outside(t, 'a') }, { {}, 1 })
+  H.ok(t.db.worn.old, 'the row of a character who was not on is left')
+end)
+
+H.test('a new piece never goes into pockets that cannot carry it', function()
+  local t = setup()
+  t.run(t.e.Worn.wearNew, 1, piece('a'))
+  t.inv.fail.carry = true
+  H.no(t.run(t.e.Worn.wearNew, 1, piece('b')))
+  H.no(t.run(t.e.Worn.give, 1, piece('c'), false))
+  t.model(FEMALE)
+  H.no(t.run(t.e.Worn.wearNew, 1, piece('d')))
+  H.eq({ t.worn('A'), t.inv.uids(1) }, { { top = 'a' }, {} })
+end)
+
+H.test('a player who is down cannot wear by using the item', function()
+  local t = setup()
+  t.inv.give(1, 3, piece('a'))
+  t.fw.down = 1
+  H.no(t.run(t.inv.used, 1, 3))
+  H.eq({ t.worn('A'), outside(t, 'a') }, { {}, 1 })
+end)

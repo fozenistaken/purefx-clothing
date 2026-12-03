@@ -1,0 +1,3 @@
+Icons, MIT License, from Phosphor Icons (https://phosphoricons.com) through Iconify: caret-down-bold, crosshair, door-open, identification-card, list-bullets, magnifying-glass, map-pin, percent, pulse, sliders, squares-four, storefront, users.
+Changed: each drawing centred in its box.
+Font: Archivo (SIL Open Font License, OFL.txt), cut down to Latin and Turkish letters.

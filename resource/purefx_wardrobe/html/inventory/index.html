@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PureFX inventory</title>
+<link rel="stylesheet" href="inventory.css">
+</head>
+<body>
+<script src="../icons.js"></script>
+<div id="shade"></div>
+<div id="st" data-l="belt" hidden>
+  <section class="part panel pk">
+    <div class="bar2">
+      <div class="top"><h2></h2><div class="num money"><span class="cash"><svg><use href="#n-cash"/></svg><b></b></span><span class="bank"><svg><use href="#n-bank"/></svg><b></b></span></div></div>
+      <div class="meta"><div class="wt num"><u><i></i></u><span></span></div><label class="find"><svg><use href="#n-find"/></svg><input data-t="search" spellcheck="false" maxlength="40"></label></div>
+    </div>
+    <div class="grid" data-g="pk"></div>
+    <div class="act"><button class="btn pri" data-a="use"></button><div class="qty num"><button data-a="less" data-tip="less"><svg><use href="#i-minus"/></svg></button><input value="1" inputmode="numeric" maxlength="4" data-tip="amount"><button data-a="more" data-tip="more"><svg><use href="#i-plus"/></svg></button><button class="all" data-a="all" data-t="all"></button></div><button class="btn" data-a="give" data-t="give"></button><button class="btn" data-a="drop" data-t="drop"></button></div>
+  </section>
+  <section class="part panel hot"><div class="grid" data-g="hot"></div></section>
+  <section class="part bd"><svg class="pins"></svg><div class="col" data-g="wl"></div><div class="fig"><div class="drop"></div><div class="ly"></div></div><div class="col" data-g="wr"></div></section>
+  <section class="part panel ot"><div class="top"><h2></h2><div class="tabs" hidden></div><div class="wt num"><u><i></i></u><span></span></div></div><div class="grids"></div></section>
+  <section class="part panel gv"><h3 data-t="nearby"></h3><div class="ppl"></div><div class="none" data-t="nobody" hidden></div></section>
+</div>
+<div id="tip" class="tip num" hidden></div>
+<div id="say"></div>
+<script src="inventory.js"></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+Icons, all MIT License, taken from the Iconify packages @iconify-json/<set>:
+Phosphor Icons (https://phosphoricons.com): arrow-clockwise, arrow-counter-clockwise, backpack, baseball-cap, belt, caret-left-bold, caret-right-bold, check, coat-hanger, mask-happy, minus-bold, pants, pencil-simple, person, plus-bold, prohibit, shield-star, smiley, sneaker, sunglasses, t-shirt, tag, watch, x
+Hugeicons free (https://hugeicons.com): bulletproof-vest, glove
+IconOven (https://iconoven.com): bracelet, earring, necklace
+Changed: stroke attributes removed, each drawing centred in its box.

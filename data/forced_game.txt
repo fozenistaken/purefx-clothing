@@ -1,0 +1,33 @@
+# Rockstar tops with a real forced undershirt (component 8), read in game (build 3570)
+# via GetForcedComponent + GetShopPedComponent. nameHash joaat("0") = 1849449579 means "none" and is left out
+# (that is the scan's male "240" and female "33"). gender|top collection|top local|undershirt collection|undershirt local
+m|mp_m_vinewood|1|mp_m_vinewood|1
+m|mp_m_tuner|0|mp_m_tuner|2
+m|mp_m_sum2|4|mp_m_sum2|0
+m|mp_m_christmas3|18|mp_m_christmas3|1
+m|mp_m_2023_02|0|mp_m_2023_02|0
+m|mp_m_2023_02|1|mp_m_2023_02|1
+m|mp_m_2023_02|2|mp_m_2023_02|2
+m|mp_m_2023_02|6|mp_m_2023_02|3
+m|mp_m_2024_02|22|Male_freemode_business2|0
+m|mp_m_2024_02|23|Male_freemode_business2|0
+m|mp_m_2025_01|1|mp_m_2025_01|0
+m|mp_m_2025_01|2|mp_m_2025_01|0
+f|Female_Heist|16|Female_Heist|12
+f|Female_Heist|17|Female_Heist|12
+f|mp_f_vinewood|1|mp_f_vinewood|1
+f|mp_f_tuner|0|mp_f_tuner|2
+f|mp_f_sum2|5|mp_f_sum2|0
+f|mp_f_christmas3|16|Female_Heist|12
+f|mp_f_christmas3|17|Female_Heist|12
+f|mp_f_christmas3|22|mp_f_christmas3|1
+f|mp_f_2023_01|10|Female_Heist|12
+f|mp_f_2023_01|11|Female_Heist|12
+f|mp_f_2023_02|0|mp_f_2023_02|0
+f|mp_f_2023_02|1|mp_f_2023_02|1
+f|mp_f_2023_02|2|mp_f_2023_02|2
+f|mp_f_2023_02|6|mp_f_2023_02|3
+f|mp_f_2024_02|21|Female_Heist|6
+f|mp_f_2024_02|22|Female_Heist|6
+f|mp_f_2025_01|1|mp_f_2025_01|0
+f|mp_f_2025_01|2|mp_f_2025_01|0

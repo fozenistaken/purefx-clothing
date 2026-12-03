@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PureFX</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="screen.css">
+</head>
+<body>
+<script src="icons.js"></script>
+
+<div id="wd" class="wd">
+  <div id="stage"></div>
+
+
+  <div class="modal" id="leaveModal" hidden>
+    <div class="dialog">
+      <div class="dialog-h" data-t="ui_leave_title"></div>
+      <p data-t="ui_leave_text"></p>
+      <div class="dialog-btns">
+        <button class="btn btn-primary" id="mStay" data-t="ui_stay"></button>
+        <button class="btn btn-danger" id="mDrop" data-t="ui_exit"></button>
+      </div>
+    </div>
+  </div>
+  <div class="modal" id="starterModal" hidden>
+    <div class="dialog">
+      <div class="dialog-h" data-t="ui_sure"></div>
+      <p data-t="ui_starter_sure"></p>
+      <div class="dialog-btns">
+        <button class="btn" id="sBack" data-t="ui_go_back"></button>
+        <button class="btn btn-primary" id="sYes" data-t="ui_yes_wear"></button>
+      </div>
+    </div>
+  </div>
+  <div class="modal" id="askModal" hidden>
+    <div class="dialog">
+      <div class="dialog-h" id="askTitle"></div>
+      <p id="askText"></p>
+      <label class="field" id="askField" hidden><input id="askInput" spellcheck="false" autocomplete="off" maxlength="40"></label>
+      <div class="dialog-btns">
+        <button class="btn" id="askNo" data-t="ui_cancel"></button>
+        <button class="btn btn-primary" id="askYes"></button>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast"><svg class="ic"><use href="#i-check"/></svg><span id="toastText"></span></div>
+</div>
+<div id="ws" class="ws"></div>
+<iframe id="shop" src="store/index.html" allowtransparency="true"></iframe>
+<script src="app.js"></script>
+<script src="screen.js"></script>
+<script src="admin/host.js"></script>
+</body>
+</html>

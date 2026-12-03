@@ -1,0 +1,154 @@
+<p align="center">
+  <a href="https://purefx.dev">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/images/brand/purefx-on-dark.svg">
+      <img alt="PureFX" src="docs/images/brand/purefx-on-light.svg" width="300">
+    </picture>
+  </a>
+</p>
+
+<h3 align="center">Clothing System</h3>
+
+<p align="center">
+A Windows app that fixes FiveM clothing packs, makes them lighter, takes a picture of every piece, and exports a clothing
+script for your server.
+</p>
+
+<p align="center">
+  <a href="https://purefx.dev"><img alt="Website: purefx.dev" src="https://img.shields.io/badge/Website-purefx.dev-ff7aa8?style=for-the-badge&labelColor=0a0a0b"></a>
+  <a href="https://discord.gg/XGfdb8KCKU"><img alt="Discord: join for help and updates" src="https://img.shields.io/badge/Discord-help_and_updates-ff7aa8?style=for-the-badge&logo=discord&logoColor=white&labelColor=0a0a0b"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/fozenistaken/purefx-clothing/releases">Download</a> ·
+  <a href="https://github.com/fozenistaken/purefx-clothing/issues/new/choose">Report a bug</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
+
+![The Library in PureFX](docs/images/library.webp)
+
+## Please read this first
+
+PureFX is new. Some parts have been tested much more than others.
+
+- **The app** has been tried on very few PCs and packs.
+- **The in-game script:** the core system has been tested in game with ox_inventory. The other frameworks, inventories
+  and character creators have only passed automatic tests with fake servers.
+- **GTA V Enhanced has not been tested at all.** No one has run a PureFX export on an Enhanced server yet. See
+  [GTA V Enhanced](docs/enhanced.md).
+- Expect bugs. **Make a backup of your packs and your database first**, and try it on a test server.
+
+Your reports and pull requests are how it gets better. If something works for you, that is worth telling us too.
+
+## What it does
+
+- **Adds clothing from any release:** folders, zip, rar, 7z, oiv, `.rpf` files, XML exports, and files made for GTA V Enhanced.
+- **Finds problems:** pieces in the wrong slot, shorts without legs, duplicates, empty pieces, police and fire clothing. You
+  decide what happens to each one.
+- **Makes packs lighter:** joins collections and fixes textures. Pieces keep their numbers on later exports.
+- **Fits arms and undershirts** to tops, so skin does not poke through.
+- **Takes a picture of every piece** and shows it on a character in 3D, with animations.
+- **Exports a run-ready setup:** the packs, the items, the pictures and the clothing script. For GTA V Legacy, and a copy
+  for GTA V Enhanced ([not tested](docs/enhanced.md)).
+
+## Install
+
+1. Download `PureFX-Setup.exe` from [Releases](https://github.com/fozenistaken/purefx-clothing/releases).
+2. Open it. It is not signed yet, so Windows shows "Windows protected your PC". Press **More info**, then **Run anyway**.
+3. Start PureFX from the Start menu.
+
+You can compare the file with the SHA-256 sum on the release page. PureFX installs for your user only and needs no admin
+rights.
+
+**Updates:** when a new version is out, an **Update** button appears at the top of the app. Press it, and PureFX
+downloads the new version and restarts.
+
+You need:
+
+- Windows 10 or 11, 64-bit, and a graphics card with DirectX 11
+- your own copy of GTA V (Legacy) on this PC
+- free disk space: at least twice the size of your packs
+
+## Quick start
+
+1. **Pick folders:** your GTA V folder, your clothing packs in the order your server starts them, and an empty folder for
+   the result.
+2. **Run Analyse,** then look through **Problems** and the **Library**.
+3. **Run the other steps** you want, then **Export**. Copy the result to your test server and follow the
+   [script's install guide](resource/purefx_wardrobe/README.md).
+
+Stuck? Ask on [Discord](https://discord.gg/XGfdb8KCKU). News and guides are on [purefx.dev](https://purefx.dev).
+
+## A closer look
+
+**Walk, run and jump in every piece.** Each top is shown on a character, with animations.
+
+![A top in the animation test](docs/images/animations.gif)
+
+**Find a colour.** The tiles switch to the version in the colour you pick.
+
+![The colour filter](docs/images/colours.gif)
+
+**Fix an arm by hand.** Yellow is skin that comes through the top.
+
+![Shaping a torso](docs/images/shaping.gif)
+
+**Compare before you merge.** A new piece that matches one you have is shown beside it.
+
+![Comparing two pieces in 3D](docs/images/compare.webp)
+
+**Answer what needs you.**
+
+![The Problems page](docs/images/problems.webp)
+
+The pictures show the game's own clothing and our own test pack.
+
+## The in-game script
+
+Stores, clothes as items, a screen for what you wear, matching arms and undershirts, a free first outfit, job changing
+rooms and an admin panel. You pick the look of each menu when you export.
+
+![Picking the in-game menus](docs/images/menus.webp)
+
+| | Works with | Checked by | Run in game |
+|---|---|---|---|
+| Frameworks | Qbox, QBCore, ESX, WHIP | automatic tests | the core system |
+| Inventories | ox_inventory, qb-inventory, WHIP's, or none | automatic tests | ox_inventory |
+| Character creators | illenium-appearance, fivem-appearance, qb-clothing, esx_skin, WHIP's, or none | automatic tests | not yet |
+
+The versions it was built for are in the [script's guide](resource/purefx_wardrobe/README.md). For other scripts, see the
+[API](docs/api.md).
+
+## Questions
+
+**Does it contain GTA files or clothing?** No. It reads your own game and your own packs.
+
+**May I use it on a server that makes money?** Yes.
+
+**May I process any pack?** Only packs you have the right to use and change.
+
+**Does it send anything over the internet?** Only an update check: it asks GitHub if a newer version is out, and sends nothing about you. You can turn it off in Settings. See [PRIVACY.md](PRIVACY.md).
+
+## Help make it better
+
+- Try it and [tell us](https://github.com/fozenistaken/purefx-clothing/issues/new/choose) what worked and what broke,
+  with your framework and inventory.
+- Send a [pull request](CONTRIBUTING.md). Small fixes are welcome, and every framework is one file.
+- Ask and talk on [Discord](https://discord.gg/XGfdb8KCKU).
+
+## License
+
+Copyright (C) 2026 PureFX contributors.
+
+[GPL-3.0](LICENSE), with [added permissions](LICENSE-EXCEPTION.md) for CodeWalker.Core and the RAR support. You may use, change and share
+PureFX, and anyone you share it with must get the source under the same license. The PureFX name and logo are
+[not included](TRADEMARKS.md).
+
+PureFX reads and writes GTA V files with [CodeWalker](https://github.com/dexyfex/CodeWalker) by dexyfex, included with
+the author's permission. Thank you, dexyfex.
+
+PureFX also builds on SharpCompress, SkiaSharp, SharpDX, BCnEncoder.Net, DirectXTex, three.js, tao,
+wry and Velopack. The installer holds a full list, `THIRD_PARTY_NOTICES.md`.
+
+PureFX is not affiliated with or endorsed by Rockstar Games, Take-Two Interactive or Cfx.re. GTA V and FiveM are their
+trademarks.

@@ -1,0 +1,20 @@
+[
+  { "name": "bug", "color": "d73a4a", "description": "Something does not work" },
+  { "name": "feature", "color": "a2eeef", "description": "A new idea" },
+  { "name": "pack-problem", "color": "fbca04", "description": "A piece or pack that goes wrong" },
+  { "name": "docs", "color": "0075ca", "description": "Texts and guides" },
+  { "name": "needs-info", "color": "d876e3", "description": "Waiting for an answer from the reporter" },
+  { "name": "needs-testing", "color": "f9d0c4", "description": "Needs someone to try it in game" },
+  { "name": "good first issue", "color": "7057ff", "description": "A good place to start" },
+  { "name": "help wanted", "color": "008672", "description": "Anyone may take it" },
+  { "name": "area:app", "color": "c5def5", "description": "The Windows app" },
+  { "name": "area:engine", "color": "c5def5", "description": "The engine that fixes and pictures clothing" },
+  { "name": "area:script", "color": "c5def5", "description": "The in-game script" },
+  { "name": "area:installer", "color": "c5def5", "description": "Installer and releases" },
+  { "name": "framework:qbox", "color": "bfdadc", "description": "Qbox" },
+  { "name": "framework:qbcore", "color": "bfdadc", "description": "QBCore" },
+  { "name": "framework:esx", "color": "bfdadc", "description": "ESX" },
+  { "name": "framework:whip", "color": "bfdadc", "description": "WHIP" },
+  { "name": "inventory:ox", "color": "bfdadc", "description": "ox_inventory" },
+  { "name": "inventory:qb", "color": "bfdadc", "description": "qb-inventory" }
+]

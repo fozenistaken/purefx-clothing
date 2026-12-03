@@ -1,0 +1,12 @@
+target/
+bin/
+obj/
+third_party/
+*.pdb
+dist/
+tests/parity.local.json
+__pycache__/
+tests/owner.local.json
+tests/fit.local.json
+tools/leakwords.local.txt
+data/poses_*.json

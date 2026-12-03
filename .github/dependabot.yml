@@ -1,0 +1,24 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /app
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "chore:"
+  - package-ecosystem: nuget
+    directory: /engine
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "chore:"
+    ignore:
+      # 1.0.0 on NuGet was published by mistake and is unlisted
+      - dependency-name: SharpCompress
+        versions: ["1.0.0"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "chore:"

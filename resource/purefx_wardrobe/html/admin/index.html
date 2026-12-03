@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PureFX admin</title>
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<script src="../icons.js"></script>
+<script src="icons.js"></script>
+
+<div id="wd" class="wd">
+  <div id="stage"></div>
+  <div class="modal" id="pick" hidden><div class="dialog big" id="pickBox"></div></div>
+  <div class="modal" id="ask" hidden>
+    <div class="dialog">
+      <div class="dialog-h" id="askTitle"></div>
+      <p id="askText"></p>
+      <div id="askBody"></div>
+      <div class="dialog-btns">
+        <button class="btn" id="askNo"></button>
+        <button class="btn btn-primary" id="askYes"></button>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast"><svg class="ic"><use href="#i-check"/></svg><span id="toastText"></span></div>
+</div>
+<script src="core.js"></script>
+<script src="shell.js"></script>
+<script src="look.js"></script>
+<script src="home.js"></script>
+<script src="pieces.js"></script>
+<script src="picker.js"></script>
+<script src="prices.js"></script>
+<script src="places.js"></script>
+<script src="players.js"></script>
+<script src="jobs.js"></script>
+<script src="rules.js"></script>
+<script src="log.js"></script>
+<script>A.ready();</script>
+</body>
+</html>
