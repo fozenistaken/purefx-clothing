@@ -11,8 +11,10 @@ local function give(src, charId)
   local row = DB.starter(charId)
   if not row or row.given or not Worn.slots(src) then return end
   if not DB.starterGiven(charId) then return end
+  for _, piece in ipairs(row.outfit) do Store.mint(piece) end
+  local saved = Records.save(row.outfit)
   for _, piece in ipairs(row.outfit) do
-    if not Worn.wearNew(src, Store.mint(piece)) then Worn.park(charId, piece) end
+    if not saved or not Worn.wearNew(src, piece) then Worn.park(charId, piece) end
   end
   Worn.push(src)
 end

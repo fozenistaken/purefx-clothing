@@ -2,6 +2,8 @@ local RES = GetCurrentResourceName()
 local FEMALE = joaat('mp_f_freemode_01')
 local AWAY_MS = 10 * 60 * 1000
 local LOAD_TRIES = 60
+local LOG_MS = 10000
+local MAX_TEXT = 1000
 
 Worn = {}
 
@@ -74,18 +76,19 @@ local function takeOff(src, s, key, wish)
   end
   if not Bridge.inventory.canCarry(src, { piece }) then return false, 'full' end
   if not Guard.before('takeOff', src, piece) then return false, 'cancelled' end
-  if not Bridge.inventory.commit(src, { DB.q.wornAway(piece.uid, s.charId) }) then return false, 'full' end
+  local out = Records.fresh(piece)
+  if not Bridge.inventory.commit(src, { DB.q.wornAway(out.uid, s.charId), DB.q.madePut(out.uid, out.stamp, out) }) then return false, 'full' end
   if s.slots[key] == piece then s.slots[key] = nil end
-  if current(src) == s and Bridge.inventory.add(src, piece, wish) then
-    watchAway(piece.uid)
-    Guard.after('takeOff', src, piece)
+  if current(src) == s and Bridge.inventory.add(src, out, wish) then
+    watchAway(out.uid)
+    Guard.after('takeOff', src, out)
     return true
   end
-  if current(src) == s and Bridge.inventory.commit(src, DB.retake(piece.uid, s.charId, key, piece)) then
-    s.slots[key] = piece
+  if current(src) == s and Bridge.inventory.commit(src, DB.retake(out.uid, s.charId, key, out)) then
+    s.slots[key] = out
     return false, 'full'
   end
-  park(s.charId, piece)
+  park(s.charId, out)
   return false, 'full'
 end
 
@@ -98,8 +101,8 @@ end
 
 local function refuse(src, why, full) Bridge.ui.notify(src, 'error', why == 'cancelled' and 'not_allowed' or full) end
 
-local function putOn(src, s, piece)
-  if not Bridge.inventory.commit(src, DB.retake(piece.uid, s.charId, piece.slot, piece)) then
+local function putOn(src, s, piece, queries)
+  if not Bridge.inventory.commit(src, queries) then
     local row = DB.wornRow(piece.uid)
     return false, row and row.slot and 'copy' or 'failed'
   end
@@ -109,10 +112,33 @@ local function putOn(src, s, piece)
   return true
 end
 
+local function dropCopy(src, s, uid)
+  print(('^3[%s] character %s tried to wear a copy of clothing %s; the copy was removed^0'):format(RES, s.charId, uid))
+  Bridge.ui.notify(src, 'error', 'wear_copy')
+  return false, 'copy'
+end
+
+local function notReal(src, s, slot, item, why)
+  if why == 'failed' then return false, 'failed' end
+  local row = why == 'stale' and DB.wornRow(item.uid)
+  if current(src) ~= s then return false, 'failed' end
+  if row and row.slot and Bridge.inventory.take(src, slot, item.uid) then return dropCopy(src, s, item.uid) end
+  if Guard.rate(src, 'fake', LOG_MS) then
+    print(('^3[%s] character %s tried to wear a clothing item that is not on record (%s)^0'):format(RES, s.charId, item.uid:sub(1, 32):gsub('%c', '?')))
+  end
+  Bridge.ui.notify(src, 'error', 'wear_fake')
+  return false, 'fake'
+end
+
 local function wear(src, slot)
   local s = current(src)
-  local piece = s and Bridge.inventory.get(src, slot)
-  if not piece or type(piece.uid) ~= 'string' or not Pieces.SLOT[piece.slot] then return false, 'failed' end
+  local item = s and Bridge.inventory.get(src, slot)
+  if not item or type(item.uid) ~= 'string' then return false, 'failed' end
+  local piece, why = Records.real(item)
+  if current(src) ~= s then return false, 'failed' end
+  if not piece then return notReal(src, s, slot, item, why) end
+  piece = Pieces.now(piece)
+  if not Pieces.SLOT[piece.slot] then return false, 'failed' end
   if piece.g ~= Worn.genderOf(src) then
     Bridge.ui.notify(src, 'error', 'wear_other_model')
     return false, 'model'
@@ -123,35 +149,33 @@ local function wear(src, slot)
   end
   local taken = Bridge.inventory.take(src, slot, piece.uid)
   if not taken then return false, 'failed' end
-  taken = Pieces.now(taken)
-  if current(src) ~= s then
-    park(s.charId, taken)
+  if not Records.same(taken, item) then
+    if current(src) == s then Bridge.inventory.add(src, taken, slot) end
     return false, 'failed'
   end
-  local free, block = clear(src, s, taken.slot)
+  if current(src) ~= s then
+    park(s.charId, piece)
+    return false, 'failed'
+  end
+  local free, block = clear(src, s, piece.slot)
   if not free then
-    giveBack(src, s, taken, slot)
+    giveBack(src, s, piece, slot)
     if current(src) == s then refuse(src, block, 'no_room_takeoff') end
     Worn.push(src)
     return false, block
   end
   if current(src) ~= s then
-    park(s.charId, taken)
+    park(s.charId, piece)
     return false, 'failed'
   end
-  local ok, why = putOn(src, s, taken)
+  local ok, no = putOn(src, s, piece, DB.wearFrom(piece.uid, piece.stamp, s.charId, piece.slot, piece))
   if ok then
     Worn.push(src)
     return true
   end
-  if why == 'copy' then
-    print(('^3[%s] character %s tried to wear a copy of clothing %s; the copy was removed^0'):format(RES, s.charId, taken.uid))
-    Bridge.ui.notify(src, 'error', 'wear_copy')
-  else
-    giveBack(src, s, taken, slot)
-  end
+  if no == 'copy' then dropCopy(src, s, piece.uid) else giveBack(src, s, piece, slot) end
   Worn.push(src)
-  return false, why
+  return false, no
 end
 
 function Worn.wear(src, slot)
@@ -166,7 +190,7 @@ function Worn.wearNew(src, piece)
   local s = current(src)
   if not s then return false end
   local fits = piece.g == Worn.genderOf(src) and Pieces.SLOT[piece.slot] and Guard.before('wear', src, piece) and clear(src, s, piece.slot)
-  if fits and current(src) == s and putOn(src, s, piece) then return true end
+  if fits and current(src) == s and putOn(src, s, piece, DB.retake(piece.uid, s.charId, piece.slot, piece)) then return true end
   return current(src) == s and pocket(src, piece)
 end
 
@@ -183,15 +207,18 @@ function Worn.remove(src, uid)
   if not s then return false, 'player' end
   for key, piece in pairs(s.slots) do
     if piece.uid == uid then
-      if not Bridge.inventory.commit(src, { DB.q.wornDrop(uid) }) then return false, 'failed' end
+      if not Bridge.inventory.commit(src, { DB.q.wornDrop(uid), DB.q.madeDrop(uid) }) then return false, 'failed' end
       if s.slots[key] == piece then s.slots[key] = nil end
       return piece
     end
   end
+  local row = DB.made(uid)
+  if current(src) ~= s then return false, 'player' end
   for _, x in ipairs(Bridge.inventory.list(src) or {}) do
-    if x.piece.uid == uid then
+    if x.piece.uid == uid and (not row or Records.same(row, x.piece)) then
       local taken = Bridge.inventory.take(src, x.slot, uid)
       if not taken then return false, 'failed' end
+      DB.run({ DB.q.madeDrop(uid) })
       return taken
     end
   end
@@ -231,8 +258,20 @@ local function bringBack(src, s, row)
   local clash = Pieces.CLASH[piece.slot]
   if not s.slots[piece.slot] and not (clash and s.slots[clash]) and DB.run(DB.retake(row.uid, s.charId, piece.slot, piece)) then
     s.slots[piece.slot] = piece
-  elseif Bridge.inventory.canCarry(src, { piece }) and DB.run({ DB.q.wornDrop(row.uid) }) then
-    if current(src) ~= s or not Bridge.inventory.add(src, piece) then park(s.charId, piece) end
+  elseif Bridge.inventory.canCarry(src, { piece }) then
+    local out = Records.fresh(piece)
+    if not DB.run({ DB.q.wornDrop(row.uid), DB.q.madePut(row.uid, out.stamp, out) }) then return end
+    if current(src) ~= s or not Bridge.inventory.add(src, out) then park(s.charId, out) end
+  end
+end
+
+local function settleRow(src, s, row, has)
+  local real = has and DB.made(row.uid)
+  if current(src) ~= s then return end
+  if has and (not real or Records.same(real, has.piece)) then
+    DB.run({ DB.q.wornDrop(row.uid) })
+  elseif not has or Bridge.inventory.take(src, has.slot, row.uid) then
+    bringBack(src, s, row)
   end
 end
 
@@ -248,9 +287,9 @@ function Worn.settle(src)
   end
   if not list then return end
   local has = {}
-  for _, x in ipairs(list) do has[x.piece.uid] = true end
+  for _, x in ipairs(list) do has[x.piece.uid] = x end
   for _, row in ipairs(s.loose) do
-    if has[row.uid] then DB.run({ DB.q.wornDrop(row.uid) }) else bringBack(src, s, row) end
+    settleRow(src, s, row, has[row.uid])
     if current(src) ~= s then return end
   end
   s.loose = {}
@@ -296,11 +335,17 @@ local function wornList(src)
   return out
 end
 
+local function textOf(v) return type(v) == 'string' and #v <= MAX_TEXT and v or nil end
+
 local function listFor(src)
   local out = {}
   for _, x in ipairs(Bridge.inventory.list(src) or {}) do
-    local p = Pieces.now(x.piece)
-    out[#out + 1] = { id = numberOf(src, p.uid), slot = x.slot, key = p.slot, label = p.label, desc = p.description, img = p.image, other = p.g ~= Worn.genderOf(src) or nil }
+    local p = Pieces.sound(x.piece) and Pieces.now(x.piece)
+    if p then
+      local cat = Pieces.CAT[Pieces.SLOT[p.slot].cats[1]]
+      out[#out + 1] = { id = numberOf(src, p.uid), slot = x.slot, key = p.slot, label = textOf(p.label) or cat.label, desc = textOf(p.description),
+        img = p.image and Pieces.image(p.g, p.coll, cat.prefix, p.li) or nil, other = p.g ~= Worn.genderOf(src) or nil }
+    end
   end
   return out
 end

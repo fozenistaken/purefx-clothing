@@ -19,7 +19,7 @@ local function setup(config)
   e.load('server/guard.lua')
   local t = { e = e, db = F.db(e), inv = F.inventory(e), fw = F.framework(e), ui = F.ui(e) }
   e.Bridge = { framework = t.fw.impl, inventory = t.inv.impl, ui = t.ui.impl, names = { framework = 'qbox' }, onReady = function(fn) fn() end }
-  for _, f in ipairs({ 'live', 'worn', 'prices', 'store', 'starter', 'rooms', 'pack', 'api' }) do e.load('server/' .. f .. '.lua') end
+  for _, f in ipairs({ 'live', 'records', 'worn', 'prices', 'store', 'starter', 'rooms', 'pack', 'api' }) do e.load('server/' .. f .. '.lua') end
   e.Remap = { status = function() return { files = {}, done = {} } end }
   e.invoker = 'my_script'
   function t.move(x) pos = H.vec(x, 0, 0) end

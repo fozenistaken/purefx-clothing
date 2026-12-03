@@ -99,6 +99,7 @@
   "no_room_take_all": "Üzerindekileri koyacak yer yok.",
   "wear_other_model": "Bu parça başka bir karakter modeli için.",
   "wear_copy": "Bu eşya bir kopyaydı ve silindi.",
+  "wear_fake": "Bu parça gerçek değil. Giyilemez.",
   "admin_permission": "Kıyafet yöneticisi",
   "not_allowed": "Şu an bu mümkün değil.",
   "not_now": "Şu an kıyafet değiştiremezsin.",

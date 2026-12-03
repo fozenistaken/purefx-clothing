@@ -99,6 +99,7 @@
   "no_room_take_all": "No room for everything you are wearing.",
   "wear_other_model": "This piece is made for another character model.",
   "wear_copy": "This item was a copy and was removed.",
+  "wear_fake": "This piece is not real. It cannot be worn.",
   "admin_permission": "Clothing admin",
   "not_allowed": "That is not possible right now.",
   "not_now": "You cannot change clothes right now.",

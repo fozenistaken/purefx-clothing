@@ -9,7 +9,7 @@ Bridge.define('inventory', 'ox_inventory', {
       if x and x.name == ITEM and type(x.metadata) == 'table' and type(x.metadata.uid) == 'string' then return x.metadata end
     end
 
-    local impl = {}
+    local impl = { sealed = true }
 
     function impl.ready()
       local def = ox:Items(ITEM)

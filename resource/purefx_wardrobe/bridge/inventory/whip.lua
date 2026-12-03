@@ -13,7 +13,7 @@ Bridge.define('inventory', 'whip', {
   version = 'whip_core 1.6.0',
 
   server = function()
-    local impl = {}
+    local impl = { sealed = true }
 
     Whip.register(function()
       Whip.core:RegisterItem(ITEM, {

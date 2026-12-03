@@ -21,6 +21,7 @@ local function setup(opts)
   local t = { e = e, db = F.db(e), inv = F.inventory(e, opts), fw = F.framework(e), ui = F.ui(e) }
   function t.model(m) model = m end
   e.Bridge = { framework = t.fw.impl, inventory = t.inv.impl, ui = t.ui.impl, onReady = function(fn) fn() end }
+  e.load('server/records.lua')
   e.load('server/worn.lua')
   function t.run(fn, ...)
     local r = e.spawn(fn, ...)
@@ -80,7 +81,7 @@ end)
 H.test('the write fails: the item is back', function()
   local t = setup()
   t.inv.give(1, 4, piece('a'))
-  t.db.fail.wornAdd = true
+  t.db.fail.wornReal = true
   H.no(t.run(t.e.Worn.wear, 1, 4))
   H.eq(t.worn('A'), {})
   H.eq(t.inv.bag[1][4].uid, 'a')
@@ -202,8 +203,9 @@ H.test('wearing it again in that time works, also for someone it was given to', 
   t.run(t.e.Worn.takeOff, 1, 'top')
   H.ok(t.run(t.e.Worn.wear, 1, 1))
   t.run(t.e.Worn.takeOff, 1, 'top')
+  local real = t.inv.bag[1][1]
   t.inv.bag[1] = {}
-  t.inv.give(2, 1, piece('a'))
+  t.inv.give(2, 1, real)
   H.ok(t.run(t.e.Worn.wear, 2, 1))
   H.eq(t.worn('B'), { top = 'a' })
   t.e.advance(20 * 60 * 1000)
@@ -467,7 +469,7 @@ end)
 H.test('an item of an old place is not lost when the write fails or nothing can come off', function()
   local t = setup(ALIAS)
   t.inv.give(1, 4, piece('a'))
-  t.db.fail.wornAdd = true
+  t.db.fail.wornReal = true
   H.no(t.run(t.e.Worn.wear, 1, 4))
   H.eq({ t.worn('A'), t.inv.uids(1) }, { {}, { 'a' } })
   H.eq(t.inv.bag[1][4].slot, 'vest')
@@ -589,4 +591,225 @@ H.test('a player who is down cannot wear by using the item', function()
   t.fw.down = 1
   H.no(t.run(t.inv.used, 1, 3))
   H.eq({ t.worn('A'), outside(t, 'a') }, { {}, 1 })
+end)
+
+local function open()
+  local t = setup({ sealed = false })
+  t.login(2)
+  function t.made(uid, over)
+    local p = piece(uid, 'top', over)
+    p.stamp = t.e.Records.stamp()
+    H.ok(t.run(t.e.Records.save, { p }))
+    return p
+  end
+  function t.copy(p, over)
+    local out = {}
+    for k, v in pairs(p) do out[k] = v end
+    for k, v in pairs(over or {}) do out[k] = v end
+    return out
+  end
+  return t
+end
+
+H.test('record: a real piece is worn, comes off and is worn again, also by someone else', function()
+  local t = open()
+  t.inv.give(1, 1, t.made('real1', { li = 7 }))
+  for _ = 1, 3 do
+    H.ok(t.run(t.e.Worn.wear, 1, 1))
+    H.eq({ t.worn('A'), t.db.worn.real1.piece.li }, { { top = 'real1' }, 7 })
+    H.ok(t.run(t.e.Worn.takeOff, 1, 'top'))
+  end
+  t.inv.give(2, 1, t.inv.bag[1][1])
+  t.inv.bag[1] = {}
+  H.ok(t.run(t.e.Worn.wear, 2, 1))
+  H.eq(t.worn('B'), { top = 'real1' })
+end)
+
+H.test('record: an item with a made-up id is refused, stays in the pocket and changes nothing', function()
+  local t = open()
+  for i, uid in ipairs({ 'forged0000000001', '', 'a b', ('x'):rep(5000), "x' OR 1=1", 'ABC\n' }) do
+    t.inv.bag[1] = {}
+    t.inv.give(1, 1, piece(uid, 'top', { stamp = 'x', li = 9 }))
+    H.eq({ t.run(t.e.Worn.wear, 1, 1) }, { false, 'fake' }, 'case ' .. i)
+    H.eq({ t.worn('A'), #t.inv.uids(1), t.lastNotice() }, { {}, 1, 'wear_fake' }, 'case ' .. i)
+  end
+  H.eq({ next(t.db.made), next(t.db.worn) }, {})
+end)
+
+H.test('record: a real id with another look never puts that look on', function()
+  local t = open()
+  local hat = t.made('cheap', { li = 2 })
+  t.inv.give(1, 1, t.copy(hat, { slot = 'top', li = 99, coll = 'police', tex = 3, label = 'Police', g = 'm', shirt = 'bu', image = 'https://evil.example/x.png' }))
+  H.ok(t.run(t.e.Worn.wear, 1, 1))
+  local p = t.db.worn.cheap.piece
+  H.eq({ p.coll, p.li, p.tex, p.label, p.shirt, p.image }, { 'pack_m1', 2, 0, 'x' })
+  local sent = t.e.sentTo('purefx_wardrobe:worn')
+  H.eq({ sent[#sent].args[1].top[1], sent[#sent].args[1].top[2] }, { 'pack_m1', 2 })
+  H.ok(t.run(t.e.Worn.takeOff, 1, 'top'))
+  H.eq({ t.inv.bag[1][1].coll, t.inv.bag[1][1].li }, { 'pack_m1', 2 })
+end)
+
+H.test('record: a forged slot or model is the one of the record', function()
+  local t = open()
+  t.inv.give(1, 1, t.copy(t.made('lady', { g = 'f' }), { g = 'm' }))
+  H.eq({ t.run(t.e.Worn.wear, 1, 1) }, { false, 'model' })
+  t.inv.give(1, 2, t.copy(t.made('shirt'), { slot = 'wings' }))
+  H.ok(t.run(t.e.Worn.wear, 1, 2))
+  H.eq(t.worn('A'), { top = 'shirt' })
+end)
+
+H.test('record: of many copies of one piece only the first that is worn lives on', function()
+  local t = open()
+  local real = t.made('gold')
+  t.inv.give(1, 1, real)
+  t.inv.give(1, 2, t.copy(real))
+  t.inv.give(2, 1, t.copy(real))
+  H.ok(t.run(t.e.Worn.wear, 1, 1))
+  H.eq({ t.run(t.e.Worn.wear, 2, 1) }, { false, 'copy' })
+  H.eq(#t.inv.uids(2), 0)
+  t.inv.give(2, 1, t.copy(real))
+  H.ok(t.run(t.e.Worn.takeOff, 1, 'top'))
+  H.eq({ t.run(t.e.Worn.wear, 2, 1) }, { false, 'fake' })
+  H.eq({ t.run(t.e.Worn.wear, 1, 2) }, { false, 'fake' })
+  H.ok(t.run(t.e.Worn.wear, 1, 1))
+  H.eq({ t.worn('A'), t.worn('B') }, { { top = 'gold' }, {} })
+end)
+
+H.test('record: a copy cannot slip in between the check and the write', function()
+  local t = setup({ sealed = false, wait = 100 })
+  t.login(2)
+  local p = piece('gold')
+  p.stamp = t.e.Records.stamp()
+  t.run(t.e.Records.save, { p })
+  local other = piece('gold')
+  other.stamp = p.stamp
+  t.inv.give(1, 1, p)
+  t.inv.give(2, 1, other)
+  t.e.spawn(t.e.Worn.wear, 2, 1)
+  t.e.advance(50)
+  t.db.made.gold.stamp = 'newer'
+  t.db.worn.gold = { uid = 'gold', char = 'A', piece = p, parked = false }
+  t.e.advance(5000)
+  H.eq({ t.worn('B'), t.db.worn.gold and t.db.worn.gold.char }, { {}, 'A' })
+end)
+
+H.test('record: an item that changes in the pocket between check and take is not worn', function()
+  local t = open()
+  local real = t.made('gold')
+  t.inv.give(1, 1, real)
+  local take = t.inv.impl.take
+  t.inv.impl.take = function(src, slot, uid)
+    t.inv.bag[1][1] = t.copy(real, { stamp = 'other', li = 99 })
+    return take(src, slot, uid)
+  end
+  H.no(t.run(t.e.Worn.wear, 1, 1))
+  H.eq({ t.worn('A'), next(t.db.worn) }, { {} })
+end)
+
+H.test('record: leaving while a forged item is checked keeps nothing for later', function()
+  local t = setup({ sealed = false })
+  t.inv.give(1, 1, piece('forged1', 'top', { stamp = 'x' }))
+  local made = t.e.DB.made
+  t.e.DB.made = function(...)
+    t.e.Wait(100)
+    return made(...)
+  end
+  t.e.spawn(t.e.Worn.wear, 1, 1)
+  t.e.advance(50)
+  t.fw.chars[1] = nil
+  for _, fn in ipairs(t.fw.unloaded) do fn(1, 'A') end
+  t.e.advance(5000)
+  H.eq({ next(t.db.worn), next(t.db.made) }, {})
+end)
+
+H.test('record: a server crash makes no piece of a player worthless', function()
+  for _, stale in ipairs({ true, false }) do
+    local t = open()
+    local old = t.made('gold')
+    t.inv.give(1, 1, old)
+    t.run(t.e.Worn.wear, 1, 1)
+    t.run(t.e.Worn.takeOff, 1, 'top')
+    t.inv.bag[1] = {}
+    if stale then t.inv.give(1, 1, old) end
+    t.login(1)
+    H.eq({ t.worn('A'), #t.inv.uids(1) }, { { top = 'gold' }, 0 }, tostring(stale))
+    H.ok(t.run(t.e.Worn.takeOff, 1, 'top'))
+    H.ok(t.run(t.e.Worn.wear, 1, 1))
+  end
+end)
+
+H.test('record: a worn piece from before the records comes off as a real one', function()
+  local t = open()
+  t.db.worn.old = { uid = 'old', char = 'A', slot = 'top', piece = piece('old'), parked = false }
+  t.db.worn.wait = { uid = 'wait', char = 'A', piece = piece('wait'), parked = true }
+  t.login(1)
+  H.eq(t.inv.uids(1), { 'wait' })
+  H.ok(t.run(t.e.Worn.takeOff, 1, 'top'))
+  for slot in pairs(t.inv.bag[1]) do
+    H.ok(t.run(t.e.Worn.wear, 1, slot))
+    H.ok(t.run(t.e.Worn.takeOff, 1, 'top'))
+  end
+end)
+
+H.test('record: where clients cannot write items, an old item is put on record when it is worn', function()
+  local t = setup()
+  t.inv.give(1, 1, piece('old', 'top', { li = 6 }))
+  H.ok(t.run(t.e.Worn.wear, 1, 1))
+  H.eq({ t.db.made.old.piece.li, t.worn('A') }, { 6, { top = 'old' } })
+  t.inv.give(1, 2, piece('junk', 'wings'))
+  H.eq({ t.run(t.e.Worn.wear, 1, 2) }, { false, 'fake' })
+  H.eq(t.db.made.junk, nil)
+end)
+
+H.test('record: an item taken for good is off the record, and a copy is not taken in its place', function()
+  local t = open()
+  local real = t.made('gold')
+  t.inv.give(1, 1, t.copy(real, { stamp = 'copy' }))
+  t.inv.give(1, 2, real)
+  H.eq(t.run(t.e.Worn.remove, 1, 'gold').stamp, real.stamp)
+  H.eq({ t.db.made.gold, t.inv.bag[1][2], t.inv.bag[1][1] ~= nil }, { nil, nil, true })
+  H.eq({ t.run(t.e.Worn.wear, 1, 1) }, { false, 'fake' })
+  t.inv.give(1, 5, t.made('worn1'))
+  H.ok(t.run(t.e.Worn.wear, 1, 5))
+  H.ok(t.run(t.e.Worn.remove, 1, 'worn1'))
+  H.eq({ t.db.made.worn1, t.db.worn.worn1 }, {})
+end)
+
+H.test('record: a broken item in the pocket breaks no screen and sends no address', function()
+  local t = open()
+  local real = t.made('ok', { image = 'nui://x' })
+  t.inv.give(1, 1, t.copy(real, { image = 'https://evil.example/x.png', label = ('A'):rep(5000), description = {} }))
+  t.inv.give(1, 2, { uid = 'x', slot = 'top', g = 'm', coll = {}, li = 'a', tex = 1 })
+  t.inv.give(1, 3, { uid = 'y', slot = {}, g = 5 })
+  local list = t.ui.call('wardrobe', 1).list
+  H.eq(#list, 1)
+  H.ok(list[1].img:find('^nui://purefx_wardrobe/') and list[1].label == 'Tops' and list[1].desc == nil, list[1].label)
+end)
+
+H.test('record: a write that fails takes nothing away', function()
+  local t = open()
+  t.inv.give(1, 1, t.made('gold'))
+  H.ok(t.run(t.e.Worn.wear, 1, 1))
+  t.db.fail.madePut = true
+  H.no(t.run(t.e.Worn.takeOff, 1, 'top'))
+  H.eq({ t.worn('A'), #t.inv.uids(1) }, { { top = 'gold' }, 0 })
+  t.db.fail.madePut = nil
+  H.ok(t.run(t.e.Worn.takeOff, 1, 'top'))
+  H.ok(t.run(t.e.Worn.wear, 1, 1))
+end)
+
+H.test('record: an id that does not fit the table is never put on record', function()
+  local t = setup()
+  t.inv.give(1, 1, piece(('a'):rep(17)))
+  H.eq({ t.run(t.e.Worn.wear, 1, 1) }, { false, 'fake' })
+  H.eq(next(t.db.made), nil)
+end)
+
+H.test('record: an id in other letters is not the one on record, though a database may say so', function()
+  local t = open()
+  local real = t.made('gold')
+  t.e.DB.made = function() return { uid = 'gold', stamp = real.stamp, piece = real } end
+  t.inv.give(1, 1, t.copy(real, { uid = 'GOLD' }))
+  H.eq({ t.run(t.e.Worn.wear, 1, 1) }, { false, 'fake' })
+  H.eq(t.worn('A'), {})
 end)

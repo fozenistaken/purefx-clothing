@@ -327,6 +327,10 @@ function Pieces.coll(coll)
   return coll:lower() == 'base' and '' or coll
 end
 
+function Pieces.sound(p)
+  return type(p) == 'table' and SLOT[p.slot] ~= nil and (p.g == 'm' or p.g == 'f') and Pieces.validColl(p.coll) and whole(p.li, 0, 4095) ~= nil and whole(p.tex, 0, 25) ~= nil
+end
+
 function Pieces.aliases(g)
   return once('aliases_' .. g, function()
     local out = {}

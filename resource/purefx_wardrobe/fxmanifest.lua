@@ -52,6 +52,7 @@ server_scripts {
   '@oxmysql/lib/MySQL.lua',
   'server/guard.lua',
   'server/db.lua',
+  'server/records.lua',
   'server/live.lua',
   'server/worn.lua',
   'server/prices.lua',

@@ -132,3 +132,21 @@ H.test('a player who is down can buy, wear and take off nothing, and still sees 
   meta.ishandcuffed = nil
   H.no(ask('wear')[2] == 'not_now')
 end)
+
+H.test('the script opens only after the items players already had are on record', function()
+  local e = H.new()
+  local tries, loaded = 0, 0
+  e.Bridge = { onReady = function(fn) fn() end, start = function() end, inventory = { ready = function() return true end }, framework = { players = function() return { 1 } end } }
+  e.DB, e.Live, e.Prices = { ensure = function() end }, { load = function() end }, { load = function() end }
+  e.Remap = { run = function() return true end }
+  e.Worn = { load = function() loaded = loaded + 1 end }
+  e.Records = { import = function()
+    tries = tries + 1
+    return tries == 3
+  end }
+  e.load('server/main.lua')
+  e.advance(1000)
+  H.eq({ e.Bridge.closed, tries, loaded }, { true, 1, 0 })
+  e.advance(59500)
+  H.eq({ e.Bridge.closed, tries, loaded }, { false, 3, 1 })
+end)

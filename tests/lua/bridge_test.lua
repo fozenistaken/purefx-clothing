@@ -128,3 +128,9 @@ H.test('the client waits for the choice the server published', function()
   e.advance(500)
   H.ok(ran)
 end)
+
+H.test('an inventory counts as sealed only where its clients cannot write items', function()
+  for name, sealed in pairs({ ox_inventory = true, whip = true, none = true, ['qb-inventory'] = false }) do
+    H.eq(H.readFile(H.resource .. 'bridge/inventory/' .. name .. '.lua'):find('sealed = true', 1, true) ~= nil, sealed, name)
+  end
+end)
