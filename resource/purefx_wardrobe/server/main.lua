@@ -1,3 +1,5 @@
+local IMPORT_AGAIN = 30000
+
 Bridge.closed = true
 
 Bridge.onReady(function()
@@ -6,6 +8,7 @@ Bridge.onReady(function()
     if not ok then print(('^1[%s] %s^0'):format(GetCurrentResourceName(), why)) end
     DB.ensure()
     if not Remap.run() then return end
+    while not Records.import() do Wait(IMPORT_AGAIN) end
     Live.load()
     Prices.load()
     Bridge.closed = false

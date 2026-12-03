@@ -1,7 +1,7 @@
 local F = {}
 
 function F.db(e)
-  local S = { worn = {}, owned = {}, prices = {}, starter = {}, outfits = {}, moves = {}, nextId = 1, fail = {} }
+  local S = { worn = {}, made = {}, imports = {}, owned = {}, prices = {}, starter = {}, outfits = {}, moves = {}, nextId = 1, fail = {} }
   local function broken(name)
     local f = S.fail[name]
     if f == nil then return false end
@@ -28,6 +28,34 @@ function F.db(e)
     if S.worn[uid] or (slot and taken(charId, slot)) then return false end
     S.worn[uid] = { uid = uid, char = charId, slot = slot, piece = piece, parked = false }
   end)
+  DB.q.wornReal = q('wornReal', function(uid, stamp, charId, slot, piece)
+    local r = S.made[uid]
+    if not r or r.stamp ~= stamp then return false end
+    if S.worn[uid] or (slot and taken(charId, slot)) then return false end
+    S.worn[uid] = { uid = uid, char = charId, slot = slot, piece = piece, parked = false }
+  end)
+  local function keep(p) return { uid = p.uid, stamp = p.stamp, piece = e.json.decode(e.json.encode(p)) } end
+  DB.q.madePut = q('madePut', function(uid, stamp, piece)
+    S.made[uid] = keep(piece)
+    S.made[uid].stamp = stamp
+  end)
+  DB.q.madeDrop = q('madeDrop', function(uid) S.made[uid] = nil end)
+  DB.q.madeAdd = q('madeAdd', function(list)
+    for _, p in ipairs(list) do
+      if S.made[p.uid] then return false end
+      S.made[p.uid] = keep(p)
+    end
+  end)
+  DB.q.madeKeep = q('madeKeep', function(list)
+    for _, p in ipairs(list) do S.made[p.uid] = S.made[p.uid] or keep(p) end
+  end)
+  DB.q.importDone = q('importDone', function(name) S.imports[name] = true end)
+  function DB.imported(name) return S.imports[name] == true end
+  function DB.made(uid)
+    local r = S.made[uid]
+    return r and { uid = r.uid, stamp = r.stamp, piece = e.json.decode(e.json.encode(r.piece)) } or nil
+  end
+  function DB.wearFrom(uid, stamp, charId, slot, piece) return { DB.q.wornFree(uid), DB.q.wornReal(uid, stamp, charId, slot, piece) } end
   DB.q.wornFree = q('wornFree', function(uid)
     if S.worn[uid] and not S.worn[uid].slot then S.worn[uid] = nil end
   end)
@@ -50,11 +78,14 @@ function F.db(e)
   end
   function DB.run(queries)
     local backup = {}
-    for _, part in ipairs({ 'worn', 'owned' }) do
+    for _, part in ipairs({ 'worn', 'owned', 'made', 'imports' }) do
       backup[part] = {}
       for k, v in pairs(S[part]) do
-        local copy = {}
-        for a, b in pairs(v) do copy[a] = b end
+        local copy = v
+        if type(v) == 'table' then
+          copy = {}
+          for a, b in pairs(v) do copy[a] = b end
+        end
         backup[part][k] = copy
       end
     end
@@ -176,6 +207,7 @@ function F.inventory(e, opts)
     return out
   end
   I.impl = {
+    sealed = opts.sealed ~= false,
     ready = function() return true end,
     add = function(src, piece, slot)
       if opts.wait then e.Wait(opts.wait) end

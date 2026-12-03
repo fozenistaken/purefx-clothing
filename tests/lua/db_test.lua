@@ -27,7 +27,7 @@ local function env(rows)
   return e.DB, log, e
 end
 
-local P = { uid = 'u', g = 'm', slot = 'top', coll = 'c', li = 1, tex = 0 }
+local P = { uid = 'u', stamp = 's', g = 'm', slot = 'top', coll = 'c', li = 1, tex = 0 }
 
 H.test('every query has as many values as marks', function()
   local DB = env({ update = 1, insert = 5, query = {}, single = nil })
@@ -35,6 +35,9 @@ H.test('every query has as many values as marks', function()
     DB.q.ownedAdd('u', 'A', P) }))
   H.ok(DB.run(DB.retake('u', 'A', 'top', P)))
   H.ok(DB.run(DB.parkIn('u', 'A', P)))
+  H.ok(DB.run(DB.wearFrom('u', 's', 'A', 'top', P)))
+  H.ok(DB.run({ DB.q.madePut('u', 's', P), DB.q.madeDrop('u'), DB.q.madeAdd({ P, P, P }), DB.q.madeKeep({ P }), DB.q.importDone('qb-inventory') }))
+  DB.made('u') DB.imported('qb-inventory')
   H.no(DB.ownedTake('u', 'A') == nil)
   DB.worn('A') DB.wornRow('u') DB.wornAwayDelete('A') DB.wornAwayDeleteOne('u') DB.wornAwayDeleteMany({ 'u' }) DB.wornAwayDeleteMany({ 'u', 'v', 'w' }) DB.owned('A') DB.prices()
   DB.starter('A') DB.starterAdd('A', {}, true) DB.starterGiven('A')
@@ -53,7 +56,7 @@ H.test('the tables are made once each', function()
     H.ok(l.q:find('CREATE TABLE IF NOT EXISTS `' .. l.name .. '`', 1, true), l.name)
     names[#names + 1] = l.name
   end
-  H.eq(names, { 'purefx_worn', 'purefx_owned', 'purefx_outfits', 'purefx_prices', 'purefx_starter', 'purefx_moves', 'purefx_backup', 'purefx_live', 'purefx_audit' })
+  H.eq(names, { 'purefx_worn', 'purefx_owned', 'purefx_made', 'purefx_outfits', 'purefx_prices', 'purefx_starter', 'purefx_moves', 'purefx_backup', 'purefx_live', 'purefx_audit' })
 end)
 
 H.test('a worn row gives its piece as a table and NULL as nil', function()

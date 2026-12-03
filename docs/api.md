@@ -31,6 +31,10 @@ You point at a piece in one of two ways:
 
 An **item** a player owns is a piece with a `uid`. Two items never have the same `uid`.
 
+The script keeps a record of every item it makes (table `purefx_made`). An item can be worn only if its `uid` and its `stamp` are
+on record, and the record says what is worn: what another script or a client writes into the item does not count. The `uid`
+stays; the `stamp` is new each time the piece comes off, so a copy of it is worthless.
+
 ### Answers
 
 A call that changes something answers `true` (or the thing it made), or `false` and a reason:
@@ -46,6 +50,8 @@ A call that changes something answers `true` (or the thing it made), or `false` 
 | `cancelled` | a handler stopped it (see Events) |
 | `busy` | the player is in the middle of another change |
 | `model` | the piece is for the other ped model |
+| `fake` | the item is not on record, or a newer one with this `uid` exists |
+| `copy` | the piece with this `uid` is worn by someone; this copy was removed |
 | `unsupported` | this inventory has no such call |
 | `failed` | anything else |
 

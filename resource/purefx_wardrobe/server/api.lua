@@ -111,7 +111,7 @@ end)
 
 define('getStatus', 0, 'read', function()
   local moves = Remap.status()
-  return { version = VERSION, bridges = copy(Bridge.names), open = not Bridge.closed, why = Bridge.closed and moves.why or nil, moves = moves }
+  return { version = VERSION, bridges = copy(Bridge.names), open = not Bridge.closed, why = Bridge.closed and (moves.why or 'starting') or nil, moves = moves }
 end)
 
 define('wear', 2, 'act', function(src, slot)
@@ -136,7 +136,12 @@ define('give', 3, 'change', function(src, ref, wear)
   local piece = p and Pieces.clean(p.g, { cat = p.cat, coll = p.coll, li = p.li, tex = p.tex or 0, shirt = p.shirt, shirtTex = p.shirtTex }, EVERY_JOB)
   if not piece then return false, 'piece' end
   if not Guard.before('give', src, piece) then return false, 'cancelled' end
-  local ok, uid, why = Guard.lock(src, function() return Worn.give(src, Store.mint(piece), wear == true) end)
+  local ok, uid, why = Guard.lock(src, function()
+    if not Records.save({ Store.mint(piece) }) then return false, 'failed' end
+    local done, no = Worn.give(src, piece, wear == true)
+    if not done then Records.drop({ piece }) end
+    return done, no
+  end)
   if not ok then return false, uid end
   if uid then Guard.after('give', src, piece) end
   return uid, why, uid and { key = p.key, tex = p.tex or 0, label = piece.label }

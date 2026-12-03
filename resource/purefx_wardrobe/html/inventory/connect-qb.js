@@ -1,7 +1,7 @@
 (() => {
   const here = document.currentScript.src, base = here.replace(/[^/]*$/, ''), RES = 'qb-inventory', HOT = 5;
   const OWN_ORIGIN = new URL(here).origin;
-  const early = [], HIDDEN = { display: true, description: true, uid: true, coll: true, li: true, tex: true, g: true, slot: true, image: true, shirt: true, shirtTex: true, weight: true };
+  const early = [], HIDDEN = { display: true, description: true, uid: true, stamp: true, coll: true, li: true, tex: true, g: true, slot: true, image: true, shirt: true, shirtTex: true, weight: true };
   let api = null, me = null, other = null, open = false, opened = '';
 
   const hide = document.createElement('style');

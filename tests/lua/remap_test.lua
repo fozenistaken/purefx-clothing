@@ -134,7 +134,7 @@ local function setup(opts)
   files['data/migrations/' .. ID .. '.json'] = J.encode({ id = ID, from = 'x', moves = opts.moves or MOVES, slotMoves = opts.slotMoves })
   for k, v in pairs(opts.files or {}) do files[k] = v end
   for k, v in pairs(files) do if v == false then files[k] = nil end end
-  local tables = { purefx_worn = {}, purefx_owned = {}, purefx_outfits = {}, purefx_prices = {}, purefx_starter = {}, purefx_moves = {}, purefx_backup = {}, purefx_live = {},
+  local tables = { purefx_worn = {}, purefx_made = {}, purefx_owned = {}, purefx_outfits = {}, purefx_prices = {}, purefx_starter = {}, purefx_moves = {}, purefx_backup = {}, purefx_live = {},
     ox_inventory = {}, players = {}, player_vehicles = {} }
   for k, rows in pairs(opts.rows or {}) do tables[k] = rows end
   local t = { players = opts.players or 0, J = J, sql = sqlFake(tables) }
@@ -872,4 +872,11 @@ H.test('move: the status says why the clothing is closed, and nothing when it is
   t.run()
   t.e.DB.movesDone = function() return {} end
   H.eq(t.e.Remap.status().why, 'move_failed')
+end)
+
+H.test('move: the records of the pieces move with them', function()
+  local t = setup({ rows = { purefx_made = { { uid = 'a', stamp = 's1', piece = J.encode(item('m', 'top', 'purefx_m1', 5)) }, { uid = 'b', stamp = 's2', piece = J.encode(item('m', 'top', 'purefx_m1', 9)) } } } })
+  H.ok(t.run())
+  local r = t.rows('purefx_made')
+  H.eq({ J.decode(r[1].piece).coll, J.decode(r[1].piece).li, r[1].stamp, J.decode(r[2].piece).li }, { 'purefx_m6', 15, 's1', 9 })
 end)

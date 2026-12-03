@@ -29,7 +29,7 @@ local function accountAllowed(account)
 end
 
 function Store.mint(piece)
-  piece.uid = Pieces.newUid()
+  piece.uid, piece.stamp = Pieces.newUid(), Records.stamp()
   return piece
 end
 
@@ -70,8 +70,10 @@ local function buy(src, basket, account, wearNow, gift)
 
   local function here() return Bridge.framework.isCurrent(src, charId) end
   local given, back, left = 0, 0, {}
+  for _, piece in ipairs(list) do Store.mint(piece) end
+  local saved = Records.save(list)
   for _, x in ipairs(pieces) do
-    local piece, ok = Store.mint(x.piece), here()
+    local piece, ok = x.piece, saved and here()
     if ok then
       if wearNow then ok = Worn.wearNew(src, piece) else ok = Bridge.inventory.add(src, piece) end
     end
@@ -80,13 +82,16 @@ local function buy(src, basket, account, wearNow, gift)
   if here() then
     for _, x in ipairs(left) do back = back + x.price end
     if receipt and back > 0 then Bridge.framework.refund(receipt, back) end
+    local undone = {}
+    for i, x in ipairs(left) do undone[i] = x.piece end
+    if saved then Records.drop(undone) end
   else
     for _, x in ipairs(left) do
       if Worn.park(charId, x.piece) then given = given + 1 end
     end
   end
   if wearNow then Worn.push(src) end
-  if given == 0 then return false, 'full' end
+  if given == 0 then return false, saved and 'full' or 'failed' end
   local paid = gift and 0 or total - back
   Guard.after('buy', src, { pieces = list, total = paid, account = account, wearNow = wearNow, gift = gift })
   return true, paid

@@ -21,7 +21,7 @@ local function setup(opts)
   e.load('server/guard.lua')
   local t = { e = e, db = F.db(e), inv = F.inventory(e, opts), fw = F.framework(e), ui = F.ui(e) }
   e.Bridge = { framework = t.fw.impl, inventory = t.inv.impl, ui = t.ui.impl, onReady = function(fn) fn() end }
-  for _, f in ipairs({ 'live', 'worn', 'prices', 'store', 'admin', 'starter', 'api' }) do e.load('server/' .. f .. '.lua') end
+  for _, f in ipairs({ 'live', 'records', 'worn', 'prices', 'store', 'admin', 'starter', 'api' }) do e.load('server/' .. f .. '.lua') end
   function t.move(x) pos = H.vec(x, 0, 0) end
   function t.login(src)
     for _, fn in ipairs(t.fw.loaded) do e.spawn(fn, src, t.fw.chars[src]) end
@@ -462,4 +462,54 @@ end)
 
 H.test('the price list may be asked for once a second', function()
   H.eq(setup().ui.opts.prices.rate, 1000)
+end)
+
+H.test('record: everything that is made is on record: bought, given, first outfit, gift', function()
+  local t = setup({ sealed = false })
+  local function allReal()
+    local n = 0
+    for _, p in pairs(t.inv.bag[1] or {}) do
+      n = n + 1
+      H.ok(t.db.made[p.uid] and t.db.made[p.uid].stamp == p.stamp and #p.stamp == 16, p.uid)
+    end
+    for uid, r in pairs(t.db.worn) do
+      n = n + (r.slot and 1 or 0)
+      H.ok(t.db.made[uid], uid)
+    end
+    return n
+  end
+  H.ok(t.ui.call('starter', 1, outfit()))
+  H.ok(t.ui.call('buy', 1, { top(1), hat() }, 'cash', false))
+  H.ok(t.ui.call('buy', 1, { top(2) }, 'cash', true))
+  t.fw.admins[1] = true
+  t.ui.commands.clothingmenu.fn(1, {})
+  H.ok(t.ui.call('buy', 1, { top(3) }, 'cash', false, true))
+  t.e.spawn(t.e.ownExports.give, 1, { g = 'm', cat = 'tops', coll = 'pack_m1', li = 4, tex = 0 })
+  t.e.advance(2000)
+  H.eq(allReal(), 8)
+  for slot in pairs(t.inv.bag[1]) do H.ok((t.ui.call('wear', 1, slot))) break end
+end)
+
+H.test('record: without a record nothing is sold and the money goes back', function()
+  local t = setup()
+  t.db.fail.madeAdd = true
+  H.eq({ t.ui.call('buy', 1, { top(1), hat() }, 'cash', false) }, { false, 'failed' })
+  H.eq({ t.fw.money[1].cash, #t.inv.uids(1), next(t.db.made) }, { 1000, 0 })
+end)
+
+H.test('record: a piece that found no room leaves no record', function()
+  local t = setup({ size = 0 })
+  H.ok(t.ui.call('buy', 1, { top(1), top(9) }, 'cash', true))
+  local n = 0
+  for _ in pairs(t.db.made) do n = n + 1 end
+  H.eq(n, 1)
+end)
+
+H.test('record: a first outfit that could not be put on record waits for the next login', function()
+  local t = setup({ sealed = false })
+  t.db.fail.madeAdd = 1
+  H.ok(t.ui.call('starter', 1, outfit()))
+  H.eq(t.worn('A'), {})
+  t.login(1)
+  H.eq(t.worn('A'), { top = 1, pants = 2, shoes = 3 })
 end)

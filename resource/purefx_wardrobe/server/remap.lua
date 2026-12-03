@@ -332,6 +332,7 @@ local function apply(id)
     end)
   end
   items = items + moveTable(id, { table = 'purefx_owned', column = 'piece', keys = { 'uid' } }, queries, function(data) return movePiece(map, data) end)
+  moveTable(id, { table = 'purefx_made', column = 'piece', keys = { 'uid' } }, queries, function(data) return movePiece(map, data) end)
   worn = worn + moveWorn(id, map, queries)
   outfits = outfits + moveTable(id, { table = 'purefx_outfits', column = 'pieces', keys = { 'id' }, also = 'model' }, queries,
     function(data, row) return moveLook(map, row, data) end)

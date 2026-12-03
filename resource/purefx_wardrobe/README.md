@@ -72,6 +72,11 @@ clothing = { name = 'clothing', label = 'Clothing', weight = 300, type = 'item',
 
 `unique` and `useable` are needed. Every piece weighs what this line says: qb-inventory has one weight per item.
 
+qb-inventory lets a player's game write the data of an item that is given or dropped. So the script wears only pieces that it has on
+record. On the first start it puts the clothing that players already have on record, once: in pockets, stashes, trunks and gloveboxes
+of qb-inventory. Do this start after a restart of the whole server. Clothing that another script keeps in a storage of its own
+is not found; an admin can replace such a piece in `/wardrobeadmin`.
+
 ### WHIP
 
 The item is registered by the script. Every piece weighs `Config.ItemWeight`.

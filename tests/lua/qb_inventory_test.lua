@@ -182,3 +182,181 @@ H.test('qb-inventory: a stash that never loads is told in the console', function
   H.eq(#S.set, 0)
   H.ok(table.concat(e.printed, '\n'):find('stash1'))
 end)
+
+local F = require('fakes')
+
+local function game()
+  local S = { [1] = {}, [2] = {} }
+  local function free(bag)
+    local i = 1
+    while bag[i] do i = i + 1 end
+    return i
+  end
+  local inv = {
+    AddItem = function(src, name, n, slot, info)
+      slot = slot or free(S[src])
+      S[src][slot] = { name = name, amount = n, info = info or {}, slot = slot }
+      return true
+    end,
+    RemoveItem = function(src, name, n, slot)
+      local x = S[src][slot]
+      if not x or x.name ~= name or x.amount < n then return false end
+      S[src][slot] = nil
+      return true
+    end,
+    GetItemBySlot = function(src, slot) return S[src][slot] end,
+    GetItemsByName = function(src, name)
+      local out = {}
+      for _, x in pairs(S[src]) do if x.name == name then out[#out + 1] = x end end
+      return out
+    end,
+    CanAddItem = function() return true end,
+    GetSlots = function() return 0, 20 end,
+  }
+  local e = H.new({ files = {}, exports = { ['qb-inventory'] = inv, ['qb-core'] = { CreateUseableItem = function(_, fn) S.use = fn end } },
+    globals = { GetPlayerPed = function(s) return s end, GetEntityModel = function() return H.joaat('mp_m_freemode_01') end, GetEntityCoords = function() return H.vec(0, 0, 0) end } })
+  e.load('config.lua')
+  e.Config.Stores = { { coords = H.vec(0, 0, 0), radius = 3.0 } }
+  for _, f in ipairs({ 'shared/bridge', 'shared/locale', 'shared/pieces', 'shared/live', 'server/guard' }) do e.load(f .. '.lua') end
+  local t = { e = e, S = S, inv = inv, db = F.db(e), fw = F.framework(e), ui = F.ui(e) }
+  local qb = (function()
+    e.load('bridge/inventory/qb-inventory.lua')
+    return e.Bridge.build('inventory', 'qb-inventory', 'server')
+  end)()
+  e.Bridge.framework, e.Bridge.inventory, e.Bridge.ui, e.Bridge.names = t.fw.impl, qb, t.ui.impl, { inventory = 'qb-inventory' }
+  e.Bridge.onReady = function(fn) fn() end
+  for _, f in ipairs({ 'live', 'records', 'worn', 'prices', 'store', 'api' }) do e.load('server/' .. f .. '.lua') end
+  t.fw.money[1] = { cash = 1000, bank = 0 }
+  for src = 1, 2 do
+    for _, fn in ipairs(t.fw.loaded) do e.spawn(fn, src, t.fw.chars[src]) end
+  end
+  e.advance(2000)
+  function t.giveItem(src, target, slot, info)
+    local x = S[src][slot]
+    assert(inv.RemoveItem(src, x.name, 1, slot))
+    return inv.AddItem(target, x.name, 1, false, info)
+  end
+  function t.drop(src, slot, item)
+    assert(inv.RemoveItem(src, item.name, item.amount, slot))
+    return item
+  end
+  function t.pickUp(src, drop) return inv.AddItem(src, drop.name, drop.amount, false, drop.info) end
+  function t.worn(char)
+    local out = {}
+    for uid, r in pairs(t.db.worn) do if r.char == char and r.slot then out[r.slot] = r.piece.li end end
+    return out
+  end
+  function t.buy(li) return t.ui.call('buy', 1, { { cat = 'tops', coll = 'pack_m1', li = li, tex = 0 } }, 'cash', false) end
+  return t
+end
+
+local FORGED = { g = 'm', slot = 'top', coll = 'police_pack', li = 8, tex = 0, label = 'Police', description = 'x', shirt = 'auto', shirtTex = 0, uid = 'aaaabbbbccccdddd', stamp = '1111222233334444' }
+
+local function forged(over)
+  local out = {}
+  for k, v in pairs(FORGED) do out[k] = v end
+  for k, v in pairs(over or {}) do out[k] = v end
+  return out
+end
+
+H.test('qb-inventory: a bought piece wears, also after it was given away and after a drop', function()
+  local t = game()
+  H.ok(t.buy(3))
+  H.ok(t.ui.call('wear', 1, 1))
+  H.ok(t.ui.call('takeOff', 1, 'top'))
+  H.ok(t.giveItem(1, 2, 1, t.S[1][1].info))
+  H.ok(t.ui.call('wear', 2, 1))
+  H.ok(t.ui.call('takeOff', 2, 'top'))
+  local x = t.S[2][1]
+  H.ok(t.pickUp(1, t.drop(2, 1, { name = x.name, amount = 1, info = x.info })))
+  H.ok(t.ui.call('wear', 1, 1))
+  H.eq(t.worn('A'), { top = 3 })
+end)
+
+H.test('qb-inventory: a forged item given to oneself or to a friend is refused', function()
+  for _, to in ipairs({ 1, 2 }) do
+    local t = game()
+    H.ok(t.buy(3))
+    H.ok(t.giveItem(1, to, 1, forged()))
+    H.eq({ t.ui.call('wear', to, 1) }, { false, 'fake' })
+    H.eq({ t.worn('A'), t.worn('B') }, { {}, {} })
+  end
+end)
+
+H.test('qb-inventory: a forged item from a drop is refused', function()
+  local t = game()
+  H.ok(t.buy(3))
+  H.ok(t.pickUp(2, t.drop(1, 1, { name = 'clothing', amount = 1, info = forged() })))
+  H.eq({ t.ui.call('wear', 2, 1) }, { false, 'fake' })
+  H.eq(t.worn('B'), {})
+end)
+
+H.test('qb-inventory: the id and stamp of an own cheap piece do not make it another one', function()
+  local t = game()
+  H.ok(t.buy(3))
+  local own = t.S[1][1].info
+  H.ok(t.giveItem(1, 1, 1, forged({ uid = own.uid, stamp = own.stamp })))
+  H.ok(t.ui.call('wear', 1, 1))
+  H.eq(t.worn('A'), { top = 3 })
+end)
+
+H.test('qb-inventory: turning cheap pieces into copies of a dear one gives one piece', function()
+  local t = game()
+  for li = 1, 3 do H.ok(t.buy(li)) end
+  local dear = t.S[1][1].info
+  for slot = 2, 3 do H.ok(t.giveItem(1, 2, slot, t.S[1][1].info)) end
+  H.ok(t.ui.call('wear', 2, 1))
+  H.ok(t.ui.call('takeOff', 2, 'top'))
+  local worn = 0
+  for src = 1, 2 do
+    for slot in pairs({ true, true, true }) do
+      if t.S[src][slot] and t.ui.call('wear', src, slot) then
+        worn = worn + 1
+        t.ui.call('takeOff', src, 'top')
+      end
+    end
+  end
+  H.eq({ worn, dear.li }, { 1, 1 })
+end)
+
+H.test('qb-inventory: using a forged item does the same as wearing it', function()
+  local t = game()
+  t.S[1][4] = { name = 'clothing', amount = 1, info = forged(), slot = 4 }
+  t.e.spawn(t.S.use, 1, t.S[1][4])
+  t.e.advance(2000)
+  H.eq(t.worn('A'), {})
+end)
+
+H.test('qb-inventory: what players had before is put on record once; what comes later is not', function()
+  local t = game()
+  local J = t.e.json
+  local function it(uid, li) return { name = 'clothing', amount = 1, slot = 1, info = { uid = uid, g = 'm', slot = 'top', coll = 'pack_m1', li = li, tex = 0, label = 'x', description = 'y' } } end
+  local tables = {
+    players = { { inventory = J.encode({ it('old1', 1), { name = 'bread', amount = 1, slot = 2, info = { uid = 'no' } } }) }, { inventory = 'not json' }, { inventory = '[]' } },
+    inventories = { { items = J.encode({ it('old2', 2), it('old1', 9), it('', 3), { name = 'clothing', slot = 4, info = { uid = 'bad', slot = 'wings' } } }) } },
+  }
+  local asked = 0
+  t.e.DB.rows = function(name)
+    asked = asked + 1
+    return tables[name]
+  end
+  t.S[1][1] = it('old3', 5)
+  local function import()
+    local r = t.e.spawn(t.e.Records.import)
+    t.e.advance(1000)
+    return r.values[1]
+  end
+  t.db.fail.importDone = 1
+  H.no(import())
+  H.eq(next(t.db.made), nil, 'all or nothing')
+  H.ok(import())
+  H.eq({ t.db.made.old1.piece.li, t.db.made.old2.piece.li, t.db.made.old3.piece.li, t.db.made.bad, t.db.made.no }, { 1, 2, 5 })
+  H.ok(t.ui.call('wear', 1, 1))
+  H.ok(t.ui.call('takeOff', 1, 'top'))
+  H.ok(t.ui.call('wear', 1, 1))
+  local before = asked
+  t.S[2][1] = it('late', 8)
+  H.ok(import())
+  H.eq(asked, before, 'only once')
+  H.eq({ t.ui.call('wear', 2, 1) }, { false, 'fake' })
+end)

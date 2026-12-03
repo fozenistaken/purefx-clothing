@@ -3,7 +3,7 @@ Bridge.define('inventory', 'none', {
 
   server = function()
     local numbers, uids = {}, {}
-    local impl = {}
+    local impl = { sealed = true }
 
     local function numberOf(src, uid)
       local mine = numbers[src] or { next = 1, of = {} }

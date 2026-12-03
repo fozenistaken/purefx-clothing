@@ -8,6 +8,8 @@ local TABLES = {
     `parked` TINYINT NOT NULL DEFAULT 0, UNIQUE KEY `char_slot` (`char_id`, `slot`))]] },
   { 'purefx_owned', [[CREATE TABLE IF NOT EXISTS `purefx_owned` (
     `uid` VARCHAR(16) NOT NULL PRIMARY KEY, `char_id` VARCHAR(64) NOT NULL, `piece` LONGTEXT NOT NULL, KEY `char_id` (`char_id`))]] },
+  { 'purefx_made', [[CREATE TABLE IF NOT EXISTS `purefx_made` (
+    `uid` VARCHAR(16) NOT NULL PRIMARY KEY, `stamp` VARCHAR(16) NOT NULL, `piece` LONGTEXT NOT NULL)]] },
   { 'purefx_outfits', [[CREATE TABLE IF NOT EXISTS `purefx_outfits` (
     `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY, `char_id` VARCHAR(64) NOT NULL, `job` VARCHAR(64) NOT NULL, `name` VARCHAR(160) NOT NULL,
     `model` VARCHAR(1) NOT NULL, `pieces` LONGTEXT NOT NULL, UNIQUE KEY `char_job_name` (`char_id`, `job`, `name`))]] },
@@ -38,11 +40,18 @@ end
 
 DB.q.wornAdd = q('INSERT INTO `purefx_worn` (`uid`, `char_id`, `slot`, `piece`) VALUES (?, ?, ?, ?)',
   function(uid, charId, slot, piece) return { uid, charId, slot, json.encode(piece) } end)
+DB.q.wornReal = q('INSERT INTO `purefx_worn` (`uid`, `char_id`, `slot`, `piece`) VALUES ((SELECT `uid` FROM `purefx_made` WHERE `uid` = ? AND `stamp` = ?), ?, ?, ?)',
+  function(uid, stamp, charId, slot, piece) return { uid, stamp, charId, slot, json.encode(piece) } end)
 DB.q.wornFree = q('DELETE FROM `purefx_worn` WHERE `uid` = ? AND `slot` IS NULL', function(uid) return { uid } end)
 DB.q.wornAway = q('UPDATE `purefx_worn` SET `slot` = NULL, `parked` = 0 WHERE `uid` = ? AND `char_id` = ?', function(uid, charId) return { uid, charId } end)
 DB.q.wornDrop = q('DELETE FROM `purefx_worn` WHERE `uid` = ?', function(uid) return { uid } end)
 DB.q.wornPark = q('INSERT INTO `purefx_worn` (`uid`, `char_id`, `slot`, `piece`, `parked`) VALUES (?, ?, NULL, ?, 1)',
   function(uid, charId, piece) return { uid, charId, json.encode(piece) } end)
+DB.q.madePut = q('INSERT INTO `purefx_made` (`uid`, `stamp`, `piece`) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE `stamp` = VALUES(`stamp`), `piece` = VALUES(`piece`)',
+  function(uid, stamp, piece) return { uid, stamp, json.encode(piece) } end)
+DB.q.madeDrop = q('DELETE FROM `purefx_made` WHERE `uid` = ?', function(uid) return { uid } end)
+DB.q.importDone = q('INSERT INTO `purefx_live` (`kind`, `id`, `data`) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE `data` = `data`',
+  function(name) return { 'import', name, '{}' } end)
 DB.q.ownedAdd = q('INSERT INTO `purefx_owned` (`uid`, `char_id`, `piece`) VALUES (?, ?, ?)',
   function(uid, charId, piece) return { uid, charId, json.encode(piece) } end)
 DB.q.backup = q('INSERT INTO `purefx_backup` (`move_id`, `tbl`, `row_key`, `col`, `old`) VALUES (?, ?, ?, ?, ?)',
@@ -57,6 +66,20 @@ DB.q.livePut = q('INSERT INTO `purefx_live` (`kind`, `id`, `data`) VALUES (?, ?,
   function(kind, id, data) return { kind, id, json.encode(data) } end)
 DB.q.liveKeep = q('INSERT INTO `purefx_live` (`kind`, `id`, `data`) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE `data` = `data`',
   function(kind, id, text) return { kind, id, text } end)
+
+local function madeMany(pieces, tail)
+  local values = {}
+  for _, p in ipairs(pieces) do
+    values[#values + 1] = p.uid
+    values[#values + 1] = p.stamp
+    values[#values + 1] = json.encode(p)
+  end
+  return { query = 'INSERT INTO `purefx_made` (`uid`, `stamp`, `piece`) VALUES ' .. ('(?, ?, ?), '):rep(#pieces - 1) .. '(?, ?, ?)' .. tail, values = values }
+end
+
+function DB.q.madeAdd(pieces) return madeMany(pieces, '') end
+
+function DB.q.madeKeep(pieces) return madeMany(pieces, ' ON DUPLICATE KEY UPDATE `uid` = `uid`') end
 
 function DB.q.replace(tbl, keys, column, row, text)
   local where, values, exact = {}, { text }, true
@@ -92,6 +115,20 @@ end
 
 function DB.retake(uid, charId, slot, piece)
   return { DB.q.wornFree(uid), DB.q.wornAdd(uid, charId, slot, piece) }
+end
+
+function DB.wearFrom(uid, stamp, charId, slot, piece)
+  return { DB.q.wornFree(uid), DB.q.wornReal(uid, stamp, charId, slot, piece) }
+end
+
+function DB.made(uid)
+  local r = MySQL.single.await('SELECT `uid`, `stamp`, `piece` FROM `purefx_made` WHERE `uid` = ?', { uid })
+  local ok, piece = pcall(json.decode, r and r.piece or '')
+  return ok and type(piece) == 'table' and { uid = r.uid, stamp = r.stamp, piece = piece } or nil
+end
+
+function DB.imported(name)
+  return MySQL.single.await('SELECT `id` FROM `purefx_live` WHERE `kind` = ? AND `id` = ?', { 'import', name }) ~= nil
 end
 
 function DB.parkIn(uid, charId, piece)
