@@ -40,7 +40,8 @@ export function startEdit(view, box, meshJson, { save, close, notify }) {
   };
   const SKIN = `
     float pd = texture2D(pokeDepth, gl_FragCoord.xy / pokeSize).r;
-    bool pk = pokeOn > 0.5 && pd < 0.99999 && perspectiveDepthToViewZ(gl_FragCoord.z, pokeNear, pokeFar) > perspectiveDepthToViewZ(pd, pokeNear, pokeFar) + 0.002;
+    float ahead = perspectiveDepthToViewZ(gl_FragCoord.z, pokeNear, pokeFar) - perspectiveDepthToViewZ(pd, pokeNear, pokeFar);
+    bool pk = pokeOn > 0.5 && pd < 0.99999 && ahead > 0.002 && ahead < 0.03;
     if (pk) gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, 0.82, 0.1), 0.85);
     if (pokeMask > 0.5) gl_FragColor = pk ? vec4(1.0, 1.0, 0.0, 1.0) : vec4(0.0, 0.0, 0.0, 1.0);`;
   const CLOTH = `
