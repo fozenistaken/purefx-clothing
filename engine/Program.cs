@@ -3310,7 +3310,7 @@ switch (args[0])
             using var bmp = SkiaSharp.SKBitmap.Decode(f); if (bmp == null) return;
             float k = Math.Min(1f, size / (float)Math.Max(bmp.Width, bmp.Height));
             int w = Math.Max(1, (int)Math.Round(bmp.Width * k)), h = Math.Max(1, (int)Math.Round(bmp.Height * k));
-            using var small = bmp.Resize(new SkiaSharp.SKImageInfo(w, h, SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Unpremul), SkiaSharp.SKFilterQuality.High);
+            using var small = bmp.Resize(new SkiaSharp.SKImageInfo(w, h, SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Unpremul), new SkiaSharp.SKSamplingOptions(SkiaSharp.SKFilterMode.Linear, SkiaSharp.SKMipmapMode.Nearest));
             ArmFit.Pipe.Studio.SaveWebp(to, small.Bytes, w, h, q);
             Interlocked.Add(ref before, new FileInfo(f).Length); Interlocked.Add(ref after, new FileInfo(to).Length); Interlocked.Increment(ref n);
             int d = Interlocked.Increment(ref done); if (d % 200 == 0) Console.WriteLine($"progress: thumbnails {d * 100 / list.Count}%");
