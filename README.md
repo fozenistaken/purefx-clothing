@@ -9,24 +9,55 @@
 
 <h3 align="center">Clothing System</h3>
 
-<p align="center">
-A Windows app that optimises FiveM clothing packs: smaller textures, fewer collections, and crash checks. It also takes
-a picture of every piece and exports a clothing script for your server.
-</p>
+<p align="center"><b>Lighter FiveM clothing packs. No skin through clothes. A picture of every piece.</b></p>
 
 <p align="center">
+  <a href="https://github.com/fozenistaken/purefx-clothing/releases/latest"><img alt="Download for Windows" src="https://img.shields.io/badge/Download-for_Windows-ff7aa8?style=for-the-badge&labelColor=0a0a0b"></a>
+  <a href="https://fozenistaken.github.io/purefx-clothing/"><img alt="Try it in your browser" src="https://img.shields.io/badge/Live_demo-try_it_in_your_browser-ff7aa8?style=for-the-badge&labelColor=0a0a0b"></a>
+  <a href="https://discord.gg/XGfdb8KCKU"><img alt="Discord: help and updates" src="https://img.shields.io/badge/Discord-help_and_updates-ff7aa8?style=for-the-badge&logo=discord&logoColor=white&labelColor=0a0a0b"></a>
   <a href="https://purefx.dev"><img alt="Website: purefx.dev" src="https://img.shields.io/badge/Website-purefx.dev-ff7aa8?style=for-the-badge&labelColor=0a0a0b"></a>
-  <a href="https://discord.gg/XGfdb8KCKU"><img alt="Discord: join for help and updates" src="https://img.shields.io/badge/Discord-help_and_updates-ff7aa8?style=for-the-badge&logo=discord&logoColor=white&labelColor=0a0a0b"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/fozenistaken/purefx-clothing/releases">Download</a> ·
-  <a href="https://fozenistaken.github.io/purefx-clothing/">Try the menus in your browser</a> ·
-  <a href="https://github.com/fozenistaken/purefx-clothing/issues/new/choose">Report a bug</a> ·
-  <a href=".github/CONTRIBUTING.md">Contribute</a>
+  <a href="https://fozenistaken.github.io/purefx-clothing/"><img alt="The Library in PureFX" src="docs/images/library.webp"></a>
 </p>
 
-![The Library in PureFX](docs/images/library.webp)
+<p align="center"><a href="https://fozenistaken.github.io/purefx-clothing/"><b>Click around the app and the in-game menus in your browser</b></a>, no install needed.</p>
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img alt="A top in the animation test" src="docs/images/animations.gif"><br><b>See every top move.</b> Walk, run, crouch, aim and jump in it.</td>
+    <td width="50%" valign="top"><img alt="Shaping a torso" src="docs/images/shaping.gif"><br><b>Fix arms by hand.</b> Yellow is skin poking through the top.</td>
+  </tr>
+  <tr>
+    <td valign="top"><img alt="The colour filter" src="docs/images/colours.gif"><br><b>Find any colour.</b> The tiles switch to the version in the colour you pick.</td>
+    <td valign="top"><img alt="Comparing two pieces in 3D" src="docs/images/compare.webp"><br><b>Compare before you merge.</b> A new piece that matches one you have shows beside it.</td>
+  </tr>
+  <tr>
+    <td valign="top"><img alt="The Problems page" src="docs/images/problems.webp"><br><b>Answer what needs you.</b> Wrong slots, shorts without legs, duplicates, job clothing.</td>
+    <td valign="top"><img alt="Picking the in-game menus" src="docs/images/menus.webp"><br><b>Pick your in-game menus.</b> Stores, wardrobe and admin panel.</td>
+  </tr>
+</table>
+
+<p align="center"><sub>The pictures show the game's own clothing and our own test pack.</sub></p>
+
+## What it does
+
+- **Smaller packs.** Textures and models both optimised, fewer collections, missing mip levels added.
+- **No skin through clothes.** The best torso is picked for every top, and a new one is made where none fits.
+- **Crash checks.** The problems that crashed players before are found before your players find them.
+- **Any download in.** Folders, zip, rar, 7z, oiv, `.rpf` and XML, converted and added to your pack.
+- **Safe updates.** Clothing your players already own never gets a new number.
+- **Ready to run.** Exports the packs, the items, the pictures and the clothing script for your server.
+
+> [!IMPORTANT]
+> PureFX is new. The core system has been tested in game with ox_inventory; the rest has only passed automatic tests.
+> Back up your packs and your database first. [Read more](#please-read-this-first).
+
+**[Download](https://github.com/fozenistaken/purefx-clothing/releases/latest)** ·
+[Install](#install) ·
+[Report a bug](https://github.com/fozenistaken/purefx-clothing/issues/new/choose) ·
+[Contribute](.github/CONTRIBUTING.md)
 
 ## Optimise your FiveM clothing packs
 
@@ -122,36 +153,10 @@ You need:
 
 Stuck? Ask on [Discord](https://discord.gg/XGfdb8KCKU). News and guides are on [purefx.dev](https://purefx.dev).
 
-## A closer look
-
-**Walk, run and jump in every piece.** Each top is shown on a character, with animations.
-
-![A top in the animation test](docs/images/animations.gif)
-
-**Find a colour.** The tiles switch to the version in the colour you pick.
-
-![The colour filter](docs/images/colours.gif)
-
-**Fix an arm by hand.** Yellow is skin that comes through the top.
-
-![Shaping a torso](docs/images/shaping.gif)
-
-**Compare before you merge.** A new piece that matches one you have is shown beside it.
-
-![Comparing two pieces in 3D](docs/images/compare.webp)
-
-**Answer what needs you.**
-
-![The Problems page](docs/images/problems.webp)
-
-The pictures show the game's own clothing and our own test pack.
-
 ## The in-game script
 
 Stores, clothes as items, a screen for what you wear, matching arms and undershirts, a free first outfit, job changing
-rooms and an admin panel. You pick the look of each menu when you export.
-
-![Picking the in-game menus](docs/images/menus.webp)
+rooms and an admin panel. You pick the look of each menu when you export. [Try them in your browser](https://fozenistaken.github.io/purefx-clothing/).
 
 | | Works with | Checked by | Run in game |
 |---|---|---|---|
