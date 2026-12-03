@@ -49,7 +49,7 @@ const ADAPTER = {
     }
     L.dFrom = S.output;
     await loadWaiting();
-    L.sample = !pieces.length;
+    L.sample = !pieces.length && !hasShell;
     L.pieces = L.sample ? samplePieces() : pieces;
     indexPieces();
     if (!L.sample) { this.syncShapes(); await attachPictures(OUT.pictures()); }
@@ -660,6 +660,13 @@ function sampleBanner(what) { const b = el('div', 'banner info'); b.appendChild(
 function renderLibrary(p) {
   const body = el('div', 'page-body'); p.appendChild(body);
   if (L.sample) body.appendChild(sampleBanner('These are made up, so you can try the Library.'));
+  if (!L.sample && !L.pieces.length) {
+    const c = card('No clothing yet');
+    c.appendChild(note('Pick your GTA V folder and your clothing packs under Project, then run Analyse. Your clothing shows here after that. You can also drop clothing files on this window.'));
+    c.appendChild(btn('Go to Project', 'project', () => go('project'), 'primary'));
+    body.appendChild(c);
+    return;
+  }
   const head = el('div', 'lib-head'); body.appendChild(head);
   const slots = el('div', 'slots'); slots.id = 'libSlots'; head.appendChild(slots);
   const tools = el('div', 'tools'); head.appendChild(tools);
