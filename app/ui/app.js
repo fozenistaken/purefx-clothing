@@ -73,7 +73,7 @@ const ICON = {
   web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
 };
 const ic = (k, c = 'ic') => `<svg class="${c}" viewBox="0 0 24 24">${ICON[k] || ''}</svg>`;
-const LINK = { discord: ['https://discord.gg/XGfdb8KCKU', 'Discord', 'discord.gg/XGfdb8KCKU'], web: ['https://purefx.dev', 'Website', 'purefx.dev'], codewalker: ['https://github.com/dexyfex/CodeWalker', 'CodeWalker', 'github.com/dexyfex/CodeWalker'] };
+const LINK = { discord: ['https://discord.purefx.dev', 'Discord', 'discord.purefx.dev'], web: ['https://purefx.dev', 'Website', 'purefx.dev'], codewalker: ['https://github.com/dexyfex/CodeWalker', 'CodeWalker', 'github.com/dexyfex/CodeWalker'] };
 const openLink = k => call('openUrl', { url: LINK[k][0] }).catch(e => toast('Could not open the link: ' + e.message, true));
 function linkBtn(k, label = LINK[k][1], cls = '') { const b = btn(label, k, () => openLink(k), cls); b.title = LINK[k][2]; return b; }
 // updates come from the GitHub releases through the installer's updater; only the installed app can update itself
