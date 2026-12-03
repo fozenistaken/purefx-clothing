@@ -21,6 +21,7 @@ Full();
 Formats();
 Mods();
 EnhancedRules();
+Torsos();
 foreach (var (name, shape) in new[] { ("hoodie", Shapes.Hoodie()), ("open", Shapes.OpenVest()), ("crop", Shapes.Crop()), ("stiff", Shapes.Stiff(0.55f)), ("gear", Shapes.Stiff(0.3f)) }) Save(Path.Combine(root, "tags", name + ".ydd"), shape.Ydd(name, "cloth"));
 Save(Path.Combine(root, "legs.ydd"), Shapes.Legs().Ydd("legs", "legs"));
 Save(Path.Combine(root, "legs.ytd"), PedModel.Ytd("legs", Colours.Pink, 16, 16));
@@ -48,6 +49,26 @@ void Pack()
     women.Add("jbib", Shapes.Shirt(0.02f), "jbib_diff_000_a_uni", Colours.Pink);
     women.Write();
     Collection.Resource(dir, men, women);
+}
+
+void Torsos()
+{
+    Save(Path.Combine(root, "torsos", "rock", "male", "base", "uppr_015_r.ydd"), Shapes.Torso(6).Ydd("game", "uppr"));
+    void Arm(int index, Shape shape, byte[] colour)
+    {
+        var file = Path.Combine(root, "torsos", "pack", "stream", $"mp_m_freemode_01_arms_m^uppr_{index:000}_r.ydd");
+        Save(file, shape.Ydd("torso", "uppr"));
+        Save(file.Replace($"uppr_{index:000}_r.ydd", $"uppr_diff_{index:000}_a_whi.ytd"), PedModel.Ytd("uppr", colour, 16, 16));
+    }
+    Arm(0, Shapes.Torso(8), Colours.Skin);
+    Arm(1, Shapes.Torso(6, only: a => Math.Sin(a) > -0.8), Colours.Skin);
+    Arm(2, Shapes.Torso(8, 0.005f), Colours.Skin);
+    Arm(3, Shapes.Torso(7), Colours.Black);
+    Arm(4, Shapes.Torso(8, 0.04f), Colours.Skin);
+    Arm(5, Shapes.Torso(6, 0.01f), Colours.Skin);
+    var bundle = Path.Combine(root, "torsos", "bundle"); Directory.CreateDirectory(bundle);
+    File.WriteAllText(Path.Combine(bundle, "packs.txt"), Path.Combine(root, "torsos", "pack"));
+    File.WriteAllText(Path.Combine(bundle, "custom_m.txt"), "arms_m");
 }
 
 void Full()
@@ -279,7 +300,7 @@ static class Archived
 static class Colours
 {
     static byte[] Fill(byte r, byte g, byte b) { var p = new byte[16 * 16 * 4]; for (int i = 0; i < p.Length; i += 4) { p[i] = b; p[i + 1] = g; p[i + 2] = r; p[i + 3] = 255; } return p; }
-    public static readonly byte[] Red = Fill(200, 20, 25), Black = Fill(20, 20, 22), Blue = Fill(25, 50, 190), Green = Fill(30, 140, 50), White = Fill(245, 245, 245), Orange = Fill(240, 130, 20),
+    public static readonly byte[] Skin = Fill(224, 172, 140), Red = Fill(200, 20, 25), Black = Fill(20, 20, 22), Blue = Fill(25, 50, 190), Green = Fill(30, 140, 50), White = Fill(245, 245, 245), Orange = Fill(240, 130, 20),
         Brown = Fill(100, 60, 30), Grey = Fill(128, 128, 128), Yellow = Fill(240, 220, 40), Purple = Fill(120, 40, 170), Pink = Fill(245, 150, 190);
 }
 
@@ -354,6 +375,7 @@ static class Shapes
     public static Shape Shirt(float grow) => TankTop(grow).Tube(new Vector3(0.22f, 0, 0.2f), new Vector3(0.2f, 0, 0.5f), 0.06f, 40).Tube(new Vector3(-0.22f, 0, 0.2f), new Vector3(-0.2f, 0, 0.5f), 0.06f, 69);
     public static Shape Hoodie() => Shirt(0).Tube(new Vector3(0.22f, 0, -0.1f), new Vector3(0.22f, 0, 0.2f), 0.06f, 41).Tube(new Vector3(-0.22f, 0, -0.1f), new Vector3(-0.22f, 0, 0.2f), 0.06f, 70).Tube(Z(0.6f), Z(0.85f), 0.14f, 98);
     public static Shape OpenVest() => new Shape().Tube(Z(-0.05f), Z(0.55f), 0.18f, 36, only: a => Math.Sin(a) > -0.8);
+    public static Shape Torso(int rings, float grow = 0, Func<double, bool> only = null) => new Shape().Tube(Z(0), Z(0.55f), 0.17f + grow, 36, rings, only: only).Tube(new Vector3(0.22f, 0, -0.1f), new Vector3(0.22f, 0, 0.1f), 0.05f, 42).Tube(new Vector3(-0.22f, 0, -0.1f), new Vector3(-0.22f, 0, 0.1f), 0.05f, 71);
     public static Shape Stiff(float tall) => new Shape().Tube(Z(0), Z(tall), 0.17f, 0);
     public static Shape Crop() => new Shape().Tube(Z(0.2f), Z(0.5f), 0.17f, 36);
     public static Shape Coat(float grow = 0) => Shirt(grow).Tube(Z(-0.6f), Z(0), 0.2f + grow, 2);

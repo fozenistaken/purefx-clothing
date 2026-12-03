@@ -220,13 +220,14 @@ namespace ArmFit.Pipe
             for (int v = 0; v < g.VC; v++)
             {
                 var c = t.Sample(g.UV[v * 2], g.UV[v * 2 + 1]);
-                bool skin = c.X > 0.02f && c.Y / c.X > 0.25f && c.Y / c.X < 0.85f && c.Z / c.X > 0.12f && c.Z / c.X < 0.7f && c.Z <= c.Y;
-                if (!skin) cloth.Add(g.PP[v * 3 + 2]);
+                if (!SkinTone(c)) cloth.Add(g.PP[v * 3 + 2]);
             }
             if (cloth.Count < 20) return float.MaxValue;
             cloth.Sort();
             return cloth[cloth.Count / 50];   // 2nd percentile: a stray print texel low on the leg does not move it
         }
+
+        public static bool SkinTone(SharpDX.Vector4 c) => c.X > 0.02f && c.Y / c.X > 0.25f && c.Y / c.X < 0.85f && c.Z / c.X > 0.12f && c.Z / c.X < 0.7f && c.Z <= c.Y;
 
         /// <summary>The same mannequin part without its arms.</summary>
         static Geo NoArms(Geo g)

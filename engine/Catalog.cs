@@ -35,6 +35,22 @@ namespace ArmFit
         public static bool IsCustom(string coll) => CustomColls.Count > 0 ? CustomColls.Contains(coll) : CustomPrefixes.Any(p => coll.StartsWith(p, StringComparison.OrdinalIgnoreCase));
 
         static Dictionary<string, List<string>> customIndex;
+        static List<string> packRoots;
+        static List<string> PackRoots
+        {
+            get
+            {
+                if (packRoots != null) return packRoots;
+                var roots = new List<string>();
+                if (Directory.Exists(Path.Combine(Bundle, "custom_ydd"))) roots.Add(Path.Combine(Bundle, "custom_ydd"));
+                var pl = Path.Combine(Bundle, "packs.txt");
+                if (File.Exists(pl)) roots.AddRange(File.ReadAllLines(pl).Where(Directory.Exists));
+                return packRoots = roots;
+            }
+        }
+
+        public static ILookup<string, string> TorsoTextures(char g) => PackRoots.SelectMany(r => Directory.EnumerateFiles(r, $"{Paths.Ped(g)}_*^uppr_diff_*_a_*.ytd", SearchOption.AllDirectories))
+            .ToLookup(f => { var n = Path.GetFileName(f); int at = n.IndexOf('^'); return n[..(at + 1)] + n[(at + 1)..].Split('_')[2]; }, StringComparer.OrdinalIgnoreCase);
         static List<string> CustomFiles(string ped, string coll, string comp, int local)
         {
             if (customIndex == null)
@@ -42,11 +58,7 @@ namespace ArmFit
                 customIndex = new(StringComparer.OrdinalIgnoreCase);
                 // the pack models: copied into bundle/custom_ydd, or read where the packs are (bundle/packs.txt
                 // from `extract`)
-                var roots = new List<string>();
-                if (Directory.Exists(Path.Combine(Bundle, "custom_ydd"))) roots.Add(Path.Combine(Bundle, "custom_ydd"));
-                var pl = Path.Combine(Bundle, "packs.txt");
-                if (File.Exists(pl)) roots.AddRange(File.ReadAllLines(pl).Where(Directory.Exists));
-                foreach (var f in roots.SelectMany(r => Directory.EnumerateFiles(r, "*.ydd", SearchOption.AllDirectories)))
+                foreach (var f in PackRoots.SelectMany(r => Directory.EnumerateFiles(r, "*.ydd", SearchOption.AllDirectories)))
                 {
                     var m = Regex.Match(Path.GetFileName(f), @"^(.+)\^(\w{4})_(\d{3})_");
                     if (!m.Success) continue;

@@ -9,7 +9,7 @@ namespace ArmFit.Pipe
     /// the back of the sleeve with the arms down.</summary>
     public static class FitArm
     {
-        public static (int moved, float most) Make(string armPath, string topPath, string outPath, double clear, IReadOnlyList<Pose> poses, bool keepEdges = false, MeshBin cloth = null)
+        public static (int moved, float most) Make(string armPath, string topPath, string outPath, double clear, IReadOnlyList<Pose> poses, bool keepEdges = false, MeshBin cloth = null, bool coveredEdgesMove = false)
         {
             var arm = Studio.LoadYdd(armPath, null); var top = cloth == null ? Studio.LoadYdd(topPath, null) : new List<Geo> { new() { P = cloth.P.Select(x => (float)x).ToArray(), N = new float[cloth.VC * 3], BI = cloth.I, BW = cloth.W, T = cloth.T } };
             (int, int, int) RK(float x, float y, float z) => ((int)MathF.Round(x * 5000), (int)MathF.Round(y * 5000), (int)MathF.Round(z * 5000));
@@ -91,7 +91,7 @@ namespace ArmFit.Pipe
                         var key = RK(g.P[v * 3], g.P[v * 3 + 1], g.P[v * 3 + 2]);
                         if (hand > 0 && need.TryGetValue(key, out var push)) need[key] = push * Math.Clamp(1 - hand / 128f, 0, 1);
                     }
-                var open = edges.Where(x => x.Value == 1).SelectMany(x => new[] { x.Key.Item1, x.Key.Item2 }).Distinct().Select(x => at[x]).ToArray();
+                var open = edges.Where(x => x.Value == 1).SelectMany(x => new[] { x.Key.Item1, x.Key.Item2 }).Distinct().Where(x => !coveredEdgesMove || !under.Contains(x)).Select(x => at[x]).ToArray();
                 foreach (var key in need.Keys.ToList())
                 {
                     if (!at.TryGetValue(key, out var p)) continue;
