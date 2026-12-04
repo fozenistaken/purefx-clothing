@@ -160,7 +160,7 @@ rooms and an admin panel. You pick the look of each menu when you export. [Try t
 
 | | Works with | Checked by | Run in game |
 |---|---|---|---|
-| Frameworks | Qbox, QBCore, ESX, WHIP | automatic tests | the core system |
+| Frameworks | Qbox, QBCore, ESX, ox_core, WHIP | automatic tests | the core system |
 | Inventories | ox_inventory, qb-inventory, WHIP's, or none | automatic tests | ox_inventory |
 | Character creators | illenium-appearance, fivem-appearance, qb-clothing, esx_skin, WHIP's, or none | automatic tests | not yet |
 

@@ -21,6 +21,7 @@ shared_scripts {
   'bridge/framework/qbox.lua',
   'bridge/framework/qbcore.lua',
   'bridge/framework/esx.lua',
+  'bridge/framework/ox_core.lua',
   'bridge/inventory/ox_inventory.lua',
   'bridge/inventory/qb-inventory.lua',
   'bridge/inventory/none.lua',
