@@ -16,7 +16,7 @@ local function oxServer(people, opts)
       local p = people[src]
       if not p then return nil end
       if method == 'get' then return p.meta[arg] end
-      if method == 'getGroup' then return p.groups[arg] end
+      if method == 'getGroup' then if p.groups[arg] then return p.groups[arg] end return end
       if method == 'getGroupByType' then
         for name, grade in pairs(p.groups) do
           if GROUPS['group.' .. name].type == arg then return { name, grade } end
