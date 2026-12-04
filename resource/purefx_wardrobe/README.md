@@ -38,7 +38,8 @@ illenium-appearance 5.7.0, fivem-appearance 1.3.1, qb-clothing 1.2.0, esx_core 1
    add_ace group.admin purefx.admin allow
    ```
 
-   On WHIP give the permission `purefx.admin` in `/whip` instead; full admins already have it.
+   On WHIP give the permission `purefx_wardrobe_admin` (the resource name plus `_admin`) in `/whip` instead; full admins
+   already have it.
 6. Do the steps for your framework below.
 7. Look through `config.lua`. Every setting says what it does.
 8. Restart the server and read its console. If something is missing, a red line from `purefx_wardrobe` says what.

@@ -62,7 +62,7 @@ A call that reads answers the data, or `nil`. What it answers is a copy; changin
 - Every check runs on the server.
 - A **server script** is trusted. If it acts for a player, it adds `{ by = source }` as the last parameter. The call then
   works only if that player is an admin: they have the permission `Config.AdminAce` (`purefx.admin`). Give it with
-  `add_ace group.admin purefx.admin allow` in `server.cfg`; on WHIP it is a WHIP permission of that name, given in
+  `add_ace group.admin purefx.admin allow` in `server.cfg`; on WHIP it is the WHIP permission `purefx_wardrobe_admin`, given in
   `/whip`, and full admins have it.
 - Calls about a player (`src`) may add `char` to the last parameter: `{ by = source, char = 'ABC123' }`. Then nothing
   happens if that server id now belongs to another character.
