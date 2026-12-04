@@ -181,9 +181,11 @@ function drawCell(c, a) {
 const addr = c => ({ i: c.dataset.i, s: c.dataset.i === 'w' ? c.dataset.s : +c.dataset.s });
 const kilo = g => (g / 1000).toFixed(1);
 const weigh = o => Object.values(o.items).reduce((n, v) => n + (v.w || 0), 0);
-function weight(box, o) {
-  box.hidden = !o || !o.max;
-  if (box.hidden) return;
+function weight(box, o, keep) {
+  const off = !o || !o.max;
+  box.hidden = off && !keep;
+  box.style.visibility = off ? 'hidden' : '';
+  if (off) return;
   const now = weigh(o);
   txt($('span', box), `${kilo(now)} / ${kilo(o.max)} ${S.unit || 'kg'}`);
   $('u i', box).style.transform = `scaleX(${Math.min(1, now / o.max)})`;
@@ -199,13 +201,13 @@ function tabs() {
   const have = $$('button', pills);
   if (many && (have.length !== S.others.length || have.some((b, n) => b.dataset.o !== S.others[n].id))) {
     for (const b of have) b.remove();
-    for (const x of S.others) { const b = el('button'); b.dataset.o = x.id; b.onclick = () => { S.at = x.id; S.sel = null; draw(); }; pills.appendChild(b); }
+    for (const x of S.others) { const b = el('button'); b.dataset.o = x.id; b.onclick = e => { if (e.detail) b.blur(); if (S.at === x.id) return; S.at = x.id; S.sel = null; draw(); }; pills.appendChild(b); }
   }
   let on = null;
   for (const b of $$('button', pills)) { txt(b, word2(inv(b.dataset.o).label)); b.classList.toggle('on', b.dataset.o === o.id); if (b.dataset.o === o.id) on = b; }
+  weight($('.ot .wt'), o, many);
   if (many) glide(pills, on);
   for (const [id, g] of gridsOf) g.hidden = id !== o.id;
-  weight($('.ot .wt'), o);
 }
 function draw() {
   if (!S.me) return;
@@ -660,6 +662,7 @@ async function alone(r) {
 }
 async function open(m) {
   const mine = ++opening, fresh = !S.open;
+  if (fresh) S.at = null;
   load(m);
   if (!fresh) { draw(); fit(false); return; }
   S.open = true;
