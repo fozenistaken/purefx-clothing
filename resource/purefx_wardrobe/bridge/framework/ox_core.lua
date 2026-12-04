@@ -34,7 +34,8 @@ Bridge.define('framework', 'ox_core', {
     end
     impl.hasJob = function(src, name, minGrade, onDutyOnly)
       if not core:GetPlayer(src) then return false end
-      local grade = tonumber(core:CallPlayer(src, 'getGroup', name))
+      local grade = core:CallPlayer(src, 'getGroup', name)
+      grade = tonumber(grade)
       if not grade or grade < (minGrade or 0) then return false end
       return not onDutyOnly or core:CallPlayer(src, 'get', 'activeGroup') == name
     end
@@ -43,7 +44,8 @@ Bridge.define('framework', 'ox_core', {
       if kind == 'cash' then return inv:GetItemCount(src, CASH) or 0 end
       if kind ~= 'bank' then return 0 end
       local id = account(impl.getCharId(src))
-      return id and tonumber(core:CallAccount(id, 'get', 'balance')) or 0
+      local balance = id and core:CallAccount(id, 'get', 'balance')
+      return tonumber(balance) or 0
     end
     impl.charge = function(src, kind, amount, reason)
       local charId = impl.getCharId(src)
