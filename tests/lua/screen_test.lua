@@ -10,7 +10,7 @@ local function new(config, data)
   t.health = 200
   e.GetEntityHealth = function() return t.health end
   e.SetCamCoord = function(_, x, y, z) t.cam = H.vec(x, y, z) end
-  t.answer.wardrobe = { worn = { top = { 'pack_m1', 2, 0, label = 'Top' } }, list = { { slot = 4, key = 'hat', label = 'Hat' } } }
+  t.answer.wardrobe = { worn = { top = { id = 7, label = 'Top' } }, list = { { slot = 4, key = 'hat', label = 'Hat' } } }
   t.e.callNui('ready')
   return t, t.e
 end
