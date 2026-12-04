@@ -2,6 +2,13 @@
 
 The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Fixed
+
+- Clothing store: the chosen category keeps its pill after switching between Head, Body, Hands, Legs and Feet; its
+  name no longer shows dark on the dark panel.
+
 ## [0.2.0] - 2026-12-05
 
 ### Added

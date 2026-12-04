@@ -41,26 +41,34 @@ function tip(e, name, key) {
   });
   e.addEventListener('mouseleave', () => tipBox.classList.remove('on'));
 }
+// the pill behind the chosen item; it follows that item, also when its row was hidden when it was chosen or the
+// item changes size (a count arriving)
 function glider(box) {
   const g = el('div', 'glide');
   box.prepend(g);
-  let shown = false;
-  return on => {
-    if (!on) { shown = false; g.style.opacity = 0; return; }
+  let shown = false, want = null;
+  const place = () => {
+    if (!want || !box.offsetWidth) { shown = false; g.style.opacity = 0; return; }
     const still = !shown;
     if (still) g.classList.add('still');
-    g.style.width = on.offsetWidth + 'px';
-    g.style.height = on.offsetHeight + 'px';
-    g.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`;
+    g.style.width = want.offsetWidth + 'px';
+    g.style.height = want.offsetHeight + 'px';
+    g.style.transform = `translate(${want.offsetLeft}px, ${want.offsetTop}px)`;
     if (still) { void g.offsetWidth; g.classList.remove('still'); }
     g.style.opacity = 1;
     shown = true;
+  };
+  const watch = new ResizeObserver(place);
+  watch.observe(box);
+  return on => {
+    if (on !== want) { if (want) watch.unobserve(want); if (on) watch.observe(on); want = on || null; }
+    place();
   };
 }
 function pills(items, get, pick, cls) {
   const box = el('div', 'pills ' + (cls || '')), to = glider(box), b = {};
   for (const [v, label, name] of items) { b[v] = el('button', '', label); b[v].onclick = () => pick(v); if (name) tip(b[v], name); box.appendChild(b[v]); }
-  live.push(() => { const v = get(); for (const k in b) b[k].classList.toggle('on', k === v); if (box.offsetWidth) to(b[v]); });
+  live.push(() => { const v = get(); for (const k in b) b[k].classList.toggle('on', k === v); to(b[v]); });
   return { box, b };
 }
 function picBox(cls, icon) {
@@ -344,7 +352,7 @@ function filters() {
   if (S.anyHue) {
     const hues = el('div', 'hues'), to = glider(hues), hb = {};
     for (const k of ['', ...Object.keys(HUES)]) { const b = el('button', k ? '' : 'all', k ? '' : ico('pf-close')); if (k) b.style.background = HUES[k]; b.onclick = () => { S.hue = k; apply(); }; tip(b, T(k ? 'hue_' + k : 'hue_any')); hues.appendChild(b); hb[k] = b; }
-    live.push(() => { if (hues.offsetWidth) to(hb[S.hue]); });
+    live.push(() => to(hb[S.hue]));
     c.append(hues, el('span', 'grow'));
   }
   c.append(pills([['', T('all')], ['r', T('rockstar')], ['c', S.labels.custom]], () => S.pack, v => { S.pack = v; apply(); }, 'small').box);
@@ -381,7 +389,7 @@ function detail() {
       while (db.length < p.hex.length) { const i = db.length, x = el('button'); x.onclick = () => tint(dotsOf, 0, i); dots.appendChild(x); db.push(x); }
       db.forEach((x, i) => { x.hidden = i >= p.hex.length; x.style.background = p.hex[i] || ''; });
     }
-    if (hexes && dots.offsetWidth) to(db[S.colour[p.id] || 0]);
+    if (hexes) to(db[S.colour[p.id] || 0]);
     for (const e of colRow) e.hidden = (p.tc || p.hex.length || 1) < 2;
     const t = p.cat === 'tops', m = S.m;
     for (const r of [shRow, arRow]) for (const e of r) e.hidden = !t;
@@ -546,7 +554,7 @@ function side(cls) { const bk = basket(), foot = el('div', 'foot sidefoot'), hd 
 function catNav(go) {
   const nav = el('div', 'nav'), to = glider(nav), b = {};
   for (const c of KEYS()) { b[c] = el('button', 'num', `${ico('pf-' + c)}<span></span><em>${S.BY[c].length}</em>`); txt($('span', b[c]), catOf(c).label); b[c].onclick = () => go(c); tip(b[c], catOf(c).label); nav.appendChild(b[c]); }
-  live.push(() => { for (const c in b) b[c].classList.toggle('on', c === S.cat); if (nav.offsetWidth) to(b[S.cat]); });
+  live.push(() => { for (const c in b) b[c].classList.toggle('on', c === S.cat); to(b[S.cat]); });
   return nav;
 }
 const MAIN = { head: 'hats', body: 'tops', hands: 'watches', legs: 'legs', feet: 'shoes' };
@@ -596,7 +604,7 @@ const SHOPS = {
     buy.onclick = buyLook;
     live.push(() => {
       for (const c in row) { const v = S.look[c], { r, pic, em } = row[c]; pic.set(pictureOf(v)); r.classList.toggle('has', !!v); r.classList.toggle('new', !!v && v !== S.own[c]); r.classList.toggle('on', c === S.cat); if (v && !S.gift) txt(em, money(priceOf(pieceOf(v), texOf(v)))); }
-      if (rows.offsetWidth) to(row[S.cat].r);
+      to(row[S.cat].r);
       tw(lookTotal());
       buy.disabled = S.busy || !fresh().length;
       txt(title, catOf(S.cat).label);
