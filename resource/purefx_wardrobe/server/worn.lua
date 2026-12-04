@@ -253,6 +253,39 @@ function Worn.strip(src)
   return done, why
 end
 
+local function samePiece(p, want) return p.coll:lower() == want[1]:lower() and p.li == want[2] and p.tex == want[3] end
+
+local function free(src, def, want)
+  local piece = Pieces.clean(Worn.genderOf(src), { cat = def.cats[1], coll = want[1], li = want[2], tex = want[3] })
+  return piece and Records.save({ Store.mint(piece) }) and Worn.wearNew(src, piece)
+end
+
+function Worn.wearOutfit(src, wanted)
+  local s = current(src)
+  if not s then return false, 'failed' end
+  local ok, missing = Guard.lock(src, function()
+    local out = {}
+    for _, def in ipairs(Config.WornSlots) do
+      local want, cur = wanted[def.key], s.slots[def.key]
+      if not want then
+        if cur then takeOff(src, s, def.key) end
+      elseif not (cur and samePiece(cur, want)) then
+        local found
+        for _, x in ipairs(Bridge.inventory.list(src) or {}) do
+          if x.piece.slot == def.key and samePiece(x.piece, want) then found = x break end
+        end
+        local on = found and wear(src, found.slot) or (not found and Config.Items == false and free(src, def, want))
+        if not on then out[#out + 1] = def.key end
+      end
+      if current(src) ~= s then return out end
+    end
+    return out
+  end)
+  Worn.push(src)
+  if not ok then return false, missing end
+  return missing
+end
+
 local function bringBack(src, s, row)
   local piece = row.piece
   local clash = Pieces.CLASH[piece.slot]

@@ -1,5 +1,4 @@
 local MODELS = { [`mp_m_freemode_01`] = 'mp_m_freemode_01', [`mp_f_freemode_01`] = 'mp_f_freemode_01' }
-local PROPS = { 0, 1, 2, 6, 7 }
 local QB = { mask = 1, arms = 3, pants = 4, bag = 5, shoes = 6, accessory = 7, ['t-shirt'] = 8, vest = 9, decals = 10, torso2 = 11, hat = 'p0', glass = 'p1', ear = 'p2' }
 local MODEL_WAIT = 5000
 
@@ -7,17 +6,7 @@ local owned = {}
 
 local function me(p) return p == PlayerPedId() end
 
-local function components(p)
-  local out = {}
-  for c = 0, 11 do out[c + 1] = { component_id = c, drawable = GetPedDrawableVariation(p, c), texture = GetPedTextureVariation(p, c) } end
-  return out
-end
-
-local function props(p)
-  local out = {}
-  for i, a in ipairs(PROPS) do out[i] = { prop_id = a, drawable = GetPedPropIndex(p, a), texture = GetPedPropTextureIndex(p, a) } end
-  return out
-end
+local components, props = Ped.components, Ped.props
 
 local function hairOf(h) return { style = h.style, texture = h.texture, color = h.color, highlight = h.highlight } end
 
@@ -167,7 +156,7 @@ local EVENTS = {
     ['illenium-appearance:client:reloadSkin'] = reload,
     ['illenium-appearance:client:openClothingShop'] = function() Screen.open() end,
     ['illenium-appearance:client:openClothingShopMenu'] = function() Screen.open() end,
-    ['illenium-appearance:client:openOutfitMenu'] = function() Screen.open() end,
+    ['illenium-appearance:client:openOutfitMenu'] = function() Screen.outfits() end,
     ['illenium-appearance:client:OpenBarberShop'] = function() Shops.open('barber') end,
     ['illenium-appearance:client:OpenTattooShop'] = function() Shops.open('tattoo') end,
     ['illenium-appearance:client:OpenSurgeonShop'] = function() Shops.open('surgeon') end,
@@ -176,7 +165,7 @@ local EVENTS = {
   },
   ['qb-clothing'] = {
     ['qb-clothing:client:openMenu'] = function() Screen.open() end,
-    ['qb-clothing:client:openOutfitMenu'] = function() Screen.open() end,
+    ['qb-clothing:client:openOutfitMenu'] = function() Screen.outfits() end,
     ['qb-clothing:client:loadOutfit'] = qbOutfit,
     ['qb-clothing:client:loadPlayerClothing'] = function(skin, ped) if looksLike(skin) then setAppearance(ped or PlayerPedId(), skin) end end,
     ['qb-clothes:loadPlayerSkin'] = reload,

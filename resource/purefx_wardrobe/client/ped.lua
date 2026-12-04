@@ -50,6 +50,18 @@ function Ped.getProp(p, anchor)
   return GetPedPropCollectionName(p, anchor) or '', GetPedPropCollectionLocalIndex(p, anchor), GetPedPropTextureIndex(p, anchor)
 end
 
+function Ped.components(p)
+  local out = {}
+  for c = 0, 11 do out[c + 1] = { component_id = c, drawable = GetPedDrawableVariation(p, c), texture = GetPedTextureVariation(p, c) } end
+  return out
+end
+
+function Ped.props(p)
+  local out = {}
+  for i, a in ipairs(Ped.PROPS) do out[i] = { prop_id = a, drawable = GetPedPropIndex(p, a), texture = GetPedPropTextureIndex(p, a) } end
+  return out
+end
+
 function Ped.look()
   local p, out = PlayerPedId(), {}
   for _, c in ipairs(Ped.COMPS) do out[tostring(c)] = { Ped.getComp(p, c) } end
