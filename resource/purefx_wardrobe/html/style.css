@@ -26,8 +26,8 @@
   --bottom: 1.75rem;
 }
 
-#shop { position: fixed; inset: 0; width: 100vw; height: 100vh; border: 0; background: transparent; visibility: hidden; pointer-events: none; z-index: 60; }
-#shop.is-on { visibility: visible; pointer-events: auto; }
+#creator, #shop { position: fixed; inset: 0; width: 100vw; height: 100vh; border: 0; background: transparent; visibility: hidden; pointer-events: none; z-index: 60; }
+#creator.is-on, #shop.is-on { visibility: visible; pointer-events: auto; }
 html { font-size: max(12px, min(calc(100vw / 120), calc(100vh / 67.5))); }
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid; }
 html, body { height: 100%; background: transparent; font-family: var(--sans); font-weight: 500; letter-spacing: 0.005em; line-height: 1.45; color: var(--fg);

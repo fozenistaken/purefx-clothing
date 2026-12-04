@@ -115,6 +115,7 @@ function W.new(opts)
   e.load('shared/locale.lua')
   e.load('shared/pieces.lua')
   e.load('shared/live.lua')
+  e.load('shared/look.lua')
   for _, f in ipairs(opts.files or {}) do e.load('client/' .. f .. '.lua') end
   for _, fn in ipairs(t.ready or {}) do fn() end
   function t.worn(w) e.fire('purefx_wardrobe:worn', 65535, w) end

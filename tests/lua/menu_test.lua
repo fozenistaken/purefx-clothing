@@ -1,7 +1,7 @@
 local H = require('harness')
 local W = require('pedworld')
 
-local FILES = { 'ped', 'match', 'motion', 'dress', 'camera', 'menu', 'store', 'rooms' }
+local FILES = { 'ped', 'match', 'motion', 'dress', 'camera', 'menu', 'creator', 'store', 'rooms' }
 
 local function new(config)
   local t = W.new({ files = FILES, config = function(c)

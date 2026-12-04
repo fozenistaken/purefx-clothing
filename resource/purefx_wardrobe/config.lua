@@ -10,7 +10,8 @@ Config.Framework = 'auto'
 -- Inventory: 'auto', 'ox_inventory', 'qb-inventory', 'whip'. Example: 'auto'
 Config.Inventory = 'auto'
 
--- Creator: 'auto', 'illenium-appearance', 'fivem-appearance', 'qb-clothing', 'esx_skin', 'whip', 'none'. Example: 'auto'
+-- Creator: 'auto', 'purefx' (this script's own), 'illenium-appearance', 'fivem-appearance', 'qb-clothing', 'esx_skin', 'whip', 'none'.
+-- 'auto' never picks 'purefx'; name it to use it. Example: 'purefx'
 Config.Creator = 'auto'
 
 -- clothes as inventory items: true = always, false = never (clothes are kept in this script's own list),
