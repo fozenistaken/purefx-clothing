@@ -331,3 +331,16 @@ H.test("a worn piece of the game is set by its number in the game's own collecti
   t.worn({})
   H.eq({ global.c4, global.c6, global.c11 }, { 61, 34, 15 }, 'the empty slots of the config count through the whole game')
 end)
+
+H.test('a top without fit data never keeps the arms or undershirt of the top before it', function()
+  local t, ped, e = new()
+  t.worn({ top = { 'pack_m1', 2, 0, 'auto', 1 } })
+  H.eq({ ped.comps[3][1], ped.comps[3][2], ped.comps[8][2] }, { 'pack_m4', 3, 10 })
+  t.worn({ top = { 'pack_m1', 90, 0, 'auto', 0 } })
+  H.eq({ ped.comps[3][1], ped.comps[3][2], ped.comps[8][1], ped.comps[8][2] }, { '', 15, '', 15 })
+  ped.comps[3] = { 'pack_m4', 50, 0 }
+  t.worn({ top = { 'pack_m1', 91, 0, 'auto', 0 } })
+  H.eq({ ped.comps[3][1], ped.comps[3][2] }, { '', 15 })
+  local info = e.Match.auto(ped.id)
+  H.eq({ info.known, info.unfitted }, { false, true })
+end)

@@ -628,5 +628,7 @@
   "clothes_given": "Eski sistemdeki kıyafetlerin artık eşya: %s parça",
   "creator_third": "Üçüncü ebeveyn",
   "creator_third_share": "Üçüncü ebeveynden ne kadar",
-  "creator_choose_third": "Üçüncü ebeveyni seç"
+  "creator_choose_third": "Üçüncü ebeveyni seç",
+  "ui_not_fitted": "henüz uyarlanmadı",
+  "ui_bare_arms": "çıplak kollar"
 }
