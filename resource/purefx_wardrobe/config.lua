@@ -251,6 +251,10 @@ Config.HairHide = {
 -- Example: police = { { name = 'Patrol', model = 'm', pieces = { top = { '', 55, 0 }, pants = { '', 25, 0 } } } }
 Config.RoomPresets = {}
 
+-- job bosses (QBCore, Qbox, ESX) keep uniforms for their changing rooms: from the qb-management or qbx_management boss
+-- menu, or this command. Not on WHIP, which manages jobs itself. Example: { command = 'bossuniforms' }
+Config.BossUniforms = { command = 'bossuniforms' }
+
 -- saved job outfits: max per job, 1-50; nameLength = longest name, 5-40. Example: { max = 10, nameLength = 30 }
 Config.Outfits = { max = 10, nameLength = 30 }
 

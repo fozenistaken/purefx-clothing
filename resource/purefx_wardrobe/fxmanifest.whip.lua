@@ -38,6 +38,7 @@ client_scripts {
   'client/compat.lua',
   'client/store.lua',
   'client/rooms.lua',
+  'client/boss.lua',
   'client/screen.lua',
   'client/pack.lua',
   'client/tryon.lua',
