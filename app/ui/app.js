@@ -135,6 +135,7 @@ const DEFAULTS = () => ({
   merge: { on: false, add: [], appendTo: '' },
   add: { same: 'ask', colours: 'ask' },
   updates: { check: true },
+  run: { autoPause: true, secs: {} },
   optimise: { on: true, fixWeights: true, combine: true, partGB: 5, outName: 'purefx_clothes', maxPerCollection: 255, maxTexture: 2048, compression: 'balanced', flagTextureAbove: 2048, fixParts: true, fixMipmaps: true },
   fit: { on: false, pipeline: '', custom: false, onlyNew: true, openChest: 10000, optionalChest: 6000, skipTorsos: '' },
   gloves: { on: true, list: '', template: '', shirts: '', arms: [] },
@@ -740,6 +741,9 @@ const RENDER = {
     const ur = el('div', 'row'); ur.appendChild(btn('Check now', null, () => checkUpdates(true)));
     const um = txt(el('span', 'hint'), UPD.msg); um.id = 'updMsg'; ur.appendChild(um); up.appendChild(ur);
     cards.appendChild(up);
+    const rn = card('While a step runs');
+    rn.appendChild(toggle('Pause while GTA V or FiveM runs', 'Also while another program fills the screen. The step continues when it closes.', 'run.autoPause'));
+    cards.appendChild(rn);
     const a = card('Advanced'); a.classList.add('wide');
     a.appendChild(more('settings', m => {
       m.appendChild(pathField('Engine', 'engine', { file: true, ext: ['exe'], extName: 'Program', hint: 'The program that does the work (purefx-engine.exe). It ships next to the app in the engine folder.' }));
@@ -1008,17 +1012,64 @@ async function guideTo(i) {
 let job = null; const logLines = [];
 function log(t, cls) { logLines.push(t); if (logLines.length > 4000) logLines.splice(0, logLines.length - 4000); if (!$('log').hidden) { const pre = $('logText'); pre.textContent = logLines.join('\n'); pre.scrollTop = pre.scrollHeight; } txt($('logInfo'), `${logLines.length} lines`); }
 function dock(state, name, phase, p, eta) {
+  const live = state === 'run' || state === 'pause';
   $('dot').className = 'dot ' + (state || ''); txt($('jobName'), name); txt($('jobPhase'), phase || '');
-  $('barFill').style.setProperty('--p', p == null ? 0 : Math.max(0, Math.min(1, p))); txt($('jobEta'), eta || ''); $('btnCancel').hidden = state !== 'run';
+  $('barFill').style.setProperty('--p', p == null ? 0 : Math.max(0, Math.min(1, p))); txt($('jobEta'), eta || ''); $('btnCancel').hidden = !live;
+  $('btnPause').hidden = !live; txt($('btnPause'), RUN.paused ? 'Continue' : 'Pause');
+  $('btnResume').hidden = !(RUN.steps && (state === 'bad' || !state));
   $('btnReport').hidden = state !== 'bad'; $('bar').style.visibility = state === 'bad' ? 'hidden' : '';
-  $('btnRunAll').disabled = state === 'run';
+  $('btnRunAll').disabled = live;
 }
 function onLine(d) {
   log(d.text);
-  const m = /progress:\s*(\S+)\s+(\d+)%(?:,\s*about\s+(\S+)\s+left)?/.exec(d.text);
-  if (m && job) { job.p = +m[2] / 100; dock('run', job.label, `${job.sub || ''}${m[1]} ${m[2]}%`, (job.base + job.p) / job.parts, m[3] && job.p > 0 && m[3] !== '00:00:00' ? m[3] + ' left' : ''); }
-  else if (job && d.text && !/^throttle:/.test(d.text) && d.text.length < 160) txt($('jobPhase'), (job.sub || '') + d.text.replace(/^[a-z][a-z ]*:\s+/, ''));
+  if (d.text === 'paused' || d.text === 'resumed') { if (job && d.text === 'paused' && RUN.paused) RUN.paused = 'on'; if (job) dockJob(); return; }
+  const m = /progress:\s*(.+?)\s+(\d+)%(?:,\s*about\s+(\S+)\s+left)?/.exec(d.text);
+  if (m && job) { job.p = +m[2] / 100; job.eta = m[3]; job.phase = `${job.sub || ''}${m[1]} ${m[2]}%`; dockJob(); }
+  else if (job && d.text && !/^throttle:/.test(d.text) && d.text.length < 160) { job.phase = (job.sub || '') + d.text.replace(/^[a-z][a-z ]*:\s+/, ''); if (!RUN.paused) txt($('jobPhase'), job.phase); }
 }
+
+// ================================================================= the open run: Continue, Pause, keep-awake
+// run.json lists the steps of the last run and the ones done; the engine keeps each step's own finished items
+const RUN = { steps: null, done: [], paused: '', auto: '', let: '', stopped: false };
+const runFile = () => join(OUT.jobs(), 'run.json'), pauseFile = () => join(OUT.jobs(), 'pause');
+const saveRun = () => call('writeText', { path: runFile(), text: JSON.stringify({ steps: RUN.steps, done: RUN.done }) });
+const awake = on => call('keepAwake', { on }).catch(() => { });
+function dockJob() {
+  const i = RUN.steps ? Math.max(0, RUN.steps.indexOf(job.step)) : 0, n = RUN.steps ? RUN.steps.length : 1;
+  const phase = RUN.paused === 'asked' ? 'Pausing…' : RUN.paused ? (RUN.auto ? `Paused while ${RUN.auto} runs` : 'Paused') : job.phase || '';
+  dock(RUN.paused === 'on' ? 'pause' : 'run', job.label, phase, (i + (job.base + job.p) / job.parts) / n, RUN.paused ? '' : runLeft());
+}
+function runLeft() {
+  if (!job.eta || job.p <= 0 || job.eta === '00:00:00') return '';
+  const later = RUN.steps ? RUN.steps.slice(RUN.steps.indexOf(job.step) + 1) : [];
+  if (later.some(s => !S.run.secs[s])) return job.eta + ' left in this step';
+  const [h, m, s] = job.eta.split(':').map(Number), t = Math.round(h * 3600 + m * 60 + s + later.reduce((a, x) => a + S.run.secs[x], 0));
+  return [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60].map(x => String(x).padStart(2, '0')).join(':') + ' left';
+}
+async function setPause(on, auto) {
+  if (!job || !S.output) return;
+  RUN.paused = on ? 'asked' : ''; RUN.auto = on ? auto || '' : ''; if (on) job.paused = true;
+  dockJob(); awake(!on);
+  if (on) await call('writeText', { path: pauseFile(), text: '' }); else await call('removeFile', { path: pauseFile() }).catch(() => { });
+}
+function pauseButton() { if (!RUN.paused) setPause(true); else { RUN.let = RUN.auto; setPause(false); } }
+async function watchBusy() {
+  if (!job || S.run.autoPause === false || (RUN.paused && !RUN.auto)) return;
+  const b = await call('busyCheck').catch(() => null); if (!b || !job) return;
+  const why = b.game ? (/^fivem/i.test(b.game) ? 'FiveM' : 'GTA V') : b.fullScreen ? 'a full-screen program' : '';
+  if (why && !RUN.paused && RUN.let !== why) setPause(true, why);
+  else if (!why) { RUN.let = ''; if (RUN.auto) setPause(false); }
+}
+async function loadRun() {
+  RUN.steps = null; RUN.done = [];
+  if (!S.output) return;
+  try {
+    const r = JSON.parse(await call('readText', { path: runFile() }) || 'null');
+    if (r && Array.isArray(r.steps) && Array.isArray(r.done) && r.steps.some(s => !r.done.includes(s) && STEPS[s])) { RUN.steps = r.steps.filter(s => STEPS[s]); RUN.done = r.done; }
+  } catch (e) { }
+  if (RUN.steps && !job) { const s = RUN.steps.find(x => !RUN.done.includes(x)); dock('', `Stopped at ${STEP_LABEL[s] || pageName(s)}`, '', 0, ''); }
+}
+const continueRun = () => runSteps(RUN.steps.filter(s => !RUN.done.includes(s)), true);
 let doneResolve = null, lastRun = { job: '', code: null }, lastStep = '', lastErr = '', SYSINFO = {};
 function onDone(d) { lastRun.code = d.code; log(`-- ${d.name} ended with code ${d.code}`); if (doneResolve) { const r = doneResolve; doneResolve = null; r(d.code); } }
 async function copyText(t) {
@@ -1036,10 +1087,12 @@ async function copyReport(step, error) {
   if (!ok) log(r.text);
 }
 function engine(name, args, cfg, env) {
+  if (job && RUN.stopped) return Promise.resolve(-1);
   return new Promise(async (res, rej) => {
     doneResolve = res; lastRun = { job: name, code: null };
     env = Object.assign({}, env || {});
     if (S.output && gameDataReady) { const d = OUT.gamedata(); env.ARMFIT_ROCK = env.ARMFIT_ROCK || join(d, 'rock'); env.ARMFIT_PARTS = env.ARMFIT_PARTS || join(d, 'parts'); env.ARMFIT_BUNDLE = env.ARMFIT_BUNDLE || join(d, 'bundle'); env.ARMFIT_FORCED = env.ARMFIT_FORCED || join(d, 'forced_game.txt'); }
+    if (S.output) env.ARMFIT_PAUSE = pauseFile();
     log(`-- ${name}: ${S.engine} ${args.join(' ')}`);
     const logFile = S.output ? join(OUT.jobs(), 'log.txt') : '';
     try { await call('runEngine', { name, exe: S.engine, args, env: env || {}, cwd: S.output, config: cfg, logFile }); }
@@ -1247,28 +1300,47 @@ const STEPS = {
 
 const STEP_LABEL = { parcel: 'Parcel', mergeplan: 'Compare packs', mergeapply: 'Add packs', import: 'Add clothing', refit: 'Refit top' };
 let fitOnce = null;
-async function runSteps(steps) {
+async function runSteps(steps, continued) {
   if (job) return;
   await LIB.stopPictures();
   if (LIB.busy()) { toast('A view of a piece is still being made: try again in a moment.'); return; }
   const pre = (await checks()).filter(x => x.s === 'bad');
   const light = steps.length === 1 && ((steps[0] === 'items' && S.output) || (steps[0] === 'import' && (S.output || LIB.isSample())));
   if (pre.length && !light) { go('project'); toast(pre[0].text, true); return; }
+  RUN.steps = steps; RUN.done = []; RUN.paused = ''; RUN.auto = ''; RUN.let = ''; RUN.stopped = false;
+  if (S.output) { await unpause(); await saveRun(); }
+  awake(true);
   for (const step of steps) {
     const label = STEP_LABEL[step] || pageName(step);
-    job = { step, label, base: 0, parts: 1, p: 0, sub: '' }; railStates(); dock('run', label, 'Starting', 0, '');
+    job = { step, label, base: 0, parts: 1, p: 0, sub: '', phase: 'Starting', t0: Date.now(), paused: !!RUN.paused }; railStates(); dockJob();
     if (page === step) render();
     let ok = false, err = '', code;
     try { code = await STEPS[step](); ok = code === 0; if (!ok) err = `the engine ended with code ${code}`; }
     catch (e) { err = e.message; log('!! ' + err); }
-    if (code === WAIT) { job = null; railStates(); dock('', label + ': check the changes', 'Nothing was exported yet', 0, ''); if (page === step) render(); else go(step); return false; }
-    S.status[step] = { ok, at: Date.now(), err }; lastStep = step; lastErr = ok ? '' : err; save();
+    if (RUN.stopped) { ok = false; err = 'stopped'; }
+    const whole = !job.paused && !(continued && step === steps[0]);
+    if (code === WAIT || !ok) await unpause();
+    if (code === WAIT) { job = null; RUN.steps = null; awake(false); await call('removeFile', { path: runFile() }).catch(() => { }); railStates(); dock('', label + ': check the changes', 'Nothing was exported yet', 0, ''); if (page === step) render(); else go(step); return false; }
+    S.status[step] = { ok, at: Date.now(), err }; lastStep = step; lastErr = ok ? '' : err;
+    if (ok && whole) S.run.secs[step] = Math.round((Date.now() - job.t0) / 1000);
+    save();
     job = null; railStates();
-    if (!ok) { dock('bad', label + ' stopped', err, 0, ''); render(); return false; }
-    dock('ok', label + ' done', 'Finished ' + new Date().toLocaleTimeString(), 1, '');
+    if (!ok) { awake(false); dock(RUN.stopped ? '' : 'bad', label + ' stopped', RUN.stopped ? '' : err, 0, ''); render(); return false; }
+    RUN.done.push(step); if (S.output) await saveRun();
+    if (!RUN.paused) dock('ok', label + ' done', 'Finished ' + new Date().toLocaleTimeString(), (steps.indexOf(step) + 1) / steps.length, '');
     render();
   }
+  await unpause(); RUN.steps = null; awake(false);
+  if (S.output) await call('removeFile', { path: runFile() }).catch(() => { });
   return true;
+}
+async function unpause() {
+  RUN.paused = ''; RUN.auto = '';
+  if (S.output) await call('removeFile', { path: pauseFile() }).catch(() => { });
+}
+function stopRun() {
+  if (job) RUN.stopped = true;
+  call('cancelJob').then(() => log('-- cancelled'));
 }
 async function runAll() {
   const steps = [];
@@ -1503,6 +1575,7 @@ async function openProject(name) {
   if (r && r.settings) merge(S, r.settings);
   fillDefaults(); await checkGameData();
   await LIB.reload();
+  await loadRun();
 }
 const setUp = () => !!(S.gta && S.output && S.packs.length);
 
@@ -1528,7 +1601,10 @@ async function start() {
   $('btnUpdate').onclick = installUpdate;
   if (S.updates.check !== false) checkUpdates(false);
   $('btnFind').onclick = openPalette;
-  $('btnCancel').onclick = () => call('cancelJob').then(() => log('-- cancelled'));
+  $('btnCancel').onclick = stopRun;
+  $('btnPause').onclick = pauseButton;
+  $('btnResume').onclick = continueRun;
+  setInterval(watchBusy, 5000);
   $('btnLog').onclick = () => { $('log').hidden = !$('log').hidden; if (!$('log').hidden) { const pre = $('logText'); pre.textContent = logLines.join('\n'); pre.scrollTop = pre.scrollHeight; } };
   $('btnLogClose').onclick = () => { $('log').hidden = true; };
   $('btnLogClear').onclick = () => { logLines.length = 0; $('logText').textContent = ''; txt($('logInfo'), ''); };
