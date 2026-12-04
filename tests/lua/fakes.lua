@@ -1,7 +1,7 @@
 local F = {}
 
 function F.db(e)
-  local S = { worn = {}, made = {}, imports = {}, owned = {}, prices = {}, starter = {}, outfits = {}, uniforms = {}, moves = {}, nextId = 1, fail = {} }
+  local S = { worn = {}, made = {}, imports = {}, owned = {}, prices = {}, starter = {}, outfits = {}, uniforms = {}, pOutfits = {}, codes = {}, moves = {}, nextId = 1, fail = {} }
   local function broken(name)
     local f = S.fail[name]
     if f == nil then return false end
@@ -197,6 +197,26 @@ function F.db(e)
     return id
   end
   function DB.uniformDelete(id) S.uniforms[id] = nil return true end
+  local function copy(v) return e.json.decode(e.json.encode(v)) end
+  function DB.pOutfits(cid)
+    local out = {}
+    for _, o in pairs(S.pOutfits) do if o.citizenid == cid then out[#out + 1] = copy(o) end end
+    table.sort(out, function(a, b) return a.outfitname < b.outfitname end)
+    return out
+  end
+  function DB.pOutfit(id) return S.pOutfits[id] and copy(S.pOutfits[id]) end
+  function DB.pOutfitAdd(cid, name, model, components, props)
+    local id = S.nextId
+    S.nextId = id + 1
+    S.pOutfits[id] = { id = id, citizenid = cid, outfitname = name, model = model, components = copy(components), props = copy(props) }
+    return id
+  end
+  function DB.pOutfitUpdate(id, components, props) S.pOutfits[id].components, S.pOutfits[id].props = copy(components), copy(props) return true end
+  function DB.pOutfitRename(id, name) S.pOutfits[id].outfitname = name return true end
+  function DB.pOutfitDelete(id) S.pOutfits[id] = nil return true end
+  function DB.pOutfitCode(id) for c, oid in pairs(S.codes) do if oid == id then return c end end end
+  function DB.pOutfitCodeAdd(id, c) S.codes[c] = id return true end
+  function DB.pOutfitByCode(c) local id = S.codes[c] return id and S.pOutfits[id] and copy(S.pOutfits[id]) end
   e.DB = DB
   return S
 end

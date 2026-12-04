@@ -813,3 +813,32 @@ H.test('record: an id in other letters is not the one on record, though a databa
   H.eq({ t.run(t.e.Worn.wear, 1, 1) }, { false, 'fake' })
   H.eq(t.worn('A'), {})
 end)
+
+H.test('outfit: owned pieces go on from the pockets, slots the outfit leaves empty come off, missing ones are named', function()
+  local t = setup()
+  t.inv.give(1, 3, piece('h', 'hat', { coll = '', li = 5 }))
+  H.ok(t.run(t.e.Worn.wear, 1, 3))
+  t.inv.give(1, 4, piece('a'))
+  t.inv.give(1, 5, piece('b', 'pants', { coll = '', li = 25 }))
+  local missing = t.run(t.e.Worn.wearOutfit, 1, { top = { 'pack_m1', 1, 0 }, pants = { '', 25, 0 }, shoes = { '', 9, 0 } })
+  H.eq(missing, { 'shoes' })
+  H.eq(t.worn('A'), { top = 'a', pants = 'b' })
+  H.eq(outside(t, 'h'), 1)
+end)
+
+H.test('outfit: a piece of another colour is not the same piece, and a worn match stays on', function()
+  local t = setup()
+  t.inv.give(1, 4, piece('a'))
+  H.ok(t.run(t.e.Worn.wear, 1, 4))
+  t.inv.give(1, 5, piece('b', 'pants', { coll = '', li = 25, tex = 2 }))
+  H.eq(t.run(t.e.Worn.wearOutfit, 1, { top = { 'PACK_M1', 1, 0 }, pants = { '', 25, 0 } }), { 'pants' })
+  H.eq(t.worn('A'), { top = 'a' })
+end)
+
+H.test('outfit: with clothing items off a missing piece goes on free, as in illenium', function()
+  local t = setup()
+  t.e.Config.Items = false
+  t.e.Store = { mint = function(p) p.uid, p.stamp = 'new1', 's' return p end }
+  H.eq(t.run(t.e.Worn.wearOutfit, 1, { shoes = { '', 9, 0 } }), {})
+  H.eq(t.worn('A'), { shoes = 'new1' })
+end)

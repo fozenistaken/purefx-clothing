@@ -71,6 +71,7 @@ server_scripts {
   'server/convert.lua',
   'server/import.lua',
   'server/rooms.lua',
+  'server/outfits.lua',
   'server/pack.lua',
   'server/remap.lua',
   'server/api.lua',
