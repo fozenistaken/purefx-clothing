@@ -3,6 +3,7 @@ local ITEM = RES .. '_piece'
 local POCKETS = { player = true, accessory = true }
 local READY_EVERY, READY_TRIES = 500, 240
 local BLUR_FADE = 250
+local HOTBAR = 5
 local SAVED = {
   { 'character_inventory', { 'charId', 'container', 'slot' } },
   { 'container_inventory', { 'containerId', 'slot' } },
@@ -44,7 +45,20 @@ Bridge.define('inventory', 'whip', {
       return false, ("whip_core did not take the item '%s', see its console"):format(ITEM)
     end
 
+    local function pastHotbar(src)
+      local ok, pocket = pcall(Whip.core.StoreRead, Whip.core, { kind = 'player', id = src, sub = 'player' })
+      if not ok or type(pocket) ~= 'table' or type(pocket.items) ~= 'table' then return nil end
+      local items = pocket.items
+      for slot = HOTBAR + 1, tonumber(pocket.slots) or 0 do
+        if items[slot] == nil and items[tostring(slot)] == nil then return slot end
+      end
+    end
+
     function impl.add(src, piece)
+      local slot = pastHotbar(src)
+      if slot and Whip.core:StoreGive({ kind = 'player', id = src, sub = 'player', slot = slot }, ITEM, 1, piece, RES) then
+        return true
+      end
       return Whip.core:AddItem(src, ITEM, 1, piece, { noDrop = true, reason = RES }) == 'inventory'
     end
 

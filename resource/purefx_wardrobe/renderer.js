@@ -79,5 +79,5 @@ export default function createRenderer({ api, mount, close, signal }) {
     frame.contentWindow.focus();
   }
   api.events.on('close', () => { if (shown) { shown = false; post({ t: 'close' }); } });
-  return { render, blur: false, notify: text => post({ t: 'say', text }), hideOverlay() { if (shown) { shown = false; post({ t: 'close' }); } } };
+  return { render, backdrop: false, notify: text => post({ t: 'say', text }), hideOverlay() { if (shown) { shown = false; post({ t: 'close' }); } } };
 }
