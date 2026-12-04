@@ -3571,6 +3571,7 @@ switch (args[0])
             foreach (var c in ArmFit.Pipe.Pictures.FromGame(g, args[4][0]).Where(i => i.Comp == "jbib").GroupBy(i => i.Coll).OrderBy(c => c.Min(i => i.Global))) Console.WriteLine($"  {c.Min(i => i.Global),4} {c.Key} ({c.First().Pack})");
         break;
     }
+    case "tattoos": Environment.ExitCode = ArmFit.Pipe.Tattoos.Run(args); break;
     case "gamels":
     {
         // gamels <gta folder> <folder regex> <file regex> [out dir] : list (and optionally copy out) ped files from the game
