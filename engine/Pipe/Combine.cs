@@ -70,7 +70,7 @@ namespace ArmFit.Pipe
             else if (o.PerSlot)
                 foreach (var ped in colls.Select(c => c.Ped).Distinct())
                 {
-                    string g = ped.StartsWith("mp_f") ? "f" : ped.StartsWith("mp_m") ? "m" : ped;
+                    string g = Body(ped);
                     var used = new List<Collection>();
                     foreach (var c in colls.Where(c => c.Ped == ped))
                         if (place.ContainsKey(c.Key)) flag(c.Name, "collection name used twice for one ped: the second copy is left out");
@@ -98,7 +98,7 @@ namespace ArmFit.Pipe
             else
             foreach (var ped in colls.Select(c => c.Ped).Distinct())
             {
-                string g = ped.StartsWith("mp_f") ? "f" : ped.StartsWith("mp_m") ? "m" : ped;
+                string g = Body(ped);
                 List<Collection> cur = null; Dictionary<string, int> tot = null; int alt = 0;
                 foreach (var c in colls.Where(c => c.Ped == ped))
                 {
@@ -118,16 +118,25 @@ namespace ArmFit.Pipe
                 }
             }
 
+            var read = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var creatures = Creatures(res, place, read, flag);
+            string CreatureOf(string ped, string name) => creatures.TryGetValue(Body(ped), out var cr) && cr.Users.Contains(name) ? CreatureMeta.NameOf(Body(ped), o.OutName) : "";
+
             if (Directory.Exists(outDir)) Directory.Delete(outDir, true);
             var stream = Path.Combine(outDir, "stream"); Directory.CreateDirectory(stream);
             var metas = new List<string>(); var written = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (body, cr) in creatures.Where(x => x.Value.Users.Count > 0))
+            {
+                var n = CreatureMeta.NameOf(body, o.OutName) + ".ymt";
+                SafeFile.WriteAllBytes(Path.Combine(stream, n), CreatureMeta.Write(cr.Entries)); written[n] = n;
+            }
             foreach (var (ped, name, cs) in chunks)
             {
                 var ymt = locked != null ? locked.Ymt(ped, name, flag) : MergeYmt(cs, name, place, blocks[name], flag);
                 SafeFile.WriteAllBytes(Path.Combine(stream, $"{ped}_{name}.ymt"), ymt);
                 locked?.WriteEmpty(ped, name, stream);
                 if (cs.Count == 0) { var bare = Import.Meta(ped, name); SafeFile.Save(bare, Path.Combine(outDir, $"{ped}_{name}.meta")); metas.Add($"{ped}_{name}.meta"); continue; }
-                var meta = MergeMeta(cs, ped, name, place, flag);
+                var meta = MergeMeta(cs, ped, name, place, CreatureOf(ped, name));
                 var mf = $"{ped}_{name}.meta"; SafeFile.Save(meta, Path.Combine(outDir, mf)); metas.Add(mf);
                 foreach (var c in cs)
                 {
@@ -188,12 +197,11 @@ namespace ArmFit.Pipe
                 var n = Path.GetFileName(f);
                 if (n.EndsWith(".ymt", StringComparison.OrdinalIgnoreCase) && colls.Any(c => n.Equals(c.Full + ".ymt", StringComparison.OrdinalIgnoreCase))) continue;
                 // base-ped overrides (mp_m_freemode_01^head_000_r.ydd: no collection in the name) replace the game's own
-                // body parts for everyone (and can crash players); creature metadata counts as a collection for both
-                // genders: neither is carried over
+                // body parts for everyone (and can crash players): not carried over
                 if (System.Text.RegularExpressions.Regex.IsMatch(n, @"^mp_[mf]_freemode_01(_p)?\^", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
                 { flag("*", $"{n} replaces the game's own ped part (no collection): left out (such a file can crash players)"); continue; }
                 if (n.StartsWith("mp_creaturemetadata", StringComparison.OrdinalIgnoreCase))
-                { flag("*", $"{n} is creature metadata (counts as a collection for both genders): left out"); continue; }
+                { if (!read.Contains(f)) flag("*", $"{n} is creature metadata that no collection names: left out"); continue; }
                 if (written.ContainsKey(n)) { flag("*", $"{n} exists twice, second left out"); continue; }
                 written[n] = n; SafeFile.Copy(f, Path.Combine(stream, n));
                 flag("*", $"{n} is not clothing of any collection: copied as it is");
@@ -212,11 +220,50 @@ namespace ArmFit.Pipe
                 string.Concat(alts.Select(m => $"data_file 'ALTERNATE_VARIATIONS_FILE' '{m}'\n")) +
                 string.Concat(fps.Select(m => $"data_file 'PED_FIRST_PERSON_ALTERNATE_DATA' '{m}'\n")));
             foreach (var g in chunks.GroupBy(c => c.ped))
-                flag("*", $"{g.Key}: {g.Count()} collection(s) in the combined resource (from {colls.Count(c => c.Ped == g.Key)}). Count every add-on clothing collection the server loads: more than ten per body can crash players");
+                flag("*", $"{g.Key}: {g.Count()} collection(s) in the combined resource (from {colls.Count(c => c.Ped == g.Key)}){(creatures.TryGetValue(Body(g.Key), out var cr) && cr.Users.Count > 0 ? ", plus one creature metadata file (hair cuts and heels), which counts like a collection" : "")}. Count every add-on clothing collection the server loads: more than ten per body can crash players");
             object Pieces(Placement p) => p.Pieces?.GroupBy(x => x.Key.prefix).ToDictionary(g => g.Key, g => g.ToDictionary(x => x.Key.index.ToString(), x => new object[] { x.Value.name, x.Value.index }));
             var map = place.ToDictionary(kv => kv.Key, kv => new { collection = kv.Value.NewName, offsets = kv.Value.Offset, collections = kv.Value.NameOf, pieces = Pieces(kv.Value) });   // key: ped|old collection
             SafeFile.WriteAllText(Path.Combine(outDir, "combine_map.json"), JsonSerializer.Serialize(map, new JsonSerializerOptions { WriteIndented = true }));
             return place;
+        }
+
+        static string Body(string ped) => ped.StartsWith("mp_f") ? "f" : ped.StartsWith("mp_m") ? "m" : ped;
+
+        sealed class Creature { public readonly List<CreatureMeta.Entry> Entries = new(); public readonly HashSet<string> Users = new(StringComparer.OrdinalIgnoreCase); }
+
+        /// <summary>Every pack's creature metadata in one file per body (the game counts such a file like a collection),
+        /// each entry moved to its piece's number in the combined collection. Users are the combined collections that hold
+        /// those pieces; only they name the file.</summary>
+        static Dictionary<string, Creature> Creatures(List<PackResource> res, Dictionary<string, Placement> place, HashSet<string> read, Action<string, string> flag)
+        {
+            var by = new Dictionary<string, Creature>(StringComparer.OrdinalIgnoreCase); var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var r in res)
+                foreach (var c in r.Collections.Where(c => c.Ymt != null && place.ContainsKey(c.Key) && seen.Add(c.Key)))
+                {
+                    var name = c.Meta?.DocumentElement?["creatureMetaData"]?.InnerText.Trim();
+                    var file = string.IsNullOrEmpty(name) ? null : r.OtherFiles.FirstOrDefault(f => Path.GetFileName(f).Equals(name + ".ymt", StringComparison.OrdinalIgnoreCase));
+                    if (file == null) continue;
+                    read.Add(file);
+                    List<CreatureMeta.Entry> entries;
+                    try { entries = CreatureMeta.Read(file, m => flag(c.Name, m)); }
+                    catch (Exception e) { flag(c.Name, $"{Path.GetFileName(file)} cannot be read ({e.Message}): its hats keep the hair whole and its heels lift nothing"); continue; }
+                    if (!by.TryGetValue(Body(c.Ped), out var mine)) by[Body(c.Ped)] = mine = new Creature();
+                    foreach (var e in entries)
+                    {
+                        (string name, int index)? to = null;
+                        if (e.Index >= 0)
+                        {
+                            if (e.Prefix == null) { flag(c.Name, $"{Path.GetFileName(file)}: an entry names slot {e.Slot}{(e.Prop ? " (prop)" : "")}, which is not known: left out"); continue; }
+                            if ((to = place[c.Key].At(e.Prefix, e.Index)) == null) continue;
+                        }
+                        var moved = to == null ? e : e with { Index = to.Value.index };
+                        var same = mine.Entries.FirstOrDefault(m => m.Place == moved.Place);
+                        if (same == null) mine.Entries.Add(moved);
+                        else if (same != moved) flag(c.Name, $"{Path.GetFileName(file)}: {e.Prefix ?? "a general entry"} {moved.Index} is set differently in another pack: the first is kept");
+                        if (to != null) mine.Users.Add(to.Value.name);
+                    }
+                }
+            return by;
         }
 
         /// <summary>One .ymt holding the given collections one after another (CodeWalker XML, converted back).</summary>
@@ -320,16 +367,14 @@ namespace ArmFit.Pipe
             c.Ymt.DocumentElement["propInfo"]?["aPropMetaData"]?.ChildNodes.OfType<XmlElement>() ?? Enumerable.Empty<XmlElement>();
 
         /// <summary>Shop meta of the merged collection: every shop entry kept, its drawable / prop numbers moved.</summary>
-        static XmlDocument MergeMeta(List<Collection> cs, string ped, string name, Dictionary<string, Placement> place, Action<string, string> flag)
+        static XmlDocument MergeMeta(List<Collection> cs, string ped, string name, Dictionary<string, Placement> place, string creature)
         {
             var doc = new XmlDocument(); doc.AppendChild(doc.CreateXmlDeclaration("1.0", "UTF-8", null));
             var root = doc.CreateElement("ShopPedApparel"); doc.AppendChild(root);
             var f = cs[0].Meta.DocumentElement;
             Text(doc, root, "pedName", ped); Text(doc, root, "dlcName", name); Text(doc, root, "fullDlcName", $"{ped}_{name}");
             Text(doc, root, "eCharacter", f["eCharacter"]?.InnerText ?? "SCR_CHAR_MULTIPLAYER");
-            var cmd = cs.Select(c => c.Meta.DocumentElement["creatureMetaData"]?.InnerText.Trim()).Where(x => !string.IsNullOrEmpty(x)).Distinct().ToList();
-            if (cmd.Count > 1) flag(name, $"merged collections use different creature metadata ({string.Join(", ", cmd)}): the first is kept");
-            Text(doc, root, "creatureMetaData", cmd.FirstOrDefault() ?? "");
+            Text(doc, root, "creatureMetaData", creature);
             foreach (var list in new[] { "pedOutfits", "pedComponents", "pedProps" })
             {
                 var dst = doc.CreateElement(list); root.AppendChild(dst);

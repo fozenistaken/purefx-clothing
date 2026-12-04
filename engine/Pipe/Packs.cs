@@ -146,8 +146,7 @@ namespace ArmFit.Pipe
 
         internal static void ReadYmt(Collection c, Action<string, string> flag)
         {
-            var y = new YmtFile(); y.Load(File.ReadAllBytes(c.YmtPath));
-            c.Ymt = new XmlDocument(); c.Ymt.LoadXml(MetaXml.GetXml(y, out _));
+            c.Ymt = YmtXml(c.YmtPath);
             var root = c.Ymt.DocumentElement;
             var avail = root["availComp"].InnerText.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();
             var comps = root["aComponentData3"].ChildNodes.OfType<XmlElement>().ToList();
@@ -168,11 +167,21 @@ namespace ArmFit.Pipe
             }
         }
 
+        /// <summary>CodeWalker XML of a .ymt in any of its forms: resource (clothing collections), RBF or PSO (creature
+        /// metadata).</summary>
+        public static XmlDocument YmtXml(string path)
+        {
+            var data = File.ReadAllBytes(path); var y = new YmtFile();
+            if (data.Length >= 4 && BitConverter.ToUInt32(data, 0) == Rsc.Magic7) y.Load(data);
+            else y.Load(data, new RpfBinaryFileEntry { Name = Path.GetFileName(path) });
+            var x = new XmlDocument(); x.LoadXml(MetaXml.GetXml(y, out _));
+            return x;
+        }
+
         /// <summary>Drawables per component prefix and props per slot, as a .ymt lists them.</summary>
         public static Dictionary<string, int> YmtCounts(string ymtPath)
         {
-            var y = new YmtFile(); y.Load(File.ReadAllBytes(ymtPath));
-            var x = new XmlDocument(); x.LoadXml(MetaXml.GetXml(y, out _)); var root = x.DocumentElement;
+            var root = YmtXml(ymtPath).DocumentElement;
             var r = new Dictionary<string, int>();
             var avail = root["availComp"].InnerText.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();
             var comps = root["aComponentData3"].ChildNodes.OfType<XmlElement>().ToList();
