@@ -127,7 +127,7 @@ const DEFAULTS = () => ({
   merge: { on: false, add: [], appendTo: '' },
   add: { same: 'ask', colours: 'ask' },
   updates: { check: true },
-  optimise: { on: true, fixWeights: true, combine: true, partGB: 5, outName: 'purefx_clothes', maxPerCollection: 255, maxTexture: 0, compression: 'off', flagTextureAbove: 2048, fixParts: true, fixMipmaps: true },
+  optimise: { on: true, fixWeights: true, combine: true, partGB: 5, outName: 'purefx_clothes', maxPerCollection: 255, maxTexture: 2048, compression: 'balanced', flagTextureAbove: 2048, fixParts: true, fixMipmaps: true },
   fit: { on: false, pipeline: '', custom: false, onlyNew: true, openChest: 10000, optionalChest: 6000, skipTorsos: '' },
   gloves: { on: true, list: '', template: '', shirts: '', arms: [] },
   pictures: { on: true, size: 512, quality: 82, ssaa: 2, colours: 'first', vanilla: true, kinds: [], posesM: '', posesF: '' },
