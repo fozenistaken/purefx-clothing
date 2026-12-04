@@ -2,6 +2,51 @@
 
 The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.0] - 2026-12-05
+
+### Added
+
+- App: Pause and Continue for long runs. A stopped, crashed or closed run continues where it stopped, the PC stays
+  awake while a step runs, and a run pauses by itself while GTA V, FiveM or another full-screen program is open
+  (Settings).
+- Engine: optimise, classify, gloves and apply continue after a crash without redoing finished work, and can pause.
+- WHIP in the app's framework, inventory and creator choices, and ox_core as a framework.
+- PureFX's own character creator: up to three parents, the 20 face features with a face chart, hair with fades,
+  the 12 overlays, XML and JSON import and export. A new character's draft is kept, so a drop never loses a face.
+  Steps can be turned off; a private routing bucket, invincibility and a hidden radar while it is open are options.
+- `/pedmenu`: staff, or the jobs and groups the config allows, can pick a ped model.
+- Barbers and plastic surgeons with baskets that are never charged twice, and tattoo parlours from the game's own
+  tattoo list, priced per tattoo. Export writes `tattoos.json` from your own game files.
+- Personal outfits in illenium's `player_outfits` table, with share codes, an Outfits panel and `/outfits`; job
+  bosses keep uniforms for their changing rooms.
+- Stores, shops and changing rooms open by ox_target, qb-target or the radial menu.
+- `importlooks`: converts qb-clothing and esx_skin looks (with a backup and undo), adds illenium's stores, shops and
+  changing rooms as PureFX places, and turns illenium clothes into PureFX items, once per character.
+- PureFX answers illenium-appearance, fivem-appearance, qb-clothing and skinchanger calls when those are not running.
+- Hide hair button in the inventory and the clothing screen.
+
+### Fixed
+
+- Inventory: clothing keeps its picture after a move and in a glovebox, stash or on the ground; the slot columns
+  beside the character are even.
+- Inventory on WHIP: the vehicle key shows its picture; clothes go into the pockets after the hotbar; Ignition is
+  the first tab and switching tabs moves nothing; no blur or tint behind the inventory.
+- Opening the inventory while wearing clothing could crash FiveM.
+- Quick clicks in the clothing screen no longer hit the server's rate limit.
+- A top without fit data no longer keeps the arms of the top before it.
+- Merged and added packs keep hats' hair cut and heels' lift.
+- Re-encoded block textures store the stride GTA V and CodeWalker expect.
+- Optimise's percent only goes up.
+- The tattoo parlour keeps hair fades and other decorations it does not sell.
+
+### Changed
+
+- Optimise caps textures at 2048 and uses balanced compression by default. DXT5 and DXT3 textures that use no alpha
+  become DXT1 without loss.
+- Fit runs about twice as fast with the same results.
+- The inventory camera costs about a quarter of what it did while still.
+- One icon family for every in-game page and the app.
+
 ## [0.1.1] - 2026-12-04
 
 ### Added
