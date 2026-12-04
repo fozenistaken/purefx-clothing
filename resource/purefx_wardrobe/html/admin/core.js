@@ -95,7 +95,7 @@ const A = (() => {
   document.addEventListener('scroll', e => { if (!e.target.closest || !e.target.closest('.dd')) shutLists(); }, true);
   addEventListener('resize', () => shutLists());
   A.dropdown = (list, value, onPick) => {
-    const box = A.el('div', 'dd', `<button><span></span>${A.use('a-down')}</button><div></div>`);
+    const box = A.el('div', 'dd', `<button><span></span>${A.use('pf-down')}</button><div></div>`);
     const [head, menu] = box.children;
     box.set = v => {
       const found = list.find(x => x[0] === v);
@@ -122,7 +122,7 @@ const A = (() => {
   };
 
   A.search = onType => {
-    const f = A.el('label', 'field', `${A.use('a-find')}<input spellcheck="false" autocomplete="off" maxlength="60">`);
+    const f = A.el('label', 'field', `${A.use('pf-search')}<input spellcheck="false" autocomplete="off" maxlength="60">`);
     f.input = f.querySelector('input');
     f.input.placeholder = A.T('inv_search');
     f.input.oninput = () => onType(f.input.value.trim().toLowerCase());
@@ -210,7 +210,7 @@ const A = (() => {
     box._cat = catKey;
     box.classList.remove('has-pic');
     box.querySelectorAll('img, .glyph').forEach(x => x.remove());
-    box.insertAdjacentHTML('afterbegin', A.use('c-' + catKey, 'glyph'));
+    box.insertAdjacentHTML('afterbegin', A.use('pf-' + catKey, 'glyph'));
     if (!src) return;
     const img = new Image();
     img.decoding = 'async';
@@ -245,7 +245,7 @@ const A = (() => {
     return c;
   };
   A.tick = (title, fn) => {
-    const t = A.el('button', 'tick', A.use('i-check'));
+    const t = A.el('button', 'tick', A.use('pf-check'));
     t.title = title;
     t.onclick = e => { e.stopPropagation(); fn(); };
     return t;

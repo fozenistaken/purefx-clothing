@@ -111,7 +111,7 @@
     A.setState = open => { s.classList.toggle('is-bad', !open); A.txt(s.lastChild, A.T(open ? 'adm_open' : 'adm_closed')); };
     return s;
   }
-  const close = () => { const b = A.icon('i-x', A.T('ui_exit'), A.leave); b.id = 'exit'; return b; };
+  const close = () => { const b = A.icon('pf-close', A.T('ui_exit'), A.leave); b.id = 'exit'; return b; };
 
   A.build = () => {
     A.built = true;
@@ -275,7 +275,7 @@
       if (win()) {
         const head = A.el('div', 'hdr');
         detail.head = A.cell('');
-        head.append(detail.head, A.icon('i-x', A.T('shop_close'), () => A.open(null)));
+        head.append(detail.head, A.icon('pf-close', A.T('shop_close'), () => A.open(null)));
         ui.det.append(head);
       }
       ui.det.append(body);

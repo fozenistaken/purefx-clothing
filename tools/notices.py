@@ -22,7 +22,7 @@ OTHERS = [
     ("Poppins", "The Poppins Project Authors", "OFL-1.1", "https://github.com/itfoundry/Poppins", ["app/ui/fonts/OFL.txt"]),
     ("Geist", "The Geist Project Authors", "OFL-1.1", "https://github.com/vercel/geist-font", ["resource/purefx_wardrobe/html/fonts/OFL.txt"]),
     ("Archivo", "The Archivo Project Authors", "OFL-1.1", "https://github.com/Omnibus-Type/Archivo", ["resource/purefx_wardrobe/html/admin/OFL.txt"]),
-    ("Icons", "see the list", "MIT", "https://iconify.design", ["resource/purefx_wardrobe/html/ICONS.txt", "resource/purefx_wardrobe/html/admin/ICONS.txt"]),
+    ("Icons", "see the list", "MIT", "https://iconify.design", ["resource/purefx_wardrobe/html/ICONS.txt"]),
 ]
 
 

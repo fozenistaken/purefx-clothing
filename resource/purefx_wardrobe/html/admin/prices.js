@@ -24,12 +24,12 @@
     return f;
   };
   A.screen('prices', {
-    icon: 'i-tag', title: 'adm_cat_prices', kinds: ['price', 'setting'], nameHead: 'ui_category', detail: null,
+    icon: 'pf-tag', title: 'adm_cat_prices', kinds: ['price', 'setting'], nameHead: 'ui_category', detail: null,
     built() { this.cols = [{ label: A.T('adm_male'), width: '8rem', make: get => field('m', get) }, { label: A.T('adm_female'), width: '8rem', make: get => field('f', get) }]; },
     items: () => [{ key: '*', def: true }, ...A.cats],
     id: c => c.key,
-    cell: c => c.def ? { title: A.T('adm_s_defaultprice'), sub: A.T('adm_default_note'), icon: 'i-tag', quick: A.money(base) }
-      : { title: c.label, cat: c.key, src: null, icon: 'c-' + c.key, quick: prices[`cat|m|${c.key}`] != null ? A.money(prices[`cat|m|${c.key}`]) : '' },
+    cell: c => c.def ? { title: A.T('adm_s_defaultprice'), sub: A.T('adm_default_note'), icon: 'pf-tag', quick: A.money(base) }
+      : { title: c.label, cat: c.key, src: null, icon: 'pf-' + c.key, quick: prices[`cat|m|${c.key}`] != null ? A.money(prices[`cat|m|${c.key}`]) : '' },
     async load() {
       const mine = ++round, [p, s] = await Promise.all([A.call('getPrices'), A.call('getSettings')]);
       if (mine !== round) return;
@@ -68,7 +68,7 @@
   }
   A.newSale = () => { A.go('sales'); add(); };
   A.screen('sales', {
-    icon: 'a-sale', title: 'adm_sales', kinds: ['sale'], flat: true, empty: 'adm_no_sales', nameHead: 'adm_on_what',
+    icon: 'pf-sale', title: 'adm_sales', kinds: ['sale'], flat: true, empty: 'adm_no_sales', nameHead: 'adm_on_what',
     built() {
       this.cols = [
         { label: A.T('adm_percent'), width: '7rem', make: () => { const b = A.el('b', 'num'); b.sync = x => A.txt(b, `${x.percent}%`); return b; } },
@@ -78,7 +78,7 @@
     },
     items: () => Object.keys(sales).filter(k => live(sales[k])).sort((a, b) => a === 'all' ? -1 : b === 'all' ? 1 : nameOf(a).localeCompare(nameOf(b))).map(key => ({ key, ...sales[key] })),
     id: x => x.key,
-    cell: x => ({ title: nameOf(x.key), icon: x.key === 'all' ? 'a-sale' : 'c-' + x.key, quick: `${x.percent}%`, sub: A.layout === 'sides' ? (x.ends ? A.T('adm_until', A.when(x.ends)) : A.T('adm_no_end')) : '' }),
+    cell: x => ({ title: nameOf(x.key), icon: x.key === 'all' ? 'pf-sale' : 'pf-' + x.key, quick: `${x.percent}%`, sub: A.layout === 'sides' ? (x.ends ? A.T('adm_until', A.when(x.ends)) : A.T('adm_no_end')) : '' }),
     actions: () => [A.btn(A.T('adm_new_sale'), 'btn-primary', add)],
     async load() {
       const mine = ++turn, r = await A.call('getSales');

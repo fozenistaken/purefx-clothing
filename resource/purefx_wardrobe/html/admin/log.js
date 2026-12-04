@@ -61,7 +61,7 @@
     if (A.page().key === 'log') A.paint();
   }
   A.screen('log', {
-    icon: 'a-log', title: 'adm_log', kinds: ['piece', 'store', 'room', 'setting', 'sale', 'price'], flat: 'always', empty: 'adm_log_empty', nameHead: 'adm_what',
+    icon: 'pf-log', title: 'adm_log', kinds: ['piece', 'store', 'room', 'setting', 'sale', 'price'], flat: 'always', empty: 'adm_log_empty', nameHead: 'adm_what',
     built() {
       const col = (w, label, f) => ({ label, width: w, make: () => { const s = A.el('span', 'note num'); s.sync = r => A.txt(s, f(r)); return s; } });
       this.cols = [col('12rem', A.T('adm_who'), r => r.who), col('9rem', A.T('adm_when'), r => A.when(r.at))];
@@ -72,7 +72,7 @@
     },
     items: () => rows.filter(r => (kind === '*' || KINDS[kind].test(r.what)) && (!query || text(r).includes(query))),
     id: r => String(r.id),
-    cell: r => ({ title: A.sentence(r), icon: 'a-log', sub: A.layout === 'sides' ? `${r.who} · ${A.when(r.at)}` : '' }),
+    cell: r => ({ title: A.sentence(r), icon: 'pf-log', sub: A.layout === 'sides' ? `${r.who} · ${A.when(r.at)}` : '' }),
     tools() {
       if (!tools) {
         const f = A.search(q => { query = q; A.paint(); }), more = A.btn(A.T('adm_older'), 'btn-sm', () => load(true));

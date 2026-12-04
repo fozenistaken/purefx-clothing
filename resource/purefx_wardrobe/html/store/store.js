@@ -228,7 +228,7 @@ const buyLook = () => pay(fresh().map(c => ({ v: S.look[c], qty: 1, ...shirtOf(p
 const basketTotal = () => S.basket.reduce((n, b) => n + priceOf(pieceOf(b.v), texOf(b.v)) * b.qty, 0);
 
 function tileOf(p) {
-  const c = catOf(p.cat), b = el('div', 'tile num'), q = el('div', 'in', `<button class="ht">${ico('n-heart')}</button><span class="qt"></span><span class="nm"></span><span class="pr"></span><span class="ds">${p.hex.length > 1 ? p.hex.slice(0, 5).map(x => `<i style="background:${x}"></i>`).join('') : ''}</span>`), pic = picBox('pic', 'c-' + p.cat), pr = $('.pr', q), qt = $('.qt', q);
+  const c = catOf(p.cat), b = el('div', 'tile num'), q = el('div', 'in', `<button class="ht">${ico('pf-favourite')}</button><span class="qt"></span><span class="nm"></span><span class="pr"></span><span class="ds">${p.hex.length > 1 ? p.hex.slice(0, 5).map(x => `<i style="background:${x}"></i>`).join('') : ''}</span>`), pic = picBox('pic', 'pf-' + p.cat), pr = $('.pr', q), qt = $('.qt', q);
   q.prepend(pic.e);
   b.appendChild(q);
   txt($('.nm', q), p.name);
@@ -333,17 +333,17 @@ function drop(items, get, pick, icon) {
 }
 document.addEventListener('pointerdown', e => { for (const d of $$('.dd.open')) d.shut(e); });
 function filters() {
-  const box = el('div', 'flt'), a = el('div'), c = el('div'), f = el('label', 'fld', ico('n-find') + '<input spellcheck="false" maxlength="40">'), i = $('input', f), h = el('button', 'ib s', ico('n-heart'));
+  const box = el('div', 'flt'), a = el('div'), c = el('div'), f = el('label', 'fld', ico('pf-search') + '<input spellcheck="false" maxlength="40">'), i = $('input', f), h = el('button', 'ib s', ico('pf-favourite'));
   const apply = () => { refilter(); sync(); };
   i.placeholder = T('search');
   i.oninput = () => { S.q = i.value; apply(); };
   h.onclick = () => { S.favOnly = !S.favOnly; apply(); };
   tip(h, T('favourites'));
   live.push(() => { h.classList.toggle('on', S.favOnly); if (document.activeElement !== i && i.value !== S.q) i.value = S.q; });
-  a.append(f, drop([['', T('sort_none')], ['new', T('sort_new')], ['low', T('sort_low')], ['high', T('sort_high')]], () => S.sort, v => { S.sort = v; apply(); }, 'n-sort'), h);
+  a.append(f, drop([['', T('sort_none')], ['new', T('sort_new')], ['low', T('sort_low')], ['high', T('sort_high')]], () => S.sort, v => { S.sort = v; apply(); }, 'pf-sort'), h);
   if (S.anyHue) {
     const hues = el('div', 'hues'), to = glider(hues), hb = {};
-    for (const k of ['', ...Object.keys(HUES)]) { const b = el('button', k ? '' : 'all', k ? '' : ico('i-x')); if (k) b.style.background = HUES[k]; b.onclick = () => { S.hue = k; apply(); }; tip(b, T(k ? 'hue_' + k : 'hue_any')); hues.appendChild(b); hb[k] = b; }
+    for (const k of ['', ...Object.keys(HUES)]) { const b = el('button', k ? '' : 'all', k ? '' : ico('pf-close')); if (k) b.style.background = HUES[k]; b.onclick = () => { S.hue = k; apply(); }; tip(b, T(k ? 'hue_' + k : 'hue_any')); hues.appendChild(b); hb[k] = b; }
     live.push(() => { if (hues.offsetWidth) to(hb[S.hue]); });
     c.append(hues, el('span', 'grow'));
   }
@@ -351,7 +351,7 @@ function filters() {
   box.append(a, c);
   return box;
 }
-function stepper(get, dec, inc) { const s = el('div', 'step num'), a = el('button', 'ib s', ico('i-left')), t = el('span'), b = el('button', 'ib s', ico('i-right')); a.onclick = dec; b.onclick = inc; s.append(a, t, b); live.push(() => txt(t, get())); return s; }
+function stepper(get, dec, inc) { const s = el('div', 'step num'), a = el('button', 'ib s', ico('pf-left')), t = el('span'), b = el('button', 'ib s', ico('pf-right')); a.onclick = dec; b.onclick = inc; s.append(a, t, b); live.push(() => txt(t, get())); return s; }
 function detail() {
   const root = el('div', 'det'), top = el('div', 'top'), ph = picBox('ph'), tt = el('div', 'tt', '<b></b><span class="num"></span>'), opt = el('div', 'opt'), b = el('button', 'btn pri num');
   const cur = () => S.look[S.cat] ? pieceOf(S.look[S.cat]) : null;
@@ -412,7 +412,7 @@ function basket() {
     for (const b of S.basket) {
       const p = pieceOf(b.v);
       if (!rows[p.id]) {
-        const r = el('div', 'bl num'), ph = picBox('ph', 'c-' + p.cat), nm = el('b'), sub = el('span'), q = el('div', 'qty', `<button>${ico('i-minus')}</button><b></b><button>${ico('i-plus')}</button>`), x = el('button', 'ib s', ico('i-x')), item = () => inB(p);
+        const r = el('div', 'bl num'), ph = picBox('ph', 'pf-' + p.cat), nm = el('b'), sub = el('span'), q = el('div', 'qty', `<button>${ico('pf-minus')}</button><b></b><button>${ico('pf-plus')}</button>`), x = el('button', 'ib s', ico('pf-close')), item = () => inB(p);
         nm.append(p.name, sub);
         q.children[0].onclick = () => { const i = item(); if (i.qty > 1) i.qty--; else S.basket.splice(S.basket.indexOf(i), 1); sync(); };
         q.children[2].onclick = () => { if (pcs() >= S.max) return done(T('basket_limit', S.max), true); item().qty++; sync(); };
@@ -434,27 +434,27 @@ function basket() {
   return { list: root, sum, buy };
 }
 function wallet() {
-  const w = el('div', 'wal num'), parts = [['cash', 'n-cash'], ['bank', 'n-bank']].filter(x => S[x[0]] != null && S.payWith.includes(x[0]));
+  const w = el('div', 'wal num'), parts = [['cash', 'pf-cash'], ['bank', 'pf-bank']].filter(x => S[x[0]] != null && S.payWith.includes(x[0]));
   w.hidden = S.gift || !parts.length;
   for (const [k, icon] of parts) { const s = el('span', '', ico(icon) + '<i></i>'), t = tween($('i', s)); w.appendChild(s); live.push(() => t(S[k])); }
   return w;
 }
 let zone = 'full';
 function tools() {
-  const t = el('div', 'tools'), c = pills([['head', ico('i-face'), T('cam_face')], ['body', ico('c-tops'), T('cam_torso')], ['legs', ico('c-legs'), T('cam_legs')], ['feet', ico('c-shoes'), T('cam_feet')], ['full', ico('i-body'), T('cam_full')]], () => zone, v => cam(v), 'dark ic');
+  const t = el('div', 'tools'), c = pills([['head', ico('pf-face'), T('cam_face')], ['body', ico('pf-tops'), T('cam_torso')], ['legs', ico('pf-legs'), T('cam_legs')], ['feet', ico('pf-shoes'), T('cam_feet')], ['full', ico('pf-body'), T('cam_full')]], () => zone, v => cam(v), 'dark ic');
   t.appendChild(c.box);
   const btn = (icon, name, key, fn) => { const b = el('button', 'ib dark', ico(icon)); if (fn) b.onclick = fn; tip(b, name, key); t.appendChild(b); return b; };
-  for (const [icon, k, name, key] of [['i-rot-l', 1, 'turn_left', 'Q'], ['i-rot-r', -1, 'turn_right', 'E']]) { const b = btn(icon, T(name), key); b.onpointerdown = () => { turning = k; }; }
-  const cp = btn('n-eye', T('own_hold'), 'C');
+  for (const [icon, k, name, key] of [['pf-turn-left', 1, 'turn_left', 'Q'], ['pf-turn-right', -1, 'turn_right', 'E']]) { const b = btn(icon, T(name), key); b.onpointerdown = () => { turning = k; }; }
+  const cp = btn('pf-view', T('own_hold'), 'C');
   cp.onpointerdown = e => { hold(true); try { cp.setPointerCapture(e.pointerId); } catch (x) { hold(true); } };
   cp.onpointerup = cp.onpointercancel = () => hold(false);
-  btn('n-dice', T('random'), 'R', random);
-  const u = btn('n-undo', T('undo'), 'Z', undo), r = btn('n-reset', T('reset'), 'X', reset);
-  if (S.admin) { const a = btn('i-tag', T('prices'), '', () => { S.pricing = !S.pricing; sync(); }); live.push(() => a.classList.toggle('on', S.pricing)); }
+  btn('pf-random', T('random'), 'R', random);
+  const u = btn('pf-undo', T('undo'), 'Z', undo), r = btn('pf-reset', T('reset'), 'X', reset);
+  if (S.admin) { const a = btn('pf-tag', T('prices'), '', () => { S.pricing = !S.pricing; sync(); }); live.push(() => a.classList.toggle('on', S.pricing)); }
   live.push(() => { cp.classList.toggle('on', S.before); u.disabled = !S.hist.length; r.disabled = JSON.stringify(S.look) === JSON.stringify(S.own); });
   return t;
 }
-function leaveBtn() { const x = el('button', 'ib dark x', ico('i-x')); tip(x, T('leave'), 'Esc'); x.onclick = leave; return x; }
+function leaveBtn() { const x = el('button', 'ib dark x', ico('pf-close')); tip(x, T('leave'), 'Esc'); x.onclick = leave; return x; }
 let sure = 0;
 function leave() {
   if (S.basket.length && performance.now() - sure > 2500) { sure = performance.now(); done(T('leave_sure'), true); return; }
@@ -463,7 +463,7 @@ function leave() {
 
 function priceBox(m) {
   if (!S.admin) return;
-  const box = el('section', 'panel pb pricing'), hd = el('div', 'hd'), x = el('button', 'ib s', ico('i-x')), rows = [];
+  const box = el('section', 'panel pb pricing'), hd = el('div', 'hd'), x = el('button', 'ib s', ico('pf-close')), rows = [];
   hd.append(txt(el('h3'), T('prices')), x);
   x.onclick = () => { S.pricing = false; sync(); };
   box.appendChild(hd);
@@ -522,7 +522,7 @@ function base(m, pg, lay, o = {}) {
 }
 const zonePills = (go, cls) => pills(zonesUsed().map(z => [z, T('zone_' + z)]), () => zoneOf(S.cat), z => go(firstOf(z)), cls).box;
 function bag(m, bk, cls) {
-  const b = panel('pb ' + (cls || ''), txt(el('h3', 'bgoal'), T('basket')), bk.list, bk.sum, payRow(), check(), bk.buy), t = el('button', 'ib dark bagb', ico('n-bag') + '<i class="num"></i>');
+  const b = panel('pb ' + (cls || ''), txt(el('h3', 'bgoal'), T('basket')), bk.list, bk.sum, payRow(), check(), bk.buy), t = el('button', 'ib dark bagb', ico('pf-basket') + '<i class="num"></i>');
   $('.bgoal', b).classList.remove('bgoal');
   t.classList.add('bgoal');
   tip(t, T('basket'), 'B');
@@ -545,7 +545,7 @@ function bag(m, bk, cls) {
 function side(cls) { const bk = basket(), foot = el('div', 'foot sidefoot'), hd = el('div', 'hd'); hd.append(txt(el('h3', 'bgoal'), T('basket')), check()); foot.append(hd, bk.list, bk.sum, payRow(), bk.buy); return panel(cls, wallet(), detail(), foot); }
 function catNav(go) {
   const nav = el('div', 'nav'), to = glider(nav), b = {};
-  for (const c of KEYS()) { b[c] = el('button', 'num', `${ico('c-' + c)}<span></span><em>${S.BY[c].length}</em>`); txt($('span', b[c]), catOf(c).label); b[c].onclick = () => go(c); tip(b[c], catOf(c).label); nav.appendChild(b[c]); }
+  for (const c of KEYS()) { b[c] = el('button', 'num', `${ico('pf-' + c)}<span></span><em>${S.BY[c].length}</em>`); txt($('span', b[c]), catOf(c).label); b[c].onclick = () => go(c); tip(b[c], catOf(c).label); nav.appendChild(b[c]); }
   live.push(() => { for (const c in b) b[c].classList.toggle('on', c === S.cat); if (nav.offsetWidth) to(b[S.cat]); });
   return nav;
 }
@@ -553,7 +553,7 @@ const MAIN = { head: 'hats', body: 'tops', hands: 'watches', legs: 'legs', feet:
 function pinSet(m, go, cls, AT) {
   const pins = {};
   for (const z of zonesUsed()) {
-    const c0 = catOf(MAIN[z]) ? MAIN[z] : firstOf(z), q = el('button', 'pin ' + AT[z][0] + ' ' + (cls || '')), l = el('div', 'lead show'), pic = picBox('pt', 'c-' + c0);
+    const c0 = catOf(MAIN[z]) ? MAIN[z] : firstOf(z), q = el('button', 'pin ' + AT[z][0] + ' ' + (cls || '')), l = el('div', 'lead show'), pic = picBox('pt', 'pf-' + c0);
     q.append(pic.e, txt(el('span'), T('zone_' + z)));
     q.onclick = () => go(firstOf(z), z);
     m.append(l, q);
@@ -587,7 +587,7 @@ const SHOPS = {
   look() {
     const m = root(), pg = pages(), rows = el('div', 'nav rows'), to = glider(rows), row = {}, [sum, tw] = totalRow(), buy = txt(el('button', 'btn pri'), T('buy_look')), title = el('h2');
     for (const c of KEYS()) {
-      const r = el('button', 'lr num'), pic = picBox('ph', 'c-' + c), em = el('em'), u = el('u', '', ico('i-x'));
+      const r = el('button', 'lr num'), pic = picBox('ph', 'pf-' + c), em = el('em'), u = el('u', '', ico('pf-close'));
       r.append(pic.e, txt(el('span'), catOf(c).one), em, u);
       r.onclick = e => { if (e.target.closest('u')) change(() => back(c)); else stage.go(c); };
       rows.appendChild(r);
@@ -630,7 +630,7 @@ const SHOPS = {
     return base(m, pg, () => { const L = clamp(31, G.W * .37, 47), R = clamp(22, G.W * .22, 27), gap = G.W - L - R - 2 * G.e - 6.5; vars(m, { L, R, gap }); s.classList.toggle('slim', R < 27); p.classList.toggle('slimf', L < 38); cols(pg, L - 3); stand(G.e + 3.25 + L + gap / 2); });
   },
   boards() {
-    const m = root('dui'), pg = pages(), foot = el('div', 'foot'), title = el('h2'), hd = el('div', 'hd'), x = el('button', 'ib s', ico('i-x')), bk = basket();
+    const m = root('dui'), pg = pages(), foot = el('div', 'foot'), title = el('h2'), hd = el('div', 'hd'), x = el('button', 'ib s', ico('pf-close')), bk = basket();
     let open = zoneOf(S.cat);
     const shut = () => { if (!open) return false; open = null; sync(); return true; };
     const pins = pinSet(m, (c, z) => { if (open === z) shut(); else stage.go(c); }, 'tilt', PINS);
@@ -653,7 +653,7 @@ const SHOPS = {
     r.append(filters(), pg.box);
     m.append(p, s);
     for (const c of KEYS()) {
-      const t = el('div', 'ptag ' + (TAGS[c] || TAGS.tops)[0] + ' num'), l = el('div', 'lead'), pic = picBox('ph', 'c-' + c), tx = el('span', 'tx', '<b></b><em></em>'), x = el('button', 'ib s', ico('i-x'));
+      const t = el('div', 'ptag ' + (TAGS[c] || TAGS.tops)[0] + ' num'), l = el('div', 'lead'), pic = picBox('ph', 'pf-' + c), tx = el('span', 'tx', '<b></b><em></em>'), x = el('button', 'ib s', ico('pf-close'));
       x.onclick = e => { e.stopPropagation(); change(() => back(c)); };
       t.append(pic.e, tx, x);
       t.onclick = () => stage.go(c);

@@ -115,7 +115,7 @@ function buildWorn() {
       $('.pins').appendChild(g);
     }
   });
-  const off = el('button', 'off', use('i-hanger'));
+  const off = el('button', 'off', use('pf-hanger'));
   off.append(T('all_off'));
   off.onclick = allOff;
   $('[data-g=wr]').appendChild(off);
@@ -148,7 +148,7 @@ function drawCell(c, a) {
   const v = itemAt(a), p = cloth(a), w = a.i === 'w', hot = a.i === 'me' && a.s <= S.me.hot;
   const pic = w ? v && v.img : p ? p.img : v && v.img;
   const had = c.dataset.n;
-  art(c, v ? pic : null, v ? (pic ? (w || p ? null : 'n-box') : w ? 'c-' + c.dataset.icon : 'n-box') : w ? 'c-' + c.dataset.icon : null);
+  art(c, v ? pic : null, v ? (pic ? (w || p ? null : 'pf-item') : w ? 'pf-' + c.dataset.icon : 'pf-item') : w ? 'pf-' + c.dataset.icon : null);
   c.dataset.n = v ? v.n + (p ? p.id : '') : '';
   if (v && had !== undefined && had !== c.dataset.n) { const e = $('.art', c); if (e) e.animate([{ transform: 'translate(-50%,-50%) scale(.82)' }, { transform: 'translate(-50%,-50%)' }], { duration: 260, easing: EASE }); }
   word(c, 'nm', v && !w ? nameOf(a, v) : '');
@@ -214,7 +214,7 @@ function people() {
   for (const [id, b] of have) if (!S.people.some(p => String(p.id) === id)) b.remove();
   for (const p of S.people) {
     let b = have.get(String(p.id));
-    if (!b) { b = el('button', 'who', use('i-body') + '<b></b><span class="got"></span><em class="num"></em>'); b.dataset.p = p.id; b.onclick = () => { if (S.sel && S.sel.i === 'me') give(S.sel, p); }; box.appendChild(b); }
+    if (!b) { b = el('button', 'who', use('pf-body') + '<b></b><span class="got"></span><em class="num"></em>'); b.dataset.p = p.id; b.onclick = () => { if (S.sel && S.sel.i === 'me') give(S.sel, p); }; box.appendChild(b); }
     txt($('b', b), callOf(p));
     txt($('em', b), p.name ? 'ID ' + p.id : '');
     txt($('.got', b), S.got[p.id] || '');

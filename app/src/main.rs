@@ -40,6 +40,7 @@ static COMPARE_JS: &[u8] = include_bytes!("../ui/compare.js");
 static VIEWER_JS: &[u8] = include_bytes!("../ui/viewer.js");
 static SHAPE_JS: &[u8] = include_bytes!("../ui/shape.js");
 static SHAPETOOL_JS: &[u8] = include_bytes!("../ui/shapetool.js");
+static PF_ICONS_JS: &[u8] = include_bytes!("../../resource/purefx_wardrobe/html/pf-icons.js");
 // three.js 0.187.0 (MIT, ui/vendor/three/LICENSE), for the live 3D view
 static THREE_MODULE: &[u8] = include_bytes!("../ui/vendor/three/build/three.module.js");
 static THREE_CORE: &[u8] = include_bytes!("../ui/vendor/three/build/three.core.js");
@@ -107,6 +108,7 @@ fn asset(path: &str) -> Option<(&'static [u8], &'static str)> {
         "/viewer.js" => Some((VIEWER_JS, "text/javascript; charset=utf-8")),
         "/shape.js" => Some((SHAPE_JS, "text/javascript; charset=utf-8")),
         "/shapetool.js" => Some((SHAPETOOL_JS, "text/javascript; charset=utf-8")),
+        "/pf-icons.js" => Some((PF_ICONS_JS, "text/javascript; charset=utf-8")),
         "/vendor/three/build/three.module.js" => Some((THREE_MODULE, "text/javascript; charset=utf-8")),
         "/vendor/three/build/three.core.js" => Some((THREE_CORE, "text/javascript; charset=utf-8")),
         "/vendor/three/addons/controls/OrbitControls.js" => Some((THREE_ORBIT, "text/javascript; charset=utf-8")),

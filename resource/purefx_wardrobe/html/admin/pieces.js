@@ -115,7 +115,7 @@
     {
       label: A.T('adm_price'), width: '7rem',
       head() {
-        const b = A.el('button', 'sort', `<span></span>${A.use('a-down')}`);
+        const b = A.el('button', 'sort', `<span></span>${A.use('pf-down')}`);
         A.txt(b.firstChild, A.T('adm_price'));
         b.onclick = () => { P.sort = P.sort === null ? 'up' : P.sort === 'up' ? 'down' : null; b.className = 'sort' + (P.sort ? ' is-on ' + P.sort : ''); changed(); };
         return b;
@@ -221,7 +221,7 @@
   A.pieceFilter = filter => { P.filter = filter; tools = null; seen = null; A.go('pieces'); };
 
   A.finders.push(async q => {
-    const out = A.cats.filter(c => c.label.toLowerCase().includes(q)).map(c => ({ icon: 'c-' + c.key, text: c.label, sub: A.T('adm_pieces'), go: () => { P.cat = c.key; if (here()) fresh(); else A.go('pieces'); } }));
+    const out = A.cats.filter(c => c.label.toLowerCase().includes(q)).map(c => ({ icon: 'pf-' + c.key, text: c.label, sub: A.T('adm_pieces'), go: () => { P.cat = c.key; if (here()) fresh(); else A.go('pieces'); } }));
     if (q.length < 2) return out;
     const lists = await Promise.all(A.cats.map(c => A.pieceList(P.g, c.key)));
     lists.forEach((list, i) => {
@@ -229,14 +229,14 @@
       for (const p of list || []) {
         if (out.length > 12) return;
         const t = p.label === c.label ? `${collName(p.coll)} ${p.li}` : p.label;
-        if (t.toLowerCase().includes(q)) out.push({ icon: 'c-' + c.key, text: t, sub: `${c.label} · ${A.T(p.key[0] === 'f' ? 'adm_female' : 'adm_male')}`, go: () => goTo(p.key[0], c.key, p.key) });
+        if (t.toLowerCase().includes(q)) out.push({ icon: 'pf-' + c.key, text: t, sub: `${c.label} · ${A.T(p.key[0] === 'f' ? 'adm_female' : 'adm_male')}`, go: () => goTo(p.key[0], c.key, p.key) });
       }
     });
     return out;
   });
 
   A.screen('pieces', {
-    icon: 'c-tops', title: 'adm_pieces', kinds: ['piece', 'price', 'setting'], pick: true, tall: true,
+    icon: 'pf-tops', title: 'adm_pieces', kinds: ['piece', 'price', 'setting'], pick: true, tall: true,
     built() { P.g = A.g; cache.clear(); tools = null; seen = null; this.cols = COLS(); },
     items, id: p => p.key,
     cell: p => ({ title: titleOf(p), sub: p.removed ? A.T('adm_gone') : named(p) ? `${collName(p.coll)} ${p.li}` : '', about: [label(), A.T(P.g === 'f' ? 'adm_female' : 'adm_male'), named(p) && `${collName(p.coll)} ${p.li}`].filter(Boolean).join(' · '), cat: P.cat, src: picOf(p), off: p.hidden || p.removed, quick: A.money(priceOf(p)) }),

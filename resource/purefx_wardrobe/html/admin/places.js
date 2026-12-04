@@ -74,7 +74,7 @@
       A.toast(A.T('adm_added'));
       if (here()) A.open(r.data);
     }
-    const mapBtn = get => A.icon('a-pin', A.T('adm_mark'), () => { const p = get(); A.post('adminMark', { x: p.coords.x, y: p.coords.y }); A.toast(A.T('adm_marked')); });
+    const mapBtn = get => A.icon('pf-place', A.T('adm_mark'), () => { const p = get(); A.post('adminMark', { x: p.coords.x, y: p.coords.y }); A.toast(A.T('adm_marked')); });
 
     const wrap = (make, off) => get => {
       const box = A.el('div', 'slot'), c = make(get);
@@ -92,7 +92,7 @@
     const grade = wrap(get => { const f = A.input({ kind: 'int', min: 0, max: 1000, onSave: v => save(get().id, { minGrade: v || 0 }) }); f.classList.add('num2'); f.sync = p => f.set(p.minGrade || 0); return f; }, fixed);
     const duty = wrap(get => { const c = A.check('', false, v => save(get().id, { onDutyOnly: v })); c.sync = p => c.set(p.onDutyOnly); return c; }, fixed);
     const acts = get => {
-      const box = A.el('div', 'acts2'), m = A.icon('a-here', A.T('adm_move'), () => move(get().id)), r = A.icon('i-rot-l', A.T('adm_back_config'), () => back(get().id)), x = A.icon('i-x', A.T('adm_remove'), () => remove(get().id), 'bad');
+      const box = A.el('div', 'acts2'), m = A.icon('pf-here', A.T('adm_move'), () => move(get().id)), r = A.icon('pf-turn-left', A.T('adm_back_config'), () => back(get().id)), x = A.icon('pf-close', A.T('adm_remove'), () => remove(get().id), 'bad');
       const put = A.btn(A.T('adm_put_back'), 'btn-sm', () => back(get().id)), pin = mapBtn(get);
       box.append(put, m, pin, r, x);
       box.sync = p => { put.hidden = !p.removed; pin.hidden = !!p.removed; m.hidden = x.hidden = fixed(p); r.hidden = fixed(p) || !isConfig(p) || !p.changed; };
@@ -133,6 +133,6 @@
       if (mineTurn === round) paint();
     }
   }
-  screen('store', 'Store', 'a-store', 'adm_stores');
-  screen('room', 'Room', 'a-door', 'adm_rooms');
+  screen('store', 'Store', 'pf-store', 'adm_stores');
+  screen('room', 'Room', 'pf-door', 'adm_rooms');
 })();

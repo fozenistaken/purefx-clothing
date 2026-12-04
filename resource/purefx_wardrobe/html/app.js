@@ -133,7 +133,7 @@ function pooled(c, coll, li) {
   const r = PICPOOL.get('pics/' + S.pics.get(f)); return !!(r && r.length);
 }
 function inputRow(label, range, value, onStep, onEnter) {
-  const w = el('div', 'inp', `<span><b></b><em class="num"></em></span><div><button data-d="-1">${use('i-left')}</button><input class="num" inputmode="numeric" spellcheck="false"><button data-d="1">${use('i-right')}</button></div>`);
+  const w = el('div', 'inp', `<span><b></b><em class="num"></em></span><div><button data-d="-1">${use('pf-left')}</button><input class="num" inputmode="numeric" spellcheck="false"><button data-d="1">${use('pf-right')}</button></div>`);
   txt(w.querySelector('b'), label); txt(w.querySelector('em'), range);
   const inp = w.querySelector('input'); inp.value = value;
   w.querySelectorAll('button').forEach(b => b.onclick = () => onStep(Number(b.dataset.d)));
@@ -198,10 +198,10 @@ function tileFor(key, x, items, lazy) {
   const c = catOf(key), d = S.data[key];
   if (x.head) return txt(el('div', 'grp label'), x.head);
   if (x.none) {
-    const t = el('button', 'tile none' + (d.sel.li < 0 ? ' is-active' : ''), use('c-none', 'glyph') + `<span class="n">${T('ui_none')}</span>`);
+    const t = el('button', 'tile none' + (d.sel.li < 0 ? ' is-active' : ''), use('pf-none', 'glyph') + `<span class="n">${T('ui_none')}</span>`);
     t.onclick = () => { S.cur = key; wearNone(key); }; return t;
   }
-  let proto = TILEPROTO.get(key); if (!proto) TILEPROTO.set(key, proto = el('button', 'tile', use('c-' + key, 'glyph') + '<span class="pr num"></span><span class="n num"></span>'));
+  let proto = TILEPROTO.get(key); if (!proto) TILEPROTO.set(key, proto = el('button', 'tile', use('pf-' + key, 'glyph') + '<span class="pr num"></span><span class="n num"></span>'));
   const t = proto.cloneNode(true); if (d.sel.coll === x.coll && d.sel.li === x.li) t.classList.add('is-active');
   t.dataset.k = x.coll + ':' + x.li; t.lastChild.textContent = numOf(items, x);
   if (!ST.starter && !ST.gift && !ST.locker) t.querySelector('.pr').textContent = money(priceOf(key, x.coll, x.li, 0));
@@ -289,7 +289,7 @@ function tools() {
   const box = el('div', 'tools');
   {
     const cams = el('div', 'tools', '<i class="pill"></i>');
-    for (const [v, ic] of [['face', 'i-face'], ['torso', 'c-tops'], ['legs', 'c-legs'], ['feet', 'c-shoes'], ['full', 'i-body']]) {
+    for (const [v, ic] of [['face', 'pf-face'], ['torso', 'pf-tops'], ['legs', 'pf-legs'], ['feet', 'pf-shoes'], ['full', 'pf-body']]) {
       const b = el('button', '', use(ic)); b.dataset.v = v; b.title = T('ui_cam_' + v); b.onclick = () => { S.cam = v; post('cam', { preset: v }); choose(cams, v, 'cam'); };
       cams.appendChild(b);
     }
@@ -298,13 +298,13 @@ function tools() {
   }
   {
     box.appendChild(el('span', 'sep'));
-    for (const [ic, dd, tip] of [['i-rot-l', 1, T('ui_turn_left')], ['i-rot-r', -1, T('ui_turn_right')]]) {
+    for (const [ic, dd, tip] of [['pf-turn-left', 1, T('ui_turn_left')], ['pf-turn-right', -1, T('ui_turn_right')]]) {
       const b = el('button', '', use(ic)); b.title = tip; b.onmousedown = () => { turnHeld = dd; }; box.appendChild(b);
     }
   }
   if (!ST.starter) {
     box.appendChild(el('span', 'sep'));
-    const x = el('button', 'exit', use('i-x')); x.title = T('ui_exit'); x.dataset.label = T('ui_exit'); x.onclick = leave;
+    const x = el('button', 'exit', use('pf-close')); x.title = T('ui_exit'); x.dataset.label = T('ui_exit'); x.onclick = leave;
     box.append(x);
   }
   return box;
@@ -396,18 +396,18 @@ function cartRow(b, i) {
   const c = catOf(b.cat);
   const r = el('div', 'bitem', '<span class="th"></span><span class="bt"><b></b><span></span></span><b class="num pr"></b>');
   const th = r.querySelector('.th');
-  th.innerHTML = use('c-' + b.cat, 'glyph');
+  th.innerHTML = use('pf-' + b.cat, 'glyph');
   const img = picImg(c, b.coll, b.li); if (img) { th.appendChild(img); showPic(img, th); }
   txt(r.querySelector('.bt b'), c.label); txt(r.querySelector('.bt span'), T('piece_desc', collName(b.coll), b.li, b.tex + 1));
   if (!ST.starter) {
-    const q = el('div', 'qty', `<button>${use('i-minus')}</button><b class="num"></b><button>${use('i-plus')}</button>`);
+    const q = el('div', 'qty', `<button>${use('pf-minus')}</button><b class="num"></b><button>${use('pf-plus')}</button>`);
     txt(q.children[1], String(b.qty));
     q.children[0].disabled = ST.busy || b.qty < 2; q.children[2].disabled = ST.busy;
     q.children[0].onclick = () => qtyStep(i, -1); q.children[2].onclick = () => qtyStep(i, 1);
     r.insertBefore(q, r.querySelector('.pr'));
     if (!ST.gift) txt(r.querySelector('.pr'), money(priceOf(b.cat, b.coll, b.li, b.tex) * b.qty));
   }
-  const x = el('button', 'icon-btn', use('i-x')); x.disabled = ST.busy;
+  const x = el('button', 'icon-btn', use('pf-close')); x.disabled = ST.busy;
   x.onclick = () => { if (ST.starter) wearNone(b.cat); else { ST.basket.splice(i, 1); render(); } };
   r.appendChild(x);
   return r;
@@ -507,7 +507,7 @@ async function lockerDelete(o) {
   if (await ask(T('ui_delete_title'), T('ui_delete_text', o.name), T('ui_delete'))) await lockerAct({ act: 'delete', id: o.id }, T('ui_deleted'));
 }
 function lockerRow(name, onWear, other) {
-  const r = el('div', 'bitem lrow', `<span class="th">${use('i-hanger', 'glyph')}</span><span class="bt"><b></b></span>`);
+  const r = el('div', 'bitem lrow', `<span class="th">${use('pf-hanger', 'glyph')}</span><span class="bt"><b></b></span>`);
   txt(r.querySelector('.bt b'), name);
   const w = txt(el('button', 'btn btn-sm'), T('ui_wear')); w.disabled = ST.busy || !!other; w.onclick = onWear;
   if (other) w.title = T('ui_other_model');
@@ -523,8 +523,8 @@ function lockerPart() {
   if (!L.outfits.length) list.appendChild(txt(el('div', 'empty'), T('ui_no_outfits')));
   for (const o of L.outfits) {
     const r = lockerRow(o.name, () => lockerAct({ act: 'wear', id: o.id }), o.other);
-    const ren = el('button', 'icon-btn', use('i-pen')); ren.title = T('ui_rename'); ren.disabled = ST.busy; ren.onclick = () => lockerRename(o);
-    const del = el('button', 'icon-btn', use('i-x')); del.title = T('ui_delete'); del.disabled = ST.busy; del.onclick = () => lockerDelete(o);
+    const ren = el('button', 'icon-btn', use('pf-edit')); ren.title = T('ui_rename'); ren.disabled = ST.busy; ren.onclick = () => lockerRename(o);
+    const del = el('button', 'icon-btn', use('pf-close')); del.title = T('ui_delete'); del.disabled = ST.busy; del.onclick = () => lockerDelete(o);
     r.append(ren, del); list.appendChild(r);
   }
   if (L.presets && L.presets.length) {
@@ -542,9 +542,9 @@ function storeLayout(stage) {
   stage.appendChild(el('div', 'shade'));
   const p = el('div', 'L4');
   const rail = el('nav', 'rail', '<i class="pill"></i>');
-  const extra = ST.locker ? [{ key: 'outfits', label: T('ui_outfits'), icon: 'i-hanger' }] : [];
-  if (ST.admin && !ST.locker) extra.push({ key: 'prices', label: T('ui_prices'), icon: 'i-tag' });
-  for (const c of [...S.cats.map(c => ({ key: c.key, label: c.label, icon: 'c-' + c.key })), ...extra]) {
+  const extra = ST.locker ? [{ key: 'outfits', label: T('ui_outfits'), icon: 'pf-hanger' }] : [];
+  if (ST.admin && !ST.locker) extra.push({ key: 'prices', label: T('ui_prices'), icon: 'pf-tag' });
+  for (const c of [...S.cats.map(c => ({ key: c.key, label: c.label, icon: 'pf-' + c.key })), ...extra]) {
     const b = el('button', 'rb', use(c.icon)); b.dataset.v = c.key; b.title = c.label; b.onclick = () => pick(c.key);
     rail.appendChild(b);
   }
