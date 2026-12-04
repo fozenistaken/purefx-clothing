@@ -1,3 +1,5 @@
+import hashlib
+import importlib.util
 import json
 import os
 import subprocess
@@ -22,6 +24,12 @@ def checked(engine, args, env):
         raise AssertionError(f"{engine.name} {args} exited {r.returncode}\n{r.stdout[-2000:]}\n{r.stderr[-2000:]}")
 
 
+def pixels(path):
+    from PIL import Image
+    with Image.open(path) as im:
+        return im.size, hashlib.sha1(im.convert("RGBA").tobytes()).hexdigest()
+
+
 def both_steps(engine, cfg, work):
     env = dict(os.environ, ARMFIT_ROCK=cfg["rock"], ARMFIT_PARTS=cfg["parts"], ARMFIT_FORCED=cfg["forced"])
     analyse_out = work / "analyse"
@@ -44,6 +52,8 @@ class Parity(unittest.TestCase):
         old = Path(cfg["oldEngine"])
         if not old.exists():
             self.skipTest(f"old engine not found: {old}")
+        if importlib.util.find_spec("PIL") is None:
+            self.skipTest("parity compares pictures by their pixels: needs Pillow (pip install pillow)")
         new = engine_exe()
         with tempfile.TemporaryDirectory(prefix="purefx-parity-") as tmp:
             tmp = Path(tmp)
@@ -64,7 +74,7 @@ class Parity(unittest.TestCase):
             self.assertEqual(old_files, new_files)
             self.assertEqual(len(new_files), cfg["expectPictures"])
             for rel in new_files:
-                self.assertEqual((old_pictures / rel).read_bytes(), (new_pictures / rel).read_bytes(), str(rel))
+                self.assertEqual(pixels(old_pictures / rel), pixels(new_pictures / rel), str(rel))
 
 
 if __name__ == "__main__":
