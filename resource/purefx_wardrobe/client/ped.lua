@@ -104,9 +104,24 @@ function Ped.setHead(p, head, blendOnly)
   if head.tattoos then Ped.setTattoos(p, head.tattoos) end
 end
 
+local shown = {}
+
+local function pair(c, o) return ('%d:%d'):format(c & 0xFFFFFFFF, o & 0xFFFFFFFF) end
+
+function Ped.knowTattoos(p, list) shown[p] = list end
+
 function Ped.setTattoos(p, list)
+  local drop, keep = {}, {}
+  for _, l in ipairs({ shown[p] or {}, list }) do
+    for _, t in ipairs(l) do drop[pair(joaat(t.collection), joaat(t.name))] = true end
+  end
+  for _, d in ipairs(p == PlayerPedId() and GetPedDecorations(p) or {}) do
+    if not drop[pair(d[1], d[2])] then keep[#keep + 1] = d end
+  end
   ClearPedDecorationsLeaveScars(p)
+  for _, d in ipairs(keep) do AddPedDecorationFromHashes(p, d[1], d[2]) end
   for _, t in ipairs(list) do AddPedDecorationFromHashes(p, joaat(t.collection), joaat(t.name)) end
+  shown[p] = list
 end
 
 local function rgb(fn, i)
