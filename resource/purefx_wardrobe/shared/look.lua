@@ -66,7 +66,7 @@ local function fromZones(t, model)
   return list
 end
 
-local function tattoosOf(t, model)
+function Look.tattoos(t, model)
   if type(t) ~= 'table' then return nil end
   local list = (t[1] == nil and next(t) ~= nil) and fromZones(t, model) or t
   local out, seen = {}, {}
@@ -123,7 +123,7 @@ function Look.clean(head)
     out.hair.li = whole(hair.li, 0, 4095, 0)
   end
   out.eyeColor = whole(head.eyeColor, 0, Look.EYES, 0)
-  out.tattoos = tattoosOf(head.tattoos, head.model)
+  out.tattoos = Look.tattoos(head.tattoos, head.model)
   return out
 end
 
@@ -234,15 +234,17 @@ function Look.merge(skin, head)
   for k, v in pairs(type(out.hair) == 'table' and out.hair or {}) do hair[k] = v end
   for k, v in pairs(head.hair) do hair[k] = v end
   out.hair = hair
-  if head.tattoos then
-    local old = type(out.tattoos) == 'table' and out.tattoos or {}
-    local zones = { ZONE_HAIR = old.ZONE_HAIR }
-    for _, t in ipairs(head.tattoos) do
-      local z = t.zone ~= '' and t.zone or 'ZONE_TORSO'
-      zones[z] = zones[z] or {}
-      table.insert(zones[z], { collection = t.collection, name = t.name, label = t.name, hashMale = t.name, hashFemale = t.name, zone = z, opacity = 0.1 })
-    end
-    out.tattoos = zones
-  end
+  if head.tattoos then out.tattoos = Look.tattooZones(head.tattoos, out.tattoos) end
   return out
+end
+
+function Look.tattooZones(list, old)
+  old = type(old) == 'table' and old or {}
+  local zones = { ZONE_HAIR = old.ZONE_HAIR }
+  for _, t in ipairs(list) do
+    local z = t.zone ~= '' and t.zone or 'ZONE_TORSO'
+    zones[z] = zones[z] or {}
+    table.insert(zones[z], { collection = t.collection, name = t.name, label = t.name, hashMale = t.name, hashFemale = t.name, zone = z, opacity = 0.1 })
+  end
+  return zones
 end
