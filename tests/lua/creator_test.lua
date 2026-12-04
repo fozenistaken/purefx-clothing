@@ -56,7 +56,7 @@ H.test('looks: a new character on Qbox gets a playerskins row; an old row keeps 
   H.eq(e.json.decode(saved[3]).faceFeatures.jawBoneWidth, 0.3)
   local row = { id = 7, skin = e.json.encode({ model = 'mp_m_freemode_01', components = { { component_id = 11, drawable = 9 } }, hair = { style = 1, fade = 'x' } }) }
   local put
-  e, log, reg = server('qbox', { db = { single = row, update = function(_, v) put = v return 1 end } })
+  e, log, reg = server('qbox', { db = { single = function(sql) return sql:find('playerskins', 1, true) and row or nil end, update = function(sql, v) if sql:find('playerskins', 1, true) then put = v end return 1 end } })
   H.eq({ reg.lookSave[2](5, head(e)) }, { true })
   local skin = e.json.decode(put[1])
   H.eq({ put[2], skin.components[1].drawable, skin.hair.style, skin.hair.fade, skin.eyeColor }, { 7, 9, 4, 'x', 3 })
@@ -135,4 +135,78 @@ H.test('creator bridge: picked only by name, never by auto', function()
   H.eq(e.Bridge.pick({ Framework = 'auto', Inventory = 'auto', Creator = 'auto' }, started).creator, 'none')
   H.eq(e.Bridge.pick({ Framework = 'auto', Inventory = 'auto', Creator = 'purefx' }, started).creator, 'purefx')
   H.eq(e.Bridge.pick({ Framework = 'whip', Inventory = 'auto', Creator = 'purefx' }, started).creator, 'purefx')
+end)
+
+local function draftDb(rows)
+  return {
+    single = function(sql, v)
+      if sql:find('purefx_drafts', 1, true) then return rows[v[1] .. '|' .. v[2]] end
+    end,
+    update = function(sql, v)
+      if sql:find('INSERT INTO `purefx_drafts`', 1, true) then rows[v[1] .. '|' .. v[2]] = { data = v[3] } return 1 end
+      if sql:find('DELETE FROM `purefx_drafts`', 1, true) then rows[v[1] .. '|' .. v[2]] = nil return 1 end
+      return 1
+    end,
+    insert = function() return 1 end,
+  }
+end
+
+H.test('drafts: each change of a new character is kept, a drop mid-step resumes at that step', function()
+  local rows = {}
+  local e, _, reg = server('qbox', { db = draftDb(rows) })
+  local h = head(e)
+  h.faceFeatures.noseWidth = 0.7
+  H.eq({ reg.lookDraft[2](1, h, 'hair') }, { false, 'done' })
+  H.ok(reg.lookDraft[2](5, h, 'hair'))
+  e.fire('playerDropped', 5)
+  local info = reg.lookGet[2](5)
+  H.eq({ info.draft.step, info.draft.head.faceFeatures.noseWidth, info.draft.head.faceFeatures.jawBoneWidth }, { 'hair', 0.7, 0.3 })
+end)
+
+H.test('drafts: a restart, a ban and an unban keep the draft; it goes only when the character is made', function()
+  local rows = {}
+  local e, _, reg = server('qbox', { db = draftDb(rows) })
+  H.ok(reg.lookDraft[2](5, head(e), 'details'))
+  e, _, reg = server('qbox', { db = draftDb(rows) })
+  H.eq(reg.lookGet[2](5).draft.step, 'details')
+  H.eq({ reg.lookSave[2](5, head(e)) }, { true })
+  H.eq(rows['C5|creator'], nil)
+  H.eq(reg.lookGet[2](5).draft, false)
+end)
+
+H.test('drafts: a bad look is refused, a bad step starts at Parents, a failed save keeps the draft', function()
+  local rows = {}
+  local db = draftDb(rows)
+  local e, _, reg = server('qbox', { db = db })
+  H.eq({ reg.lookDraft[2](5, 'x', 'face') }, { false, 'failed' })
+  H.ok(reg.lookDraft[2](5, head(e), 'nowhere'))
+  H.eq(reg.lookGet[2](5).draft.step, 'parents')
+  db.insert = function() return nil end
+  H.eq({ reg.lookSave[2](5, head(e)) }, { false, nil })
+  H.ok(rows['C5|creator'])
+end)
+
+H.test('creator bridge: a draft reopens the creator at login, even over a saved face', function()
+  local opened = 0
+  local e = H.new({ side = 'client', globals = { PlayerPedId = function() return 1 end } })
+  e.Config = { Locale = 'en' }
+  e.load('shared/bridge.lua')
+  e.load('shared/look.lua')
+  e.load('bridge/framework/common.lua')
+  local loaded
+  e.Bridge.names = { framework = 'whip' }
+  e.Bridge.framework = { onLoaded = function(fn) loaded = fn end }
+  e.Bridge.onReady = function(fn) fn() end
+  e.Bridge.ui = { call = function() return { head = head(e), draft = { head = head(e), step = 'face' }, name = 'Dee' } end }
+  e.Creator = { open = false, edit = function() opened = opened + 1 e.Creator.open = true return true end }
+  e.Ped = { setHead = function() end }
+  e.load('bridge/creator/purefx.lua')
+  local b = e.Bridge.build('creator', 'purefx', 'client')
+  local log = {}
+  b.onDone(function() log[#log + 1] = 'done' end)
+  e.spawn(loaded)
+  H.eq(opened, 1)
+  e.fire('whip_core:player:spawned', '', {})
+  e.fire('whip_core:player:spawned', '', {})
+  H.eq(log, {})
 end)

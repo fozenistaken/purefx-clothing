@@ -15,20 +15,25 @@ Bridge.define('creator', 'purefx', {
     end
 
     Bridge.onReady(function()
-      if Bridge.names.framework == 'whip' then
+      local whip = Bridge.names.framework == 'whip'
+      if whip then
         local spawns = 0
         AddEventHandler('whip_core:player:spawned', function()
           spawns = spawns + 1
           applied()
-          if spawns > 1 then done() end
+          if spawns > 1 and not Creator.open then done() end
         end)
         AddEventHandler('whip_core:player:logout', function() spawns = 0 end)
-        return
       end
       Bridge.framework.onLoaded(function()
         local info = Bridge.ui.call('lookGet')
-        local head = type(info) == 'table' and Look.clean(info.head)
-        if head then
+        info = type(info) == 'table' and info or {}
+        local head = Look.clean(info.head)
+        if type(info.draft) == 'table' then
+          if not open() then done() end
+        elseif whip then
+          return
+        elseif head then
           Ped.setHead(PlayerPedId(), head)
           applied()
           done()

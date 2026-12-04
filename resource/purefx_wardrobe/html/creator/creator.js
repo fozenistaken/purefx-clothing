@@ -41,8 +41,14 @@ function send() {
   sending = true; queued = false;
   post('creatorLook', { head: S }).finally(() => { sending = false; if (queued) send(); });
 }
-function commit() { const now = snap(); if (now !== last) { hist.push(last); fut.length = 0; last = now; send(); } render(); }
-function restore(json) { S = JSON.parse(json); last = json; send(); render(); }
+let draftTimer = 0;
+function keep() {
+  if (D.exit) return;
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => post('creatorDraft', { head: S, step }), 800);
+}
+function commit() { const now = snap(); if (now !== last) { hist.push(last); fut.length = 0; last = now; send(); keep(); } render(); }
+function restore(json) { S = JSON.parse(json); last = json; send(); keep(); render(); }
 const undo = () => { if (hist.length) { fut.push(last); restore(hist.pop()); } };
 const redo = () => { if (fut.length) { hist.push(last); restore(fut.pop()); } };
 
@@ -178,7 +184,7 @@ ui.addEventListener('click', e => {
   const a = b.dataset.act, i = b.dataset.i, n = +i, hb = S.headBlend;
   problem = '';
   switch (a) {
-    case 'step': step = i; camFor(); render(); break;
+    case 'step': step = i; camFor(); keep(); render(); break;
     case 'pair': pair = i; render(); break;
     case 'edit': edit = i; render(); break;
     case 'parent': {
@@ -240,6 +246,7 @@ ui.addEventListener('pointerdown', e => {
   }
 });
 async function save() {
+  clearTimeout(draftTimer);
   saving = true; render();
   const r = await post('creatorSave', { head: S });
   saving = false;
@@ -377,12 +384,13 @@ window.addEventListener('message', async e => {
   if (d.pfxCreator === 'open') {
     D = d.data; S = JSON.parse(JSON.stringify(D.head)); S.hair.coll = S.hair.coll || 'base';
     last = snap(); hist.length = 0; fut.length = 0;
-    step = D.exit ? 'face' : 'parents'; pair = 'shape'; edit = 'mother'; group = 'nose'; overlay = 'eyebrows'; hairTab = 'color'; modal = null; cam = 'face'; problem = ''; saving = false;
+    step = D.exit ? 'face' : (STEPS.includes(D.step) ? D.step : 'parents'); pair = 'shape'; edit = 'mother'; group = 'nose'; overlay = 'eyebrows'; hairTab = 'color'; modal = null; cam = 'face'; problem = ''; saving = false;
     document.documentElement.lang = D.lang || 'en';
     await loadPics();
     document.body.classList.add('on');
     render();
   } else if (d.pfxCreator === 'close') {
+    clearTimeout(draftTimer);
     S = null; D = null; ui.innerHTML = ''; document.body.classList.remove('on');
   }
 });

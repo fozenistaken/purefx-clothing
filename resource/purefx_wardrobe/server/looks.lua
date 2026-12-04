@@ -5,6 +5,8 @@ Looks = {}
 local WHIP_FACE = { 'heritage', 'features', 'eyes', 'hair', 'eyebrows', 'beard', 'makeup', 'skin', 'chestHair' }
 local MODELS = { [`mp_m_freemode_01`] = 'mp_m_freemode_01', [`mp_f_freemode_01`] = 'mp_f_freemode_01' }
 
+local STEPS = { parents = true, face = true, hair = true, details = true, identity = true }
+
 local open = {}
 
 local function modelOf(src)
@@ -71,24 +73,47 @@ function Looks.get(src) return store().get(src) end
 
 function Looks.allow(src) open[src] = true end
 
-function Looks.mayEdit(src)
-  return open[src] == true or (Bridge.names.creator == 'purefx' and Starter.needed(src))
+local function creating(src) return Bridge.names.creator == 'purefx' and Starter.needed(src) end
+
+function Looks.mayEdit(src) return open[src] == true or creating(src) end
+
+function Looks.draft(src)
+  local cid = Bridge.framework.getCharId(src)
+  local r = cid and MySQL.single.await('SELECT `data` FROM `purefx_drafts` WHERE `char_id` = ? AND `kind` = ?', { cid, 'creator' })
+  local d = r and decode(r.data)
+  local head = d and Look.clean(d.head)
+  return head and { head = head, step = STEPS[d.step] and d.step or 'parents' } or nil
+end
+
+function Looks.keepDraft(src, head, step)
+  if not creating(src) then return false, 'done' end
+  local cid, clean = Bridge.framework.getCharId(src), Look.clean(head)
+  if not cid or not clean then return false, 'failed' end
+  local data = json.encode({ head = clean, step = STEPS[step] and step or 'parents' })
+  MySQL.update.await('INSERT INTO `purefx_drafts` (`char_id`, `kind`, `data`) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE `data` = VALUES(`data`)', { cid, 'creator', data })
+  return true
 end
 
 function Looks.save(src, head)
   if not Looks.mayEdit(src) then return false, 'done' end
   local clean = Look.clean(head)
   if not clean or not modelOf(src) then return false, 'failed' end
+  local wasCreating = creating(src)
   local ok, why = store().put(src, clean)
-  if ok then open[src] = nil end
-  return ok == true, why
+  if not ok then return false, why end
+  open[src] = nil
+  if wasCreating then MySQL.update.await('DELETE FROM `purefx_drafts` WHERE `char_id` = ? AND `kind` = ?', { Bridge.framework.getCharId(src), 'creator' }) end
+  return true
 end
 
 AddEventHandler('playerDropped', function() open[source] = nil end)
 
 Bridge.onReady(function()
   Bridge.ui.register('lookSave', { rate = 1000 }, Looks.save)
-  Bridge.ui.register('lookGet', { rate = 1000 }, function(src) return { head = Looks.get(src) or false, name = Bridge.framework.getName(src) } end)
+  Bridge.ui.register('lookDraft', { rate = 500 }, Looks.keepDraft)
+  Bridge.ui.register('lookGet', { rate = 1000 }, function(src)
+    return { head = Looks.get(src) or false, draft = creating(src) and Looks.draft(src) or false, name = Bridge.framework.getName(src) }
+  end)
   Bridge.ui.command('charface', { help = L('creator_command_help'), params = { { name = 'id', type = 'number', optional = true } } }, function(src, args)
     if src > 0 and not Bridge.framework.isAdmin(src) then return end
     local target = tonumber(args.id) or src

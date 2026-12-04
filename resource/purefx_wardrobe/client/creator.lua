@@ -35,7 +35,9 @@ function Creator.start(opts)
   local start = Ped.getHead(p)
   if not start then return false end
   Creator.open = true
-  session = { start = start, onSave = opts.onSave, onClose = opts.onClose, exit = opts.exit == true }
+  session = { start = start, onSave = opts.onSave, onClose = opts.onClose, exit = opts.exit == true, onDraft = opts.onDraft }
+  local draft = opts.draft
+  if draft then Ped.setHead(p, draft.head) end
   local pictures = portraits()
   Bridge.ui.clearPrompt()
   Bridge.ui.screen(true)
@@ -44,7 +46,7 @@ function Creator.start(opts)
   Camera.preset('face', 0.71)
   FreezeEntityPosition(p, true)
   ClearPedTasks(p)
-  SendNUIMessage({ action = 'creator', head = start, choices = Ped.headChoices(p), gender = g, split = opts.split == true, exit = session.exit,
+  SendNUIMessage({ action = 'creator', head = draft and draft.head or start, step = draft and draft.step or nil, choices = Ped.headChoices(p), gender = g, split = opts.split == true, exit = session.exit,
     name = opts.name or '', portraits = pictures, pictures = Config.Pictures, texts = Texts, lang = Config.Locale })
   return true
 end
@@ -65,6 +67,11 @@ end
 RegisterNUICallback('creatorLook', function(d, cb)
   cb({})
   if session and type(d) == 'table' and type(d.head) == 'table' then apply(d.head) end
+end)
+
+RegisterNUICallback('creatorDraft', function(d, cb)
+  cb({})
+  if session and session.onDraft and type(d) == 'table' and type(d.head) == 'table' then session.onDraft(d.head, d.step) end
 end)
 
 RegisterNUICallback('creatorSave', function(d, cb)
@@ -92,8 +99,11 @@ end)
 
 function Creator.edit(cancel, onClose)
   local info = Bridge.ui.call('lookGet')
+  info = type(info) == 'table' and info or {}
   return Creator.start({
-    split = Bridge.names.framework ~= 'whip', exit = cancel, name = type(info) == 'table' and info.name or '',
+    split = Bridge.names.framework ~= 'whip', exit = cancel, name = info.name or '',
+    draft = not cancel and type(info.draft) == 'table' and info.draft or nil,
+    onDraft = not cancel and function(head, step) Bridge.ui.call('lookDraft', head, step) end or nil,
     onSave = function(head) return Bridge.ui.call('lookSave', head) end,
     onClose = onClose,
   })
