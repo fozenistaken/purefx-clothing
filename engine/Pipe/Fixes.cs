@@ -271,10 +271,10 @@ namespace ArmFit.Pipe
                     touched.Add(t); continue;
                 }
                 bool exactOnly = !normal && t.Format is TextureFormat.D3DFMT_DXT5 or TextureFormat.D3DFMT_DXT3 && s.Compression is "balanced" or "small";
-                if (exactOnly && !badSides && !halvesBad && drop < t.Levels && Dxt1.From(t, drop, out _) is byte[] dxt1)
+                if (exactOnly && !badSides && !halvesBad && drop < t.Levels && Dxt1.From(t, drop, out int kept, out _) is byte[] dxt1)
                 {
                     int dw = Math.Max(1, t.Width >> drop), dh = Math.Max(1, t.Height >> drop);
-                    t.Format = TextureFormat.D3DFMT_DXT1; t.Width = (ushort)dw; t.Height = (ushort)dh; t.Levels = (byte)(t.Levels - drop);
+                    t.Format = TextureFormat.D3DFMT_DXT1; t.Width = (ushort)dw; t.Height = (ushort)dh; t.Levels = (byte)(kept - drop);
                     t.Stride = (ushort)Stride(t.Format, dw, dh); t.Data.FullData = dxt1;
                     if (needMips)
                     {

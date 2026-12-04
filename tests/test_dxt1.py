@@ -25,7 +25,7 @@ class LosslessDxt1(unittest.TestCase):
         shutil.copy(self.src, out)
         r = run_engine("texfix", 0, mode, out)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("2 textures changed", r.stdout)
+        self.assertIn("3 textures changed", r.stdout)
         r = subprocess.run([str(fixtures_exe()), "dxtcompare", str(self.src), str(out)], capture_output=True, text=True, timeout=120)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         return {t["name"]: t for t in map(json.loads, r.stdout.splitlines())}
@@ -38,10 +38,15 @@ class LosslessDxt1(unittest.TestCase):
                 self.assertEqual((t["to"], t["converted"], t["levels"], t["texels"], t["diff"]), ("D3DFMT_DXT1", True, 2, 80, 0), (mode, name))
                 self.assertEqual(t["bytesAfter"] * 2, t["bytesBefore"], (mode, name))
 
-    def test_alpha_in_use_decoder_dependent_or_not_whole_blocks_keeps_the_texture(self):
+    def test_levels_under_4x4_are_dropped_and_the_rest_moves_exactly(self):
+        for mode in ("balanced", "small"):
+            t = self.compare(mode)["under"]
+            self.assertEqual((t["to"], t["converted"], t["levels"], t["texels"], t["diff"], t["bytesAfter"]), ("D3DFMT_DXT1", True, 2, 80, 0, 32 + 8), mode)
+
+    def test_alpha_in_use_decoder_dependent_or_odd_sides_keeps_the_texture(self):
         for mode in ("balanced", "small"):
             found = self.compare(mode)
-            for name in ("alpha", "near", "under", "odd"):
+            for name in ("alpha", "near", "odd"):
                 t = found[name]
                 self.assertEqual((t["to"], t["converted"], t["bytesAfter"]), ("D3DFMT_DXT5", False, t["bytesBefore"]), (mode, name))
 

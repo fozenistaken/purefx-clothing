@@ -387,8 +387,8 @@ static class BlockTextures
                     if (converted)
                     {
                         added = n.Levels - o.Levels;
-                        if (added < 0 || n.Width != o.Width || n.Height != o.Height) diff = -1;
-                        else for (int l = 0; l < o.Levels; l++)
+                        if (n.Width != o.Width || n.Height != o.Height) diff = -1;
+                        else for (int l = 0; l < Math.Min(o.Levels, n.Levels); l++)
                         {
                             var a = Level(o, l, out int bw); var c = Level(n, l, out _);
                             int lw = Math.Max(1, o.Width >> l), lh = Math.Max(1, o.Height >> l);
@@ -397,15 +397,7 @@ static class BlockTextures
                         }
                     }
                     string why = null;
-                    if (!converted) why = Fixes.Protected.IsMatch(o.Name ?? "") ? "protected name" : Dxt1.From(o, 0, out var r) == null ? r : kept != null ? "the whole file was kept" : "normal map or block sides";
-                    if (why?.StartsWith("levels not stored") == true)
-                    {
-                        // the leading levels that are whole blocks alone: would they move exactly?
-                        int full = 0; while (full < o.Levels && Math.Min(o.Width >> full, o.Height >> full) >= 4 && (o.Width >> full) % 4 == 0 && (o.Height >> full) % 4 == 0) full++;
-                        int bytes = 0; for (int l = 0; l < full; l++) bytes += Fixes.MipBytes(o, l);
-                        var part = new CodeWalker.GameFiles.Texture { Format = o.Format, Width = o.Width, Height = o.Height, Levels = (byte)full, Data = new CodeWalker.GameFiles.TextureData { FullData = o.Data.FullData[..Math.Min(bytes, o.Data.FullData.Length)] } };
-                        why += Dxt1.From(part, 0, out var r2) == null ? $" ({r2} in the full levels too)" : " (the full levels would move exactly)";
-                    }
+                    if (!converted) why = Fixes.Protected.IsMatch(o.Name ?? "") ? "protected name" : Dxt1.From(o, 0, out _, out var r) == null ? r : kept != null ? "the whole file was kept" : "normal map or block sides";
                     rows.Add(new { name = o.Name, from = o.Format.ToString(), w = (int)o.Width, h = (int)o.Height, levels = (int)o.Levels, converted, diff, added, why, bytesBefore = o.Data.FullData.Length, bytesAfter = converted ? n.Data.FullData.Length : o.Data.FullData.Length });
                 }
             }
@@ -428,8 +420,8 @@ static class BlockTextures
             int diff = 0, texels = 0;
             if (converted)
             {
-                if (n.Levels != o.Levels || n.Width != o.Width || n.Height != o.Height) diff = -1;
-                else for (int l = 0; l < o.Levels; l++)
+                if (n.Levels > o.Levels || n.Width != o.Width || n.Height != o.Height) diff = -1;
+                else for (int l = 0; l < n.Levels; l++)
                 {
                     var a = Level(o, l, out int bw); var c = Level(n, l, out _);
                     int w = Math.Max(1, o.Width >> l), h = Math.Max(1, o.Height >> l);
