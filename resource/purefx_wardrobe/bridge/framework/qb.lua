@@ -1,6 +1,6 @@
 function Bridge.qbJob(job)
   if not job then return nil end
-  return { name = job.name, grade = job.grade and job.grade.level or 0, onDuty = job.onduty == true }
+  return { name = job.name, grade = job.grade and job.grade.level or 0, onDuty = job.onduty == true, boss = job.isboss == true }
 end
 
 function Bridge.qbName(p)

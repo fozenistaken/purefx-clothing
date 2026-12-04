@@ -13,6 +13,9 @@ local TABLES = {
   { 'purefx_outfits', [[CREATE TABLE IF NOT EXISTS `purefx_outfits` (
     `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY, `char_id` VARCHAR(64) NOT NULL, `job` VARCHAR(64) NOT NULL, `name` VARCHAR(160) NOT NULL,
     `model` VARCHAR(1) NOT NULL, `pieces` LONGTEXT NOT NULL, UNIQUE KEY `char_job_name` (`char_id`, `job`, `name`))]] },
+  { 'purefx_uniforms', [[CREATE TABLE IF NOT EXISTS `purefx_uniforms` (
+    `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY, `job` VARCHAR(64) NOT NULL, `name` VARCHAR(160) NOT NULL, `model` VARCHAR(1) NOT NULL,
+    `min_grade` INT NOT NULL DEFAULT 0, `pieces` LONGTEXT NOT NULL, KEY `job` (`job`))]] },
   { 'purefx_prices', [[CREATE TABLE IF NOT EXISTS `purefx_prices` (`key` VARCHAR(120) NOT NULL PRIMARY KEY, `price` INT NOT NULL)]] },
   { 'purefx_starter', [[CREATE TABLE IF NOT EXISTS `purefx_starter` (
     `char_id` VARCHAR(64) NOT NULL PRIMARY KEY, `outfit` LONGTEXT NOT NULL, `given` TINYINT NOT NULL DEFAULT 0)]] },
@@ -281,6 +284,30 @@ end
 
 function DB.outfitRename(id, name)
   MySQL.update.await('UPDATE `purefx_outfits` SET `name` = ? WHERE `id` = ?', { name, id })
+  return true
+end
+
+local function uniform(r)
+  return { id = r.id, job = r.job, name = r.name, model = r.model, minGrade = r.min_grade, pieces = json.decode(r.pieces) or {} }
+end
+
+function DB.uniforms(job)
+  local out = {}
+  for _, r in ipairs(MySQL.query.await('SELECT * FROM `purefx_uniforms` WHERE `job` = ? ORDER BY `id`', { job }) or {}) do out[#out + 1] = uniform(r) end
+  return out
+end
+
+function DB.uniform(id)
+  local r = MySQL.single.await('SELECT * FROM `purefx_uniforms` WHERE `id` = ?', { id })
+  return r and uniform(r) or nil
+end
+
+function DB.uniformAdd(job, name, model, minGrade, pieces)
+  return MySQL.insert.await('INSERT INTO `purefx_uniforms` (`job`, `name`, `model`, `min_grade`, `pieces`) VALUES (?, ?, ?, ?, ?)', { job, name, model, minGrade, json.encode(pieces) })
+end
+
+function DB.uniformDelete(id)
+  MySQL.update.await('DELETE FROM `purefx_uniforms` WHERE `id` = ?', { id })
   return true
 end
 

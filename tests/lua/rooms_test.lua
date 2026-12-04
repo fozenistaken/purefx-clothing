@@ -22,6 +22,7 @@ local function setup(config)
   local t = { e = e, db = F.db(e), inv = F.inventory(e), fw = F.framework(e), ui = F.ui(e) }
   e.Bridge = { framework = t.fw.impl, inventory = t.inv.impl, ui = t.ui.impl, onReady = function(fn) fn() end }
   e.load('server/worn.lua')
+  e.Audit = { add = function() end, admin = function() return 'boss' end }
   e.load('server/rooms.lua')
   function t.move(x, z) pos = H.vec(x, 0, z or 0) end
   function t.model(m) model = H.joaat(m) end
@@ -163,4 +164,34 @@ H.test('rename and delete', function()
   H.eq(t.db.outfits[1].name, 'C')
   H.ok(t.ui.call('roomDelete', 1, 1))
   H.eq(t.db.outfits[1], nil)
+end)
+
+H.test('boss uniforms: a boss saves what they wear for a lowest grade; the room offers it to that grade and up', function()
+  local t = setup()
+  H.eq({ t.ui.call('uniformSave', 1, 'Patrol', 2, look()) }, { false, 'not_boss' })
+  t.fw.jobs[1].boss = true
+  H.ok(t.ui.call('uniformSave', 1, 'Night shift', 2, look({ ['11'] = { 'pack_m1', 8, 1 } })))
+  H.ok(t.ui.call('uniformSave', 1, 'Chief', 5, look()))
+  H.eq({ t.ui.call('uniformSave', 1, '', 0, look()) }, { false, 'room_name', 30 })
+  H.eq({ t.ui.call('uniformSave', 1, 'Bad', 0, { x = 1 }) }, { false, 'room_invalid' })
+  local list = t.ui.call('uniforms', 1)
+  H.eq({ #list, list[1].name, list[1].minGrade, list[1].model }, { 2, 'Night shift', 2, 'm' })
+  H.eq(t.ui.call('room', 1).presets, { { name = 'Patrol' }, { name = 'Her', other = true }, { name = 'Night shift' } })
+  local worn = t.ui.call('roomPreset', 1, 3)
+  H.eq({ worn.name, worn.pieces['11'] }, { 'Night shift', { 'pack_m1', 8, 1 } })
+  H.eq({ t.ui.call('roomPreset', 1, 4) }, { false, 'room_notfound' })
+end)
+
+H.test('boss uniforms: only a boss of that job deletes one, and other jobs never see it', function()
+  local t = setup()
+  t.fw.jobs[1].boss = true
+  local id = t.ui.call('uniformSave', 1, 'Night shift', 0, look())
+  t.fw.jobs[1] = { name = 'fire', grade = 3, onDuty = true, boss = true }
+  H.eq({ t.ui.call('uniformDelete', 1, id) }, { false, 'room_notfound' })
+  H.eq(#t.ui.call('uniforms', 1), 0)
+  t.fw.jobs[1] = { name = 'police', grade = 3, onDuty = true }
+  H.eq({ t.ui.call('uniformDelete', 1, id) }, { false, 'not_boss' })
+  t.fw.jobs[1].boss = true
+  H.ok(t.ui.call('uniformDelete', 1, id))
+  H.eq(#t.ui.call('uniforms', 1), 0)
 end)

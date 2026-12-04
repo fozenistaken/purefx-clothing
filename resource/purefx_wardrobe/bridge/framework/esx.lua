@@ -2,7 +2,7 @@ local ACCOUNT = { cash = 'money' }
 local ADD_SAVED = 'UPDATE `users` SET `accounts` = JSON_SET(`accounts`, ?, COALESCE(JSON_EXTRACT(`accounts`, ?), 0) + ?) WHERE `identifier` = ?'
 
 local function jobOf(job)
-  return job and { name = job.name, grade = job.grade or 0, onDuty = job.onDuty ~= false } or nil
+  return job and { name = job.name, grade = job.grade or 0, onDuty = job.onDuty ~= false, boss = job.grade_name == 'boss' } or nil
 end
 
 Bridge.define('framework', 'esx', {
