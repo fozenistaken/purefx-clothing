@@ -214,6 +214,15 @@ Config.Shops = {
     blip = { sprite = 61, colour = 0, scale = 0.7 },
     places = {},
   },
+  -- tattoo prices: percent = share of the game's own shop price (data/tattoos.json, made by Export), 0-1000;
+  -- remove = price to remove one. max = most tattoos one character wears, 1-200: other players may not see them all
+  -- past the game's sync limit, which is not known; lower it if tattoos go missing for others. Example: max = 50
+  tattoo = {
+    prices = { percent = 10, remove = 250 },
+    max = 50,
+    blip = { sprite = 75, colour = 0, scale = 0.7 },
+    places = {},
+  },
 }
 
 -- the Hide hair button of the inventory and the clothing screen: the hair style shown while hair is hidden, per body

@@ -27,7 +27,7 @@ local function server(opts)
       end
     end }
   end
-  local e = H.new({ globals = {
+  local e = H.new({ files = { ['data/tattoos.json'] = opts.catalog or '{"version":1,"tattoos":[{"collection":"ink_overlays","name":"Ink_M_Arm","zone":"ZONE_LEFT_ARM","type":"tattoo","gender":"m","label":"INK_1","cost":5000},{"collection":"ink_overlays","name":"Ink_F_Back","zone":"ZONE_TORSO","type":"tattoo","gender":"f","label":"INK_2","cost":3000},{"collection":"ink_overlays","name":"Ink_Any","zone":"ZONE_HEAD","type":"tattoo","gender":"","label":"INK_3","cost":1000},{"collection":"ink_overlays","name":"Ink_Award","zone":"ZONE_HEAD","type":"tattoo","gender":"","cost":0},{"collection":"ink_overlays","name":"Ink_Badge","zone":"ZONE_TORSO","type":"badge","gender":"","cost":0}]}' }, globals = {
     MySQL = { single = q('single'), update = q('update'), insert = q('insert') },
     GetPlayerPed = function(src) return src end,
     GetEntityModel = function() return H.joaat('mp_m_freemode_01') end,
@@ -36,6 +36,7 @@ local function server(opts)
   e.Config = { Locale = 'en', PayWith = { 'cash', 'bank' }, Shops = {
     barber = { prices = { hair = 40, hairColour = 30, eyebrows = 15, beard = 20, chestHair = 15, makeup = 25 }, places = {} },
     surgeon = { prices = { nose = 500, eyebrows = 300, cheeks = 400, eyes_mouth = 400, jaw = 500, chin = 400, neck = 300 }, places = {} },
+    tattoo = { prices = { percent = 10, remove = 250 }, max = 3, places = {} },
   } }
   e.load('shared/locale.lua')
   e.load('shared/look.lua')
@@ -62,6 +63,7 @@ local function server(opts)
   e.Live = { shops = function(kind)
     if kind == 'barber' then return { { id = 'b1', coords = H.vec(0, 0, 0), radius = 3.0, prices = { hair = 60 } } } end
     if kind == 'surgeon' then return { { id = 's1', coords = H.vec(100, 0, 0), radius = 3.0 } } end
+    if kind == 'tattoo' then return { { id = 't1', coords = H.vec(200, 0, 0), radius = 3.0, prices = { remove = 100 } } } end
     return {}
   end }
   e.load('server/guard.lua')
@@ -183,4 +185,54 @@ H.test('shops client: opens the creator in shop mode; pay sends the account, can
   answer = false
   H.eq(e.Shops.open('barber'), false)
   H.eq(notes[2], { 'error', 'shop_far' })
+end)
+
+local function ink(n, zone) return { collection = 'ink_overlays', name = n, zone = zone or '' } end
+
+H.test('tattoos: each new tattoo costs its game price share, each removal the place price, and the zone comes from the list', function()
+  local e, w, call = server()
+  w.pos = H.vec(200, 0, 0)
+  local saved = head(e)
+  saved.tattoos = { ink('Old_Tat', 'ZONE_TORSO') }
+  w.skin = e.json.encode(saved)
+  local info = call('shopOpen', 5, 'tattoo')
+  H.eq({ info.prices.percent, info.prices.remove, info.max, info.tattoos[1].name }, { 10, 100, 3, 'Old_Tat' })
+  local to = head(e)
+  to.tattoos = { ink('Ink_M_Arm'), ink('Ink_Any') }
+  H.eq({ call('shopPay', 5, 'tattoo', to, 'cash') }, { true, 500 + 100 + 100 })
+  local skin = e.json.decode(w.skin)
+  H.eq({ skin.tattoos.ZONE_LEFT_ARM[1].hashMale, skin.tattoos.ZONE_HEAD[1].name, skin.tattoos.ZONE_TORSO, skin.hair.style }, { 'Ink_M_Arm', 'Ink_Any', nil, 4 })
+  H.eq({ call('shopPay', 5, 'tattoo', to, 'cash') }, { true, 0 })
+end)
+
+H.test('tattoos: one not in the list, of the other body, a badge, or past the most is refused and nothing is charged', function()
+  local e, w, call = server()
+  w.pos = H.vec(200, 0, 0)
+  for _, list in ipairs({ { ink('Made_Up') }, { ink('Ink_F_Back') }, { ink('Ink_Badge') }, { ink('Ink_Award') } }) do
+    local to = head(e)
+    to.tattoos = list
+    H.eq({ call('shopPay', 5, 'tattoo', to, 'cash') }, { false, 'tattoo' })
+  end
+  local to = head(e)
+  to.tattoos = { ink('Ink_M_Arm'), ink('Ink_Any'), ink('A_1'), ink('A_2') }
+  H.eq({ call('shopPay', 5, 'tattoo', to, 'cash') }, { false, 'tattoo_max' })
+  H.eq(#w.charged, 0)
+end)
+
+H.test('tattoo client: the parlour lists only shop tattoos of this body with their names and prices, and opens on the worn ones', function()
+  local started
+  local e = H.new({ side = 'client', files = { ['data/tattoos.json'] = '{"tattoos":[{"collection":"c","name":"Ink_M","zone":"ZONE_TORSO","type":"tattoo","gender":"m","label":"L1","cost":5000},{"collection":"c","name":"Ink_F","zone":"ZONE_TORSO","type":"tattoo","gender":"f","label":"L2","cost":10},{"collection":"c","name":"Award","zone":"ZONE_HEAD","type":"tattoo","gender":"","cost":0},{"collection":"c","name":"FM_M_Hair_001","zone":"ZONE_HEAD","type":"tattoo","gender":"m","label":"L3","cost":1},{"collection":"c","name":"Badge","zone":"ZONE_TORSO","type":"badge","gender":"","label":"L4","cost":1}]}' },
+    globals = { PlayerPedId = function() return 1 end, IsPedInAnyVehicle = function() return false end, GetLabelText = function(k) return k == 'L1' and 'Skull' or 'NULL' end } })
+  e.Config = { Locale = 'en', Shops = { barber = { places = {} }, surgeon = { places = {} }, tattoo = { places = {} } } }
+  e.load('shared/locale.lua')
+  e.load('shared/look.lua')
+  local worn = { { collection = 'c', name = 'Old', zone = 'ZONE_TORSO' } }
+  e.Bridge = { onReady = function() end, ui = { call = function(n) if n == 'shopOpen' then return { draft = false, prices = { percent = 10, remove = 250 }, pay = { 'cash' }, tattoos = worn, max = 50 } end end, notify = function() end } }
+  e.Menu = { isOpen = function() return false end }
+  e.Ped = { gender = function() return 'm' end }
+  e.Creator = { open = false, start = function(o) started = o return true end }
+  e.load('client/shops.lua')
+  H.ok(e.Shops.open('tattoo'))
+  H.eq({ started.tattoos, started.shop.remove, started.shop.max, started.shop.services }, { worn, 250, 50, nil })
+  H.eq(started.shop.catalogue, { { c = 'c', n = 'Ink_M', z = 'ZONE_TORSO', l = 'Skull', p = 500 } })
 end)

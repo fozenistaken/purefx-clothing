@@ -367,7 +367,7 @@ local function cleanShop(kind)
     if not out or d.prices == nil then return out end
     if type(d.prices) ~= 'table' then return nil end
     local known = {}
-    for _, s in ipairs(Look.SHOPS[kind]) do known[s.key] = true end
+    for _, key in ipairs(Look.priceKeys(kind)) do known[key] = true end
     out.prices = {}
     for key, v in pairs(d.prices) do
       out.prices[key] = known[key] and Pieces.whole(v, 0, MAX_PRICE) or nil
@@ -379,7 +379,7 @@ end
 
 definePlace('store', 'Store', cleanStore, Live.stores)
 definePlace('room', 'Room', cleanRoom, Live.rooms)
-for _, kind in ipairs({ 'barber', 'surgeon' }) do
+for _, kind in ipairs({ 'barber', 'surgeon', 'tattoo' }) do
   local name = kind:sub(1, 1):upper() .. kind:sub(2)
   local function list(all) return Live.shops(kind, all) end
   define('get' .. name .. 's', 1, 'read', list)
@@ -388,9 +388,9 @@ end
 
 define('getShopServices', 0, 'read', function()
   local out = {}
-  for kind, list in pairs(Look.SHOPS) do
+  for kind in pairs(Look.SHOPS) do
     out[kind] = { services = {}, blip = Config.Shops[kind].blip }
-    for i, s in ipairs(list) do out[kind].services[i] = { key = s.key, price = Config.Shops[kind].prices[s.key] or 0 } end
+    for i, key in ipairs(Look.priceKeys(kind)) do out[kind].services[i] = { key = key, price = Config.Shops[kind].prices[key] or 0 } end
   end
   return out
 end)

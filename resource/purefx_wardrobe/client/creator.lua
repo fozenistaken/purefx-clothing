@@ -34,6 +34,7 @@ function Creator.start(opts)
   if not g then return false end
   local start = Ped.getHead(p)
   if not start then return false end
+  start.tattoos = opts.tattoos
   Creator.open = true
   Hair.pause(true)
   session = { start = start, onSave = opts.onSave, onClose = opts.onClose, exit = opts.exit == true, onDraft = opts.onDraft }

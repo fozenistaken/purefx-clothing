@@ -3,9 +3,12 @@ local REACH = 4.0
 local STEPS = {
   barber = { 'hair', hair = true, details = true },
   surgeon = { 'face', face = true },
+  tattoo = { 'tattoos', tattoos = true },
 }
 
 Shops = {}
+
+local catalogue
 
 local function placeNear(src, kind)
   if not STEPS[kind] then return nil end
@@ -17,10 +20,53 @@ end
 
 function Shops.prices(kind, place)
   local out = {}
-  for _, s in ipairs(Look.SHOPS[kind]) do
-    out[s.key] = place.prices and place.prices[s.key] or Config.Shops[kind].prices[s.key] or 0
+  for _, key in ipairs(Look.priceKeys(kind)) do
+    out[key] = place.prices and place.prices[key] or Config.Shops[kind].prices[key] or 0
   end
   return out
+end
+
+local function tattooList()
+  if catalogue then return catalogue end
+  catalogue = {}
+  local ok, d = pcall(json.decode, LoadResourceFile(RES, 'data/tattoos.json') or '')
+  for _, t in ipairs(ok and type(d) == 'table' and type(d.tattoos) == 'table' and d.tattoos or {}) do
+    if t.type == 'tattoo' and type(t.collection) == 'string' and type(t.name) == 'string' then catalogue[Look.tattooKey(t)] = t end
+  end
+  return catalogue
+end
+
+local function bodyOf(src) return GetEntityModel(GetPlayerPed(src)) == `mp_f_freemode_01` and 'f' or 'm' end
+
+local function tattooCost(src, prices, from, to)
+  local now, had, list, g, total = {}, {}, tattooList(), bodyOf(src), 0
+  if #to.tattoos > Config.Shops.tattoo.max and #to.tattoos > #from.tattoos then return nil, 'tattoo_max' end
+  for _, t in ipairs(from.tattoos) do had[Look.tattooKey(t)] = true end
+  for _, t in ipairs(to.tattoos) do
+    local key, known = Look.tattooKey(t), list[Look.tattooKey(t)]
+    now[key] = true
+    if not had[key] then
+      if not known or not known.label or (known.gender ~= '' and known.gender ~= g) then return nil, 'tattoo' end
+      total = total + math.floor((tonumber(known.cost) or 0) * prices.percent / 100 + 0.5)
+    end
+    if known then t.zone = known.zone end
+  end
+  for _, t in ipairs(from.tattoos) do
+    if not now[Look.tattooKey(t)] then total = total + prices.remove end
+  end
+  return total
+end
+
+local function quote(src, kind, place, from, to)
+  local prices, list = Shops.prices(kind, place), Look.changed(kind, from, to)
+  if kind == 'tattoo' then
+    from.tattoos, to.tattoos = from.tattoos or {}, to.tattoos or {}
+    local total, why = tattooCost(src, prices, from, to)
+    return list, total, why
+  end
+  local total = 0
+  for _, key in ipairs(list) do total = total + prices[key] end
+  return list, total
 end
 
 local function accountAllowed(account)
@@ -33,8 +79,10 @@ end
 local function open(src, kind)
   local place = placeNear(src, kind)
   if not place then return false, 'far' end
-  if not Looks.get(src) then return false, 'failed' end
-  return { draft = Drafts.get(src, kind, STEPS[kind]) or false, prices = Shops.prices(kind, place), pay = Config.PayWith }
+  local saved = Looks.get(src)
+  if not saved then return false, 'failed' end
+  return { draft = Drafts.get(src, kind, STEPS[kind]) or false, prices = Shops.prices(kind, place), pay = Config.PayWith,
+    tattoos = kind == 'tattoo' and (saved.tattoos or {}) or nil, max = kind == 'tattoo' and Config.Shops.tattoo.max or nil }
 end
 
 local function keep(src, kind, head, step)
@@ -49,8 +97,8 @@ local function pay(src, kind, head, account)
   if not charId or not place then return false, 'far' end
   local to, from = Look.clean(head), Looks.get(src)
   if not to or not from then return false, 'failed' end
-  local prices, total, list = Shops.prices(kind, place), 0, Look.changed(kind, from, to)
-  for _, key in ipairs(list) do total = total + prices[key] end
+  local list, total, why = quote(src, kind, place, from, to)
+  if not total then return false, why end
   if #list == 0 then
     Drafts.drop(src, kind)
     return true, 0

@@ -567,5 +567,22 @@
   "creator_price": "$%s",
   "creator_nothing": "Değişiklik yok",
   "screen_hide_hair": "Saçı gizle",
-  "inv_hide_hair": "Saçı gizle"
+  "inv_hide_hair": "Saçı gizle",
+  "creator_shop_tattoo": "Dövme salonu",
+  "creator_tattoos": "Dövmeler",
+  "creator_removal": "%s kaldırma",
+  "creator_tattoo_max": "Daha fazla dövmeye yer yok",
+  "creator_z_ZONE_TORSO": "Gövde",
+  "creator_z_ZONE_HEAD": "Baş",
+  "creator_z_ZONE_LEFT_ARM": "Sol kol",
+  "creator_z_ZONE_RIGHT_ARM": "Sağ kol",
+  "creator_z_ZONE_LEFT_LEG": "Sol bacak",
+  "creator_z_ZONE_RIGHT_LEG": "Sağ bacak",
+  "creator_svc_tattoo_percent": "Fiyat (oyun fiyatının yüzdesi)",
+  "creator_svc_tattoo_remove": "Kaldırma",
+  "adm_tattoos": "Dövme salonları",
+  "tattoo": "Dövme salonu",
+  "adm_do_settattoo": "%s dövme salonu ayarlandı",
+  "adm_do_removetattoo": "%s dövme salonu kaldırıldı",
+  "adm_do_resettattoo": "%s dövme salonu ayar dosyasına döndü"
 }
