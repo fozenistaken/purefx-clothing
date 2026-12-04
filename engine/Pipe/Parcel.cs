@@ -17,10 +17,7 @@ namespace ArmFit.Pipe
         /// <summary>How many parts a resource of `bytes` needs at `partBytes` each (1 = leave it whole).</summary>
         public static int PartsFor(long bytes, long partBytes) => partBytes <= 0 || bytes <= partBytes ? 1 : (int)Math.Ceiling(bytes / (double)partBytes);
 
-        /// <summary>Splits `dir` into parts of at most `partBytes` (as far as single files allow). Returns the resource folders
-        /// in the order the server must start them: `dir` first, then its parts. Parts left from an earlier run are
-        /// removed first.</summary>
-        public static List<string> Split(string dir, long partBytes, Action<string, string> flag, IReadOnlyDictionary<string, List<string>> locked = null)
+        public static void Join(string dir)
         {
             var name = Path.GetFileName(dir.TrimEnd('\\', '/')); var parent = Path.GetDirectoryName(dir.TrimEnd('\\', '/'));
             // parts from an earlier run go back into the resource first (their files are its files)
@@ -37,6 +34,15 @@ namespace ArmFit.Pipe
                     }
                 Directory.Delete(old, true);
             }
+        }
+
+        /// <summary>Splits `dir` into parts of at most `partBytes` (as far as single files allow). Returns the resource folders
+        /// in the order the server must start them: `dir` first, then its parts. Parts left from an earlier run are
+        /// removed first.</summary>
+        public static List<string> Split(string dir, long partBytes, Action<string, string> flag, IReadOnlyDictionary<string, List<string>> locked = null)
+        {
+            var name = Path.GetFileName(dir.TrimEnd('\\', '/')); var parent = Path.GetDirectoryName(dir.TrimEnd('\\', '/'));
+            Join(dir);
             var made = new List<string> { dir };
             long total = Size(dir);
             if (partBytes <= 0 || (total <= partBytes && !(locked?.Keys.Any(k => k != "1") == true))) return made;

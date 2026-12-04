@@ -1480,6 +1480,7 @@ switch (args[0])
         bool panel = Environment.GetEnvironmentVariable("TEEFIT_NOTRIM") == "1";
         foreach (var job in jobs.RootElement.EnumerateArray())
         {
+            Pause.Point();
             string key = job.GetProperty("topKey").GetString(); if (key[0] != g) continue;
             if (!tops.TryGetValue(key, out var tr) || tr.File == null) { Console.WriteLine($"{key}: no top mesh"); continue; }
             var tee = WebExport.LoadMesh(job.GetProperty("tee").GetString());
@@ -1586,6 +1587,7 @@ switch (args[0])
         var tops = Catalog.Tops(g).ToDictionary(t => t.Key);
         foreach (var job in jobs.RootElement.EnumerateArray())
         {
+            Pause.Point();
             string key = job.GetProperty("topKey").GetString(); if (key[0] != g) continue;
             if (!tops.TryGetValue(key, out var tr) || tr.File == null) { Console.WriteLine($"{key}: no top mesh"); continue; }
             string armSpec = job.GetProperty("arm").GetString();
@@ -1772,6 +1774,20 @@ switch (args[0])
         // map.json: [{c, l, coll, i, tex, d, keepHands}] per source glove (c lower-case collection, "" = base game; d = design number;
         // keepHands: a one-hand glove, a flush layer worn over the arm's own hands, no arm swap).
         bool dry = args.Contains("--dry"); int layoutAt = Array.IndexOf(args, "--layout");
+        string inDir = args[4], outDir = args[5], work = outDir.TrimEnd('\\', '/') + ".work", jdir = outDir.TrimEnd('\\', '/') + ".resume";
+        var jkey = ArmFit.Pipe.Journal.Key(string.Join("\n", args.Concat(Environment.GetEnvironmentVariables().Keys.Cast<string>().Where(k => k.StartsWith("GLOVE_")).Order().Select(k => $"{k}={Environment.GetEnvironmentVariable(k)}"))),
+            new[] { inDir, args[2], args[3], layoutAt > 0 ? args[layoutAt + 1] : null, Path.Combine(args[1], "GTA5.exe"), Path.Combine(args[1], "update", "update.rpf") });
+        var j = dry ? null : ArmFit.Pipe.Journal.Open(jdir, jkey, work, outDir);
+        if (j?.Passed("swapped") == true)
+        {
+            if (File.Exists(args[6]))
+            {
+                foreach (var e in j.Lines("design").Where(e => e.N[2] == 1)) Console.WriteLine($"design skipped: {e.Text[2]}: {e.Text[1]}");
+                Console.WriteLine($"gloves: {outDir} is up to date");
+                break;
+            }
+            j.Close(); j = ArmFit.Pipe.Journal.Open(jdir, jkey, work, outDir);
+        }
         var g = ArmFit.Pipe.GameFiles.Open(args[1]);
         var items = System.Text.Json.JsonDocument.Parse(File.ReadAllText(args[2])).RootElement.GetProperty("items").EnumerateArray()
             .Where(e => e.GetProperty("glove").GetBoolean()).Select(e => (c: e.GetProperty("coll").GetString().ToLowerInvariant(), l: e.GetProperty("li").GetInt32(), b: e.GetProperty("base").GetInt32())).ToList();
@@ -1812,14 +1828,14 @@ switch (args[0])
         var designs = rows.Select(r => r.key).Distinct().ToList();
         Console.WriteLine($"{rows.Count} gloves, {designs.Count} designs");
         if (dry) break;
-        string inDir = args[4], outDir = args[5];
-        if (Directory.Exists(outDir)) Directory.Delete(outDir, true);
         foreach (var f in Directory.GetFiles(inDir, "*", SearchOption.AllDirectories))
         {
             var rel = Path.GetRelativePath(inDir, f); if (System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(f), @"\^uppr_", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) continue;   // the old glove arm models
-            var t = Path.Combine(outDir, rel); Directory.CreateDirectory(Path.GetDirectoryName(t)); SafeFile.Copy(f, t);
+            var t = Path.Combine(work, rel); if (j.Resumed && File.Exists(t)) continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(t)); SafeFile.Copy(f, t);
         }
-        var stream = Path.Combine(outDir, "stream");
+        var stream = Path.Combine(work, "stream");
+        var built = j.Done("design");
         var colls = Directory.GetFiles(stream, "*.ymt").Select(f => Path.GetFileNameWithoutExtension(f).Replace(ped + "_", "")).OrderBy(x => x).ToList();
         var texCounts = colls.ToDictionary(c => c, c => new List<int>()); var where = new Dictionary<string, (string coll, int i, int nt)>(); var keeps = new HashSet<string>();
         int half = (designs.Count + colls.Count - 1) / colls.Count, done = 0;
@@ -1835,22 +1851,37 @@ switch (args[0])
             bool has = known.TryGetValue(GloveId(r.key), out var was);
             var (coll, i) = has ? (was.place.Collection, was.place.Index) : slots.Locked ? slots.Next() : (colls[Math.Min(colls.Count - 1, done / half)], texCounts[colls[Math.Min(colls.Count - 1, done / half)]].Count);
             var sb = $"{ped}_{coll}";
-            var (gd, ge) = g.Load(r.folder, r.ydd); var (bd, be) = BaseArm(r.b);
-            CodeWalker.GameFiles.Texture Tx(string folder, string file) { var (td0, te0) = g.Load(folder, file); var yt = new CodeWalker.GameFiles.YtdFile(); yt.Load(td0, te0); return yt.TextureDict?.Textures?.data_items?.FirstOrDefault(); }
-            var gTex = Tx(r.folder, r.texs[0].f);
-            var skinFile = g.Files(Folder("")).FirstOrDefault(f => f.StartsWith($"uppr_diff_{r.b:000}_a_", StringComparison.OrdinalIgnoreCase)) ?? g.Files(Folder("")).First(f => f.StartsWith("uppr_diff_000_a_", StringComparison.OrdinalIgnoreCase));
-            // GLOVE_V2=1 (women: always, unless 0): the glove's whole hand, for arms without hands (the arm swap); else the flush layer
-            bool v2 = (Environment.GetEnvironmentVariable("GLOVE_V2") ?? (who == 'f' ? "1" : "")) == "1", keepHands = false; string info = null;
-            var bytes = v2 ? ArmFit.Pipe.GloveLayer2.Build(gd, ge, bd, be, ArmFit.Pipe.Nd.Env("GLOVE_CUT", 0.008), out info, gTex, Tx(Folder(""), skinFile)) : null;
-            if (!v2) bytes = ArmFit.Pipe.GloveLayer.BuildChecked(gd, ge, bd, be, (float)ArmFit.Pipe.Nd.Env("GLOVE_PUFF", 0.001), out info, gTex, Tx(Folder(""), skinFile));
-            else keepHands = ArmFit.Pipe.GloveLayer2.OneHand;
-            if (bytes == null) { Console.WriteLine($"design skipped: {r.c}:{r.l}: {info}"); where[r.key] = ("", -1, 0); continue; }
-            SafeFile.WriteAllBytes(Path.Combine(stream, $"{sb}^decl_{i:000}_u.ydd"), bytes);
-            foreach (var (f, m) in r.texs)
+            bool keepHands = false; string info = null;
+            Pause.Point();
+            if (built.TryGetValue(r.key, out var was2) && was2.Text[0] == coll && was2.N[0] == i)
             {
-                var (td, te) = g.Load(r.folder, f);
-                var raw = te is CodeWalker.GameFiles.RpfResourceFileEntry re ? CodeWalker.GameFiles.ResourceBuilder.AddResourceHeader(re, CodeWalker.GameFiles.ResourceBuilder.Compress(td)) : td;
-                SafeFile.WriteAllBytes(Path.Combine(stream, $"{sb}^decl_diff_{i:000}_{m.Groups[1].Value.ToLowerInvariant()}_uni.ytd"), raw);
+                info = was2.Text[1]; keepHands = was2.N[1] == 1;
+                if (was2.N[2] == 1) { Console.WriteLine($"design skipped: {r.c}:{r.l}: {info}"); where[r.key] = ("", -1, 0); continue; }
+            }
+            else
+            {
+                var (gd, ge) = g.Load(r.folder, r.ydd); var (bd, be) = BaseArm(r.b);
+                CodeWalker.GameFiles.Texture Tx(string folder, string file) { var (td0, te0) = g.Load(folder, file); var yt = new CodeWalker.GameFiles.YtdFile(); yt.Load(td0, te0); return yt.TextureDict?.Textures?.data_items?.FirstOrDefault(); }
+                var gTex = Tx(r.folder, r.texs[0].f);
+                var skinFile = g.Files(Folder("")).FirstOrDefault(f => f.StartsWith($"uppr_diff_{r.b:000}_a_", StringComparison.OrdinalIgnoreCase)) ?? g.Files(Folder("")).First(f => f.StartsWith("uppr_diff_000_a_", StringComparison.OrdinalIgnoreCase));
+                // GLOVE_V2=1 (women: always, unless 0): the glove's whole hand, for arms without hands (the arm swap); else the flush layer
+                bool v2 = (Environment.GetEnvironmentVariable("GLOVE_V2") ?? (who == 'f' ? "1" : "")) == "1";
+                var bytes = v2 ? ArmFit.Pipe.GloveLayer2.Build(gd, ge, bd, be, ArmFit.Pipe.Nd.Env("GLOVE_CUT", 0.008), out info, gTex, Tx(Folder(""), skinFile)) : null;
+                if (!v2) bytes = ArmFit.Pipe.GloveLayer.BuildChecked(gd, ge, bd, be, (float)ArmFit.Pipe.Nd.Env("GLOVE_PUFF", 0.001), out info, gTex, Tx(Folder(""), skinFile));
+                else keepHands = ArmFit.Pipe.GloveLayer2.OneHand;
+                var entry = new ArmFit.Pipe.Journal.Entry { Id = r.key, N = new long[] { i, keepHands ? 1 : 0, bytes == null ? 1 : 0 }, Text = new[] { coll, info, $"{r.c}:{r.l}" } };
+                if (bytes == null) { j.Record("design", entry); Console.WriteLine($"design skipped: {r.c}:{r.l}: {info}"); where[r.key] = ("", -1, 0); continue; }
+                var written = new List<string> { Path.Combine(stream, $"{sb}^decl_{i:000}_u.ydd") };
+                SafeFile.WriteAllBytes(written[0], bytes);
+                foreach (var (f, m) in r.texs)
+                {
+                    var (td, te) = g.Load(r.folder, f);
+                    var raw = te is CodeWalker.GameFiles.RpfResourceFileEntry re ? CodeWalker.GameFiles.ResourceBuilder.AddResourceHeader(re, CodeWalker.GameFiles.ResourceBuilder.Compress(td)) : td;
+                    written.Add(Path.Combine(stream, $"{sb}^decl_diff_{i:000}_{m.Groups[1].Value.ToLowerInvariant()}_uni.ytd"));
+                    SafeFile.WriteAllBytes(written[^1], raw);
+                }
+                foreach (var w in written) ArmFit.Pipe.Journal.Durable(w);
+                j.Record("design", entry);
             }
             int nt = r.texs.Select(x => x.m.Groups[1].Value.ToLowerInvariant()).Distinct().Count();
             slots.At(GloveId(r.key), coll, i, new[] { r.key });
@@ -1874,6 +1905,7 @@ switch (args[0])
         if (layoutAt > 0) { var fit = new ArmFit.Pipe.FitPart(); fit.Take(slots.Part()); new ArmFit.Pipe.Layout { Fit = fit }.Save(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[6])), "layout.json")); }
         var dIdx = designs.Select((k, n) => (k, n)).ToDictionary(x => x.k, x => x.n);
         SafeFile.WriteAllText(args[6], System.Text.Json.JsonSerializer.Serialize(rows.Where(r => where[r.key].i >= 0).Select(r => new Dictionary<string, object> { ["c"] = r.c, ["l"] = r.l, ["coll"] = where[r.key].coll, ["i"] = where[r.key].i, ["tex"] = where[r.key].nt, ["d"] = dIdx[r.key], ["b"] = r.b, ["keepHands"] = keeps.Contains(r.key) })));
+        j.Swap(work, outDir);
         break;
     }
     case "handdiff":
@@ -2427,6 +2459,7 @@ switch (args[0])
         using var jobs = System.Text.Json.JsonDocument.Parse(File.ReadAllText(args[3]));
         foreach (var job in jobs.RootElement.EnumerateArray())
         {
+            Pause.Point();
             string key = job.GetProperty("topKey").GetString(); if (key[0] != g) continue;
             if (!tops.TryGetValue(key, out var tr) || tr.File == null) { Console.WriteLine($"{key}: no top mesh"); continue; }
             var topM = SkinMesh.Load(tr.File);
@@ -2765,6 +2798,7 @@ switch (args[0])
             .Where(e => e.GetProperty("gender").GetString() == g.ToString()).Select(e => e.GetProperty("topKey").GetString()).ToList();
         foreach (var key in keys)
         {
+            Pause.Point();
             var nm = key.Replace(":", "_");
             var tf = Path.Combine(args[4], $"top_{nm}.bin");
             if (!File.Exists(tf)) { Console.WriteLine($"{key}: mesh missing"); continue; }
@@ -2894,6 +2928,7 @@ switch (args[0])
         using var w = new StreamWriter(args[6], false);
         foreach (var key in keys)
         {
+            Pause.Point();
             var nm = key.Replace(":", "_");
             // armPrefix "file:<path>" scores one fixed arm mesh (e.g. hands only) against every top
             var tf = Path.Combine(args[4], $"top_{nm}.bin");

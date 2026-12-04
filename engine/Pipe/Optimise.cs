@@ -61,6 +61,7 @@ namespace ArmFit.Pipe
             var prog = new Progress(C.Out); prog.Stage("reading");
 
             var res = Packs.Read(C.Packs, Flag);
+            var j = new Journal(Path.Combine(C.Out, "_resume"), Journal.Key(File.ReadAllText(args[1]), C.Packs.Append(C.Layout)));
             var colls = res.SelectMany(r => r.Collections).ToList();
             Console.WriteLine($"optimise: {res.Count} resource{(res.Count == 1 ? "" : "s")}, {colls.Count} collections, {colls.Sum(c => c.Files.Count)} clothing files");
             foreach (var c in colls) Packs.Check(c, Flag);
@@ -88,12 +89,7 @@ namespace ArmFit.Pipe
             // asset checks: oversized files, textures, geometry the game draws only partly
             var files = C.CheckFiles ? colls.SelectMany(c => c.Files.Select(f => (c, f))).ToList() : new();
             prog.Plan("check", files.Count); prog.Stage("checking files");
-            Nd.ParallelFor(files.Count, i =>
-            {
-                var (c, f) = files[i]; prog.Start("check");
-                try { CheckFile(c, f, C, Flag); } catch (Exception e) { Flag($"{c.Name}:{Path.GetFileName(f)}", "not readable: " + e.Message); }
-                prog.Done("check");
-            });
+            Checks(j, "check", files, C, prog, Flag);
 
             if (C.Analyse)
             {
@@ -121,6 +117,7 @@ namespace ArmFit.Pipe
                 SafeFile.WriteAllText(Path.Combine(C.Out, "analyse.json"), JsonSerializer.Serialize(summary, new JsonSerializerOptions { WriteIndented = true }));
                 SafeFile.WriteAllText(Path.Combine(C.Out, "flags.json"), JsonSerializer.Serialize(all, new JsonSerializerOptions { WriteIndented = true }));
                 prog.Stage("done");
+                j.Close();
                 Console.WriteLine($"analyse: {all.Count} flags, summary in {Path.Combine(C.Out, "analyse.json")}");
                 return 0;
             }
@@ -132,59 +129,74 @@ namespace ArmFit.Pipe
                 // collections, file names and numbers unchanged) and the same fixes applied to the copies
                 List<string> outDirs; Dictionary<string, Combine.Placement> place = null; string dir = null;
                 var prints = string.IsNullOrEmpty(C.Layout) ? null : ArmFit.Pipe.Layout.Prints(C.Packs.Where(Directory.Exists));
-                if (C.Combine)
+                outDirs = C.Combine ? new() { Path.Combine(C.Out, C.OutName) } : res.Select(r => Path.Combine(C.Out, r.Name)).ToList();
+                bool resume = j.Resumed;
+                if (resume) { foreach (var d in outDirs.Where(Directory.Exists)) Parcel.Join(d); Leftovers(C.Out); }
+                var combined = new ConcurrentQueue<(string key, string reason)>();
+                while (true)
                 {
-                    prog.Stage("combining");
-                    dir = Path.Combine(C.Out, C.OutName);
-                    place = Combine.Run(res, dir, new Combine.Options { OutName = C.OutName, MaxPerCollection = C.MaxPerCollection, PerSlot = C.PerSlot, Locked = ArmFit.Pipe.Layout.Load(C.Layout), Prints = prints }, Flag);
-                    outDirs = new() { dir };
-                }
-                else
-                {
-                    prog.Stage("copying");
-                    outDirs = new();
-                    foreach (var r in res)
+                    int copied = 0; combined.Clear();
+                    if (C.Combine)
                     {
-                        var to = Path.Combine(C.Out, r.Name); outDirs.Add(to);
-                        foreach (var f in Packs.FilesOf(r.Dir))
-                        {
-                            var t = Path.Combine(to, Path.GetRelativePath(r.Dir, f));
-                            Directory.CreateDirectory(Path.GetDirectoryName(t));
-                            SafeFile.Copy(f, t, true);
-                            Combine.Copies[f] = t;
-                        }
-                        Console.WriteLine($"copied {r.Name}");
+                        prog.Stage("combining");
+                        dir = outDirs[0];
+                        var o = new Combine.Options { OutName = C.OutName, MaxPerCollection = C.MaxPerCollection, PerSlot = C.PerSlot, Locked = ArmFit.Pipe.Layout.Load(C.Layout), Prints = prints, Resume = resume };
+                        place = Combine.Run(res, dir, o, (k, r) => combined.Enqueue((k, r)));
+                        copied = o.Copied;
                     }
+                    else
+                    {
+                        prog.Stage("copying");
+                        for (int ri = 0; ri < res.Count; ri++)
+                        {
+                            var r = res[ri]; var to = outDirs[ri];
+                            foreach (var f in Packs.FilesOf(r.Dir))
+                            {
+                                var t = Path.Combine(to, Path.GetRelativePath(r.Dir, f));
+                                Directory.CreateDirectory(Path.GetDirectoryName(t));
+                                if (!(resume && File.Exists(t))) { SafeFile.Copy(f, t, true); copied++; }
+                                Combine.Copies[f] = t;
+                            }
+                            Console.WriteLine($"copied {r.Name}");
+                        }
+                    }
+                    if (!(resume && j.Passed("copy") && copied > 0)) break;
+                    Console.WriteLine($"resume: {copied} output files were missing, the output is made again");
+                    j.Drop("copy", "texture", "fix", "weights", "recheck"); resume = false;
                 }
+                foreach (var (k, r) in combined) Flag(k, r);
+                j.Pass("copy");
                 // textures: size cap, compression level and missing mips in one pass (only files that need it)
                 var ts = new Fixes.TextureSettings(C.MaxTexture, (C.TextureCompression ?? "off").ToLowerInvariant(), C.FixMipmaps);
                 bool all = ts.MaxSize > 0 || ts.Compression != "off";
                 // models too: many packs carry a model's textures inside the .ydd (Fixes.Textures handles both)
                 var ytds = all ? outDirs.SelectMany(d => Directory.GetFiles(d, "*.ytd", SearchOption.AllDirectories).Concat(Directory.GetFiles(d, "*.ydd", SearchOption.AllDirectories))).ToList()
-                               : NeedMips.Distinct().Where(Combine.Copies.ContainsKey).Select(f => Combine.Copies[f]).ToList();
+                               : NeedMips.Keys.Where(Combine.Copies.ContainsKey).Select(f => Combine.Copies[f]).ToList();
                 if (ytds.Count > 0 && (all || ts.Mips))
                 {
                     prog.Plan("texture", ytds.Count); prog.Stage("textures");
                     long before = 0, after = 0, mb = 0, ma = 0; int changed = 0;
-                    Nd.ParallelFor(ytds.Count, i =>
+                    Each(j, "texture", ytds, C.Out, prog, Flag, (i, staged, flag) =>
                     {
-                        prog.Start("texture");
                         try
                         {
-                            var (n, b, a, m0, m1) = Fixes.Textures(ytds[i], ts);
-                            Interlocked.Add(ref before, b); Interlocked.Add(ref after, a); Interlocked.Add(ref mb, m0); Interlocked.Add(ref ma, m1);
-                            if (n > 0) { Interlocked.Add(ref changed, n); TexturesChanged[ytds[i]] = true; }
+                            var (n, b, a, m0, m1) = Fixes.Textures(ytds[i], ts, staged);
+                            return (n > 0, new[] { n, b, a, m0, m1 });
                         }
-                        catch (Fixes.KeepException e) { Flag(Path.GetFileName(ytds[i]), "textures not changed: " + e.Message); }
-                        catch (Exception e) { Flag(Path.GetFileName(ytds[i]), "textures left as they were: " + e.Message); }
-                        prog.Done("texture");
+                        catch (Fixes.KeepException e) { flag(Path.GetFileName(ytds[i]), "textures not changed: " + e.Message); }
+                        catch (Exception e) { flag(Path.GetFileName(ytds[i]), "textures left as they were: " + e.Message); }
+                        return (false, new long[5]);
+                    }, (i, n) =>
+                    {
+                        Interlocked.Add(ref before, n[1]); Interlocked.Add(ref after, n[2]); Interlocked.Add(ref mb, n[3]); Interlocked.Add(ref ma, n[4]);
+                        if (n[0] > 0) { Interlocked.Add(ref changed, (int)n[0]); TexturesChanged[ytds[i]] = true; }
                     });
                     Console.WriteLine($"textures: {changed} changed; video memory {mb / 1048576.0:F0} MB -> {ma / 1048576.0:F0} MB, files {before / 1048576.0:F0} MB -> {after / 1048576.0:F0} MB (cap {(ts.MaxSize > 0 ? ts.MaxSize.ToString() : "none")}, compression {ts.Compression}, mips {(ts.Mips ? "added" : "kept")})");
                     if (changed > 0) Flag("*", $"textures: {changed} changed; video memory {mb / 1048576.0:F0} MB -> {ma / 1048576.0:F0} MB, files {before / 1048576.0:F0} MB -> {after / 1048576.0:F0} MB");
                 }
                 prog.Stage("verifying");
-                FixOutput(C, prog, Flag);
-                if (C.FixWeights) WeightPass(C, outDirs, prog, Flag);
+                FixOutput(C, j, prog, Flag);
+                if (C.FixWeights) WeightPass(C, j, outDirs, prog, Flag);
                 if (C.Combine)
                 {
                     Verify(C.Packs, dir, place, false, Flag);
@@ -200,12 +212,7 @@ namespace ArmFit.Pipe
                     if (grp.Count() > C.MaxCollections) Flag("*", $"{grp.Key}: {grp.Count()} add-on collections in the output, over the limit of {C.MaxCollections} (more can crash players on load)");
                 var outFiles = C.CheckFiles ? outColls.SelectMany(c => c.Files.Select(f => (c, f))).ToList() : new();
                 prog.Plan("recheck", outFiles.Count); prog.Stage("checking the result");
-                Nd.ParallelFor(outFiles.Count, i =>
-                {
-                    var (c, f) = outFiles[i]; prog.Start("recheck");
-                    try { CheckFile(c, f, C, Flag); } catch (Exception e) { Flag($"{c.Name}:{Path.GetFileName(f)}", "not readable: " + e.Message); }
-                    prog.Done("recheck");
-                });
+                Checks(j, "recheck", outFiles, C, prog, Flag);
                 Console.WriteLine($"result: {flags.Count} flags ({found.Count} in the input)");
                 // big resources in parts the server starts in time; resources.txt lists them in start order
                 prog.Stage("parcelling");
@@ -217,17 +224,82 @@ namespace ArmFit.Pipe
             var list = flags.OrderBy(f => f["key"], StringComparer.OrdinalIgnoreCase).ToList();
             SafeFile.WriteAllText(Path.Combine(C.Out, "flags.json"), JsonSerializer.Serialize(list, new JsonSerializerOptions { WriteIndented = true }));
             prog.Stage("done");
+            j.Close();
             Console.WriteLine($"optimise: {list.Count} flags -> {Path.Combine(C.Out, "flags.json")}");
             return 0;
         }
 
-        static readonly ConcurrentBag<string> NeedSplit = new(), NeedMips = new();
+        const string Staged = ".purefx-new";
+
+        static void Each(Journal j, string phase, List<string> files, string root, Progress prog, Action<string, string> flag,
+            Func<int, string, Action<string, string>, (bool changed, long[] n)> work, Action<int, long[]> took)
+        {
+            var ids = files.Select(f => Path.GetRelativePath(root, f)).ToList();
+            var done = j.Done(phase); var todo = new List<int>();
+            for (int i = 0; i < ids.Count; i++)
+            {
+                if (!done.TryGetValue(ids[i], out var e)) { todo.Add(i); continue; }
+                if (e.Changed && File.Exists(files[i] + Staged)) File.Move(files[i] + Staged, files[i], true);
+                foreach (var f in e.Flags) flag(f[0], f[1]);
+                took(i, e.N);
+            }
+            prog.Skip(phase, ids.Count - todo.Count);
+            Nd.ParallelFor(todo.Count, t =>
+            {
+                int i = todo[t]; string staged = files[i] + Staged; prog.Start(phase);
+                File.Delete(staged);
+                var mine = new List<string[]>();
+                var (changed, n) = work(i, staged, (k, r) => mine.Add(new[] { k, r }));
+                if (changed) Journal.Durable(staged);
+                j.Record(phase, new Journal.Entry { Id = ids[i], Changed = changed, N = n, Flags = mine.ToArray() });
+                if (changed) File.Move(staged, files[i], true);
+                foreach (var f in mine) flag(f[0], f[1]);
+                took(i, n);
+                prog.Done(phase);
+            });
+        }
+
+        static void Checks(Journal j, string phase, List<(Collection c, string f)> files, Config C, Progress prog, Action<string, string> flag)
+        {
+            var ids = files.Select(x => x.c.Name + "|" + x.f).ToList();
+            var done = j.Done(phase); var todo = new List<int>();
+            for (int i = 0; i < ids.Count; i++)
+            {
+                if (!done.TryGetValue(ids[i], out var e)) { todo.Add(i); continue; }
+                foreach (var f in e.Flags) flag(f[0], f[1]);
+                Need(files[i].f, e.N);
+            }
+            prog.Skip(phase, ids.Count - todo.Count);
+            Nd.ParallelFor(todo.Count, t =>
+            {
+                int i = todo[t]; var (c, f) = files[i]; prog.Start(phase);
+                var mine = new List<string[]>();
+                try { CheckFile(c, f, C, (k, r) => mine.Add(new[] { k, r })); } catch (Exception e) { mine.Add(new[] { $"{c.Name}:{Path.GetFileName(f)}", "not readable: " + e.Message }); }
+                var n = new long[] { NeedMips.ContainsKey(f) ? 1 : 0, NeedSplit.ContainsKey(f) ? 1 : 0 };
+                j.Record(phase, new Journal.Entry { Id = ids[i], N = n, Flags = mine.ToArray() });
+                foreach (var x in mine) flag(x[0], x[1]);
+                prog.Done(phase);
+            });
+        }
+
+        static void Need(string f, long[] n)
+        {
+            if (n[0] > 0) NeedMips[f] = true;
+            if (n[1] > 0) NeedSplit[f] = true;
+        }
+
+        static void Leftovers(string dir)
+        {
+            foreach (var f in Directory.EnumerateFiles(dir, "*.tmp", SearchOption.AllDirectories).Where(f => System.Text.RegularExpressions.Regex.IsMatch(f, @"\.\d+\.\d+\.tmp$")).ToList()) File.Delete(f);
+        }
+
+        static readonly ConcurrentDictionary<string, bool> NeedSplit = new(), NeedMips = new();
         static readonly ConcurrentDictionary<string, bool> Fixed = new(StringComparer.OrdinalIgnoreCase);   // output files changed by a fix
         static ConcurrentDictionary<string, bool> TexturesChanged => Fixed;
 
         /// <summary>Cloth weighted to an arm bone far from the arm (FarWeights), on every top, arm and undershirt of the
         /// combined resource; Rockstar arm 15 of each body (from the user's game) is the reference.</summary>
-        static void WeightPass(Config C, List<string> dirs, Progress prog, Action<string, string> flag)
+        static void WeightPass(Config C, Journal j, List<string> dirs, Progress prog, Action<string, string> flag)
         {
             if (string.IsNullOrEmpty(C.Gta)) { flag("*", "far-weight check skipped: no GTA folder given (the reference arm comes from the game)"); return; }
             var game = GameFiles.Open(C.Gta);
@@ -250,61 +322,68 @@ namespace ArmFit.Pipe
                 .Where(f => System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(f), @"\^(jbib|uppr|accs)_\d{3}_", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).ToList();
             prog.Plan("weights", files.Count); prog.Stage("weights");
             int fixedFiles = 0, verts = 0;
-            Nd.ParallelFor(files.Count, i =>
+            Each(j, "weights", files, C.Out, prog, flag, (i, staged, fl) =>
             {
-                prog.Start("weights");
                 var f = files[i]; char g = Path.GetFileName(f).StartsWith("mp_f", StringComparison.OrdinalIgnoreCase) ? 'f' : 'm';
                 if (skins.TryGetValue(g, out var skin))
                 {
                     try
                     {
-                        var tmpOut = f + ".purefx-fixw";
-                        int n = FarWeights.Fix(skin, f, tmpOut);
-                        if (n > 0 && File.Exists(tmpOut))
+                        int n = FarWeights.Fix(skin, f, staged);
+                        if (n > 0 && File.Exists(staged))
                         {
-                            File.Move(tmpOut, f, true); Fixed[f] = true;
-                            Interlocked.Increment(ref fixedFiles); Interlocked.Add(ref verts, n);
-                            flag(Path.GetFileName(f), $"fixed: {n} vertices were weighted to an arm bone far from the arm (they would spike out when the arm moves)");
+                            fl(Path.GetFileName(f), $"fixed: {n} vertices were weighted to an arm bone far from the arm (they would spike out when the arm moves)");
+                            return (true, new long[] { n });
                         }
                     }
-                    catch (Fixes.KeepException ke) { flag(Path.GetFileName(f), "far-weight fix not applied: " + ke.Message); }
-                    catch (Exception ex) { flag(Path.GetFileName(f), "far-weight check failed, file kept as it was: " + ex.Message); }
+                    catch (Fixes.KeepException ke) { fl(Path.GetFileName(f), "far-weight fix not applied: " + ke.Message); }
+                    catch (Exception ex) { fl(Path.GetFileName(f), "far-weight check failed, file kept as it was: " + ex.Message); }
                 }
-                prog.Done("weights");
+                return (false, new long[1]);
+            }, (i, n) =>
+            {
+                if (n[0] == 0) return;
+                Fixed[files[i]] = true; Interlocked.Increment(ref fixedFiles); Interlocked.Add(ref verts, (int)n[0]);
             });
             Console.WriteLine($"weights: {fixedFiles} files fixed ({verts} vertices)");
         }
 
         /// <summary>Applies the fixes to the combined resource's copies of the flagged files.</summary>
-        static void FixOutput(Config C, Progress prog, Action<string, string> flag)
+        static void FixOutput(Config C, Journal j, Progress prog, Action<string, string> flag)
         {
-            var jobs = (C.FixParts ? NeedSplit.Distinct().Select(f => (f, split: true)) : Enumerable.Empty<(string, bool)>())
+            var jobs = (C.FixParts ? NeedSplit.Keys.Select(f => (f, split: true)) : Enumerable.Empty<(string, bool)>())
 
                 .Where(j => Combine.Copies.ContainsKey(j.Item1)).ToList();
             if (jobs.Count == 0) return;
             prog.Plan("fix", jobs.Count); prog.Stage("fixing");
             int parts = 0, textures = 0;
-            Nd.ParallelFor(jobs.Count, i =>
+            var outs = jobs.Select(x => Combine.Copies[x.Item1]).ToList();
+            Each(j, "fix", outs, C.Out, prog, flag, (i, staged, fl) =>
             {
-                var (src, split) = jobs[i]; var outF = Combine.Copies[src]; prog.Start("fix");
+                var (_, split) = jobs[i]; var outF = outs[i];
                 try
                 {
-                    int n = split ? Fixes.SplitParts(outF) : Fixes.AddMips(outF);
+                    int n = split ? Fixes.SplitParts(outF, staged) : Fixes.AddMips(outF, staged);
                     if (n > 0)
                     {
-                        Fixed[outF] = true;
-                        if (split) { Interlocked.Add(ref parts, n); flag(Path.GetFileName(outF), $"fixed: {n} part(s) split into pieces of at most 60000 indices"); }
-                        else { Interlocked.Add(ref textures, n); flag(Path.GetFileName(outF), $"fixed: mipmaps added to {n} texture(s)"); }
+                        if (split) fl(Path.GetFileName(outF), $"fixed: {n} part(s) split into pieces of at most 60000 indices");
+                        else fl(Path.GetFileName(outF), $"fixed: mipmaps added to {n} texture(s)");
+                        return (true, new long[] { n });
                     }
                 }
-                catch (Fixes.KeepException e) { flag(Path.GetFileName(outF), "not fixed: " + e.Message); }
-                catch (Exception e) { flag(Path.GetFileName(outF), $"fix failed, file kept as it was: {e.Message}"); }
-                prog.Done("fix");
+                catch (Fixes.KeepException e) { fl(Path.GetFileName(outF), "not fixed: " + e.Message); }
+                catch (Exception e) { fl(Path.GetFileName(outF), $"fix failed, file kept as it was: {e.Message}"); }
+                return (false, new long[1]);
+            }, (i, n) =>
+            {
+                if (n[0] == 0) return;
+                Fixed[outs[i]] = true;
+                if (jobs[i].Item2) Interlocked.Add(ref parts, (int)n[0]); else Interlocked.Add(ref textures, (int)n[0]);
             });
             Console.WriteLine($"fixed: {parts} model parts split, {textures} textures given mipmaps");
         }
 
-        internal static bool WillFix(string file) => NeedMips.Contains(file) || NeedSplit.Contains(file);
+        internal static bool WillFix(string file) => NeedMips.ContainsKey(file) || NeedSplit.ContainsKey(file);
 
         internal static void CheckFile(Collection c, string f, Config C, Action<string, string> flag)
         {
@@ -325,7 +404,7 @@ namespace ArmFit.Pipe
                     if ((t.Name ?? "").Any(ch => ch > 126 || ch < 32)) flag($"{c.Name}:{name}", $"texture name \"{t.Name}\" has characters (such as the 0xD7 x sign) CodeWalker changes when saving: the game would not find the texture, so this file is never re-saved");
                     if ((t.Width % 4 != 0 || t.Height % 4 != 0) && t.Format.ToString().Contains("DXT", StringComparison.OrdinalIgnoreCase)) flag($"{c.Name}:{name}", $"texture {t.Name} is {t.Width}x{t.Height}: block-compressed sides must be multiples of 4 (crashes or renders blank)");
                     if (Math.Max(t.Width, t.Height) > C.FlagTextureAbove) flag($"{c.Name}:{name}", $"texture {t.Name} is {t.Width}x{t.Height}: heavy on players' video memory");
-                    if (t.Levels <= 1 && Math.Max(t.Width, t.Height) > 64) { flag($"{c.Name}:{name}", $"texture {t.Name} has no mipmaps: shimmers at distance and costs more memory"); NeedMips.Add(f); }
+                    if (t.Levels <= 1 && Math.Max(t.Width, t.Height) > 64) { flag($"{c.Name}:{name}", $"texture {t.Name} has no mipmaps: shimmers at distance and costs more memory"); NeedMips[f] = true; }
                 }
             }
             else if (ext == ".ydd")
@@ -350,7 +429,7 @@ namespace ArmFit.Pipe
                     foreach (var m in dr?.DrawableModels?.High ?? Array.Empty<DrawableModel>())
                         foreach (var g in m?.Geometries ?? Array.Empty<DrawableGeometry>())
                             if ((g?.IndexBuffer?.Indices?.Length ?? 0) > 65535)
-                            { flag($"{c.Name}:{name}", $"a part has {g.IndexBuffer.Indices.Length} indices: the game draws only its first 65535 (holes in game)"); NeedSplit.Add(f); return; }
+                            { flag($"{c.Name}:{name}", $"a part has {g.IndexBuffer.Indices.Length} indices: the game draws only its first 65535 (holes in game)"); NeedSplit[f] = true; return; }
             }
         }
 

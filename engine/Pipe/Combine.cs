@@ -23,6 +23,8 @@ namespace ArmFit.Pipe
             public bool PerSlot;
             public Layout Locked;
             public Dictionary<PieceKey, Contents> Prints;
+            public bool Resume;
+            public int Copied;
         }
 
         /// <summary>Old collection -> new collection and the offset of each component / prop slot inside it.</summary>
@@ -122,7 +124,7 @@ namespace ArmFit.Pipe
             var creatures = Creatures(res, place, read, flag);
             string CreatureOf(string ped, string name) => creatures.TryGetValue(Body(ped), out var cr) && cr.Users.Contains(name) ? CreatureMeta.NameOf(Body(ped), o.OutName) : "";
 
-            if (Directory.Exists(outDir)) Directory.Delete(outDir, true);
+            if (!o.Resume && Directory.Exists(outDir)) Directory.Delete(outDir, true);
             var stream = Path.Combine(outDir, "stream"); Directory.CreateDirectory(stream);
             var metas = new List<string>(); var written = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var (body, cr) in creatures.Where(x => x.Value.Users.Count > 0))
@@ -134,7 +136,7 @@ namespace ArmFit.Pipe
             {
                 var ymt = locked != null ? locked.Ymt(ped, name, flag) : MergeYmt(cs, name, place, blocks[name], flag);
                 SafeFile.WriteAllBytes(Path.Combine(stream, $"{ped}_{name}.ymt"), ymt);
-                locked?.WriteEmpty(ped, name, stream);
+                locked?.WriteEmpty(ped, name, stream, o.Resume);
                 if (cs.Count == 0) { var bare = Import.Meta(ped, name); SafeFile.Save(bare, Path.Combine(outDir, $"{ped}_{name}.meta")); metas.Add($"{ped}_{name}.meta"); continue; }
                 var meta = MergeMeta(cs, ped, name, place, CreatureOf(ped, name));
                 var mf = $"{ped}_{name}.meta"; SafeFile.Save(meta, Path.Combine(outDir, mf)); metas.Add(mf);
@@ -152,7 +154,7 @@ namespace ArmFit.Pipe
                         string nn = $"{(prop ? $"{ped}_p_{name}" : $"{ped}_{name}")}^{rest[..at]}{to.index:000}{rest[(at + 3)..]}";
                         if (written.TryGetValue(nn, out var other)) { flag(c.Name, $"{n} and {other} both become {nn}: second left out"); continue; }
                         written[nn] = n;
-                        SafeFile.Copy(f, Path.Combine(stream, nn)); Copies[f] = Path.Combine(stream, nn);
+                        Copy(f, Path.Combine(stream, nn), o); Copies[f] = Path.Combine(stream, nn);
                     }
                 }
             }
@@ -203,7 +205,7 @@ namespace ArmFit.Pipe
                 if (n.StartsWith("mp_creaturemetadata", StringComparison.OrdinalIgnoreCase))
                 { if (!read.Contains(f)) flag("*", $"{n} is creature metadata that no collection names: left out"); continue; }
                 if (written.ContainsKey(n)) { flag("*", $"{n} exists twice, second left out"); continue; }
-                written[n] = n; SafeFile.Copy(f, Path.Combine(stream, n));
+                written[n] = n; Copy(f, Path.Combine(stream, n), o);
                 flag("*", $"{n} is not clothing of any collection: copied as it is");
             }
             foreach (var r in res)
@@ -228,6 +230,12 @@ namespace ArmFit.Pipe
         }
 
         static string Body(string ped) => ped.StartsWith("mp_f") ? "f" : ped.StartsWith("mp_m") ? "m" : ped;
+
+        static void Copy(string from, string to, Options o)
+        {
+            if (o.Resume && File.Exists(to)) return;
+            SafeFile.Copy(from, to); o.Copied++;
+        }
 
         sealed class Creature { public readonly List<CreatureMeta.Entry> Entries = new(); public readonly HashSet<string> Users = new(StringComparer.OrdinalIgnoreCase); }
 

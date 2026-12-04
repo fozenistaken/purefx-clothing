@@ -76,9 +76,13 @@ namespace ArmFit.Pipe
             var prog = new Progress(outDir);
             var edits = JsonNode.Parse(File.ReadAllText(C.Library))["pieces"]?.AsObject() ?? new JsonObject();
             prog.Plan("pack", C.Packs.Count); prog.Plan("edit", edits.Count); prog.Stage("apply"); prog.Start("pack");
-            if (Room(C.Packs, outDir, C.Link) is string full) return Views.Missing(full);
+            var j = new Journal(Path.Combine(outDir, "_resume"), Journal.Key(File.ReadAllText(args[1]), C.Packs.Append(C.Library)));
+            bool resume = j.Resumed && !j.Passed("edit");
+            j.Drop("edit");
+            if (Room(C.Packs, outDir, C.Link, resume) is string full) return Views.Missing(full);
             var J = new Job { C = C };
-            foreach (var p in C.Packs) { J.Folders.Add((Path.GetFullPath(p).TrimEnd('\\', '/'), LinkPack(p, outDir, J))); prog.Done("pack"); }
+            foreach (var p in C.Packs) { J.Folders.Add((Path.GetFullPath(p).TrimEnd('\\', '/'), LinkPack(p, outDir, J, resume, out var copied))); if (copied) prog.Done("pack"); else prog.Skip("pack"); }
+            j.Pass("edit");
             J.Collections = Packs.Read(J.Folders.Select(f => f.to), (_, _) => { }).SelectMany(r => r.Collections).Where(c => c.Ymt != null).ToList();
             foreach (var c in J.Collections) J.Before[c.Key] = (XmlDocument)c.Ymt.Clone();
             foreach (char g in "mf")
@@ -110,6 +114,7 @@ namespace ArmFit.Pipe
             Save(Path.Combine(outDir, "apply_report.json"), new { version = 1, changes = J.Changes, skipped = J.Skips });
             Save(Path.Combine(outDir, "script_data.json"), new { version = 1, pieces = J.Data });
             prog.Stage("done");
+            j.Close();
             Console.WriteLine($"apply: {J.Changes.Count} changes, {J.Skips.Count} skipped");
             Console.WriteLine("done");
             return 0;
@@ -117,12 +122,13 @@ namespace ArmFit.Pipe
 
         static bool Inside(string folder, string other) => other.Equals(folder, StringComparison.OrdinalIgnoreCase) || other.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
-        static string Room(List<string> packs, string outDir, bool link)
+        static string Room(List<string> packs, string outDir, bool link, bool resume)
         {
             long copied = 0;
             foreach (var p in packs)
             {
-                var files = Packs.FilesOf(p).ToList();
+                var to = Path.Combine(outDir, Path.GetFileName(Path.GetFullPath(p).TrimEnd('\\', '/')));
+                var files = Packs.FilesOf(p).Where(f => !(resume && Same(Path.Combine(to, Path.GetRelativePath(p, f)), f))).ToList();
                 var probe = Path.Combine(outDir, "_link_probe");
                 if (files.Count > 0 && !(link && Link(probe, files[0]))) copied += files.Sum(f => new FileInfo(f).Length);
                 File.Delete(probe);
@@ -136,17 +142,27 @@ namespace ArmFit.Pipe
 
         static void Save(string file, object o) => SafeFile.WriteAllText(file, JsonSerializer.Serialize(o, new JsonSerializerOptions(Detect.Json) { WriteIndented = true }));
 
-        static string LinkPack(string pack, string outDir, Job J)
+        static bool Same(string copy, string source)
         {
+            var a = new FileInfo(copy); var b = new FileInfo(source);
+            return a.Exists && a.Length == b.Length && a.LastWriteTimeUtc == b.LastWriteTimeUtc;
+        }
+
+        static string LinkPack(string pack, string outDir, Job J, bool resume, out bool copied)
+        {
+            copied = false;
             var name = Path.GetFileName(Path.GetFullPath(pack).TrimEnd('\\', '/'));
             var to = Path.Combine(outDir, name);
             if (J.Folders.Any(f => f.to.Equals(to, StringComparison.OrdinalIgnoreCase))) throw new Exception($"two packs are named {name}: rename one");
-            if (Directory.Exists(to)) Directory.Delete(to, true);
+            if (!resume && Directory.Exists(to)) Directory.Delete(to, true);
             foreach (var f in Packs.FilesOf(pack))
             {
                 var t = Path.Combine(to, Path.GetRelativePath(pack, f));
+                if (resume && Same(t, f)) continue;
                 Directory.CreateDirectory(Path.GetDirectoryName(t));
+                if (resume) File.Delete(t);
                 if (!(J.C.Link && Link(t, f))) SafeFile.Copy(f, t);
+                copied = true;
             }
             return to;
         }

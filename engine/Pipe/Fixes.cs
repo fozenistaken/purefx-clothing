@@ -12,7 +12,7 @@ namespace ArmFit.Pipe
         /// the vertices it uses; extra parts are fresh copies of the source part (same shader, layout and bones). The file
         /// is rebuilt through CodeWalker XML: a binary edited in place with changed vertex buffers drew nothing in game,
         /// the XML route is what in-game tested files used. Returns how many parts were split (0 = file untouched).</summary>
-        public static int SplitParts(string path)
+        public static int SplitParts(string path, string to = null)
         {
             var original = File.ReadAllBytes(path);
             var (data, entry) = Studio.ReadResource(path);
@@ -101,7 +101,7 @@ namespace ArmFit.Pipe
                             if (g.IndexBuffer.Indices.Length > 65535 || g.VertexBuffer.VertexCount > 65535) throw new Exception("a part is still over the game's limits after splitting");
                 if (!names.SequenceEqual(TexNames(back))) throw new KeepException("embedded texture names or count changed when saving: file kept as it was");
                 if (Rsc.Version(bytes) != Rsc.Version(original)) throw new KeepException("resource version changed when saving: file kept as it was");
-                SafeFile.WriteAllBytes(path, bytes);
+                SafeFile.WriteAllBytes(to ?? path, bytes);
             }
             finally { try { Directory.Delete(tmp, true); } catch { } }
             return split;
@@ -110,7 +110,7 @@ namespace ArmFit.Pipe
         /// <summary>Adds the mip levels textures lack (shimmering at distance, more video memory). The full-size level is
         /// kept byte for byte; the smaller levels are made from it and compressed in the texture's own format.
         /// Returns how many textures got mips (0 = file untouched).</summary>
-        public static int AddMips(string path)
+        public static int AddMips(string path, string to = null)
         {
             var (data, entry) = Studio.ReadResource(path);
             var y = new YtdFile(); y.Load(data, entry);
@@ -139,7 +139,7 @@ namespace ArmFit.Pipe
                 t.Data.FullData = full.ToArray(); t.Levels = (byte)Math.Min(levels, mips.Length);
                 fixedCount++;
             }
-            if (fixedCount > 0) SafeFile.WriteAllBytes(path, y.Save());
+            if (fixedCount > 0) SafeFile.WriteAllBytes(to ?? path, y.Save());
             return fixedCount;
         }
 
@@ -152,13 +152,13 @@ namespace ArmFit.Pipe
         /// <summary>One texture dictionary under the settings. Textures that need nothing are left as they are; dropping
         /// mip levels (resize of a texture that has them) copies the smaller levels byte for byte; anything else decodes
         /// the texture once, scales it, and encodes it with fresh mips. Returns (textures changed, bytes before, after).</summary>
-        public static (int changed, long before, long after, long memBefore, long memAfter) Textures(string path, TextureSettings s)
+        public static (int changed, long before, long after, long memBefore, long memAfter) Textures(string path, TextureSettings s, string to = null)
         {
             long before = new FileInfo(path).Length;
             var original = File.ReadAllBytes(path);
             long memBefore = Rsc.Memory(original);
             var (data, entry) = Studio.ReadResource(path);
-            if (path.EndsWith(".ydd", StringComparison.OrdinalIgnoreCase)) return EmbeddedTextures(path, original, data, entry, s);
+            if (path.EndsWith(".ydd", StringComparison.OrdinalIgnoreCase)) return EmbeddedTextures(path, original, data, entry, s, to);
             var y = new YtdFile(); y.Load(data, entry);
             var all = y.TextureDict?.Textures?.data_items ?? Array.Empty<Texture>();
             // CodeWalker writes texture names as UTF-8: a name with other bytes (e.g. 0xD7 "x") would change and the
@@ -175,7 +175,7 @@ namespace ArmFit.Pipe
             var names2 = (back.TextureDict?.Textures?.data_items ?? Array.Empty<Texture>()).Select(t => t.Name).ToList();
             if (!names.SequenceEqual(names2)) throw new KeepException("texture names or count changed when saving: file kept as it was");
             if (Rsc.Version(bytes) != Rsc.Version(original)) throw new KeepException("resource version changed when saving: file kept as it was");
-            SafeFile.WriteAllBytes(path, bytes);
+            SafeFile.WriteAllBytes(to ?? path, bytes);
             return (changed, before, bytes.Length, memBefore, memAfter);
         }
 
@@ -190,7 +190,7 @@ namespace ArmFit.Pipe
         /// textures inside it, uncompressed, which left 64 MiB models of 18 vertices untouched. The file is rebuilt through
         /// CodeWalker XML (the route in-game tested model files used) and kept only when every part, every texture name
         /// and the resource version come back the same and the memory went down.</summary>
-        static (int, long, long, long, long) EmbeddedTextures(string path, byte[] original, byte[] data, RpfFileEntry entry, TextureSettings s)
+        static (int, long, long, long, long) EmbeddedTextures(string path, byte[] original, byte[] data, RpfFileEntry entry, TextureSettings s, string to)
         {
             long before = original.Length, memBefore = Rsc.Memory(original);
             var y = new YddFile(); y.Load(data, entry);
@@ -212,7 +212,7 @@ namespace ArmFit.Pipe
                 if (!names.OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(names2.OrderBy(n => n, StringComparer.Ordinal))) throw new KeepException($"embedded texture names or count changed when saving ({string.Join(", ", names)} -> {string.Join(", ", names2)}): file kept as it was");
                 if (Shape(back) != shape) throw new KeepException("model parts changed when saving: file kept as it was");
                 if (Rsc.Version(bytes) != Rsc.Version(original)) throw new KeepException("resource version changed when saving: file kept as it was");
-                SafeFile.WriteAllBytes(path, bytes);
+                SafeFile.WriteAllBytes(to ?? path, bytes);
                 return (changed, before, bytes.Length, memBefore, memAfter);
             }
             finally { try { Directory.Delete(tmp, true); } catch { } }

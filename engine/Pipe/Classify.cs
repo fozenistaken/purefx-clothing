@@ -58,7 +58,9 @@ namespace ArmFit.Pipe
             prog.Start("piece");
             foreach (var (g, pack, own) in work)
             {
-                Nd.ParallelFor(pack.Count, i => { Look(pack[i]); prog.Done("piece"); });
+                var looks = new Looks(Path.Combine(C.Out, "_classify", $"pieces_{g}.jsonl"));
+                Nd.ParallelFor(pack.Count, i => { looks.Look(pack[i]); prog.Done("piece"); });
+                looks.Keep();
                 Jobs(pack); Duplicates(pack);
                 var pieces = pack.Select(p => p.Out).Concat(GamePieces(C, g, own, prog)).ToList();
                 var file = Path.Combine(C.Out, $"classify_{g}.json");
@@ -95,8 +97,9 @@ namespace ArmFit.Pipe
             return Regex.Replace(Path.GetFileName((folder ?? "").TrimEnd('\\', '/')), @"_part\d+$", "", RegexOptions.IgnoreCase);
         }
 
-        static void Look(Seen s)
+        static bool Look(Seen s, List<string> notes)
         {
+            bool whole = true;
             var hash = new StringBuilder();
             try
             {
@@ -113,19 +116,86 @@ namespace ArmFit.Pipe
                     s.Size = (s.Facts.Triangles, Math.Round(s.Facts.Area, 3));
                     s.Out.Finds.AddRange(Detect.Shape(s.Key, s.Facts, false));
                 }
-                catch (Exception ex) { Console.WriteLine($"note: {s.Key}: the model cannot be read ({ex.Message})"); }
+                catch (Exception ex) { notes.Add($"note: {s.Key}: the model cannot be read ({ex.Message})"); }
                 foreach (var f in s.Item.Files.Skip(1))
                 {
                     using var more = MemoryGate.Texture(f);
                     var bytes = File.ReadAllBytes(f);
                     hash.Append(Sha(bytes));
                     try { Colour(s, geos, bytes, s.Item.Colours[s.Item.Files.IndexOf(f) - 1].letter[0] - 'a'); }
-                    catch (Exception ex) { Console.WriteLine($"note: {s.Key}: {Path.GetFileName(f)} cannot be read ({ex.Message})"); }
+                    catch (Exception ex) { notes.Add($"note: {s.Key}: {Path.GetFileName(f)} cannot be read ({ex.Message})"); }
                 }
             }
-            catch (IOException ex) { Console.WriteLine($"note: {s.Key}: {ex.Message}"); }
+            catch (IOException ex) { notes.Add($"note: {s.Key}: {ex.Message}"); whole = false; }
             s.Out.Fingerprint = Print(hash.ToString(), s.Key.Gender);
             s.Out.Tags = Tags.Of(s.Key, s.Facts, s.TextureNames.Concat(new[] { s.Key.Coll, s.Out.Pack, Path.GetFileNameWithoutExtension(s.Item.Files[0]) }));
+            return whole;
+        }
+
+        sealed class Looked
+        {
+            public string Id { get; set; }
+            public string Fingerprint { get; set; }
+            public List<Find> Finds { get; set; } = new();
+            public List<ColourOf> Colours { get; set; } = new();
+            public List<string> Tags { get; set; } = new();
+            public List<string> TextureNames { get; set; } = new();
+            public int Triangles { get; set; }
+            public double Area { get; set; }
+            public List<string> Notes { get; set; } = new();
+        }
+
+        sealed class Looks
+        {
+            static readonly Guid Build = typeof(Classify).Assembly.ManifestModule.ModuleVersionId;
+            readonly string file; readonly object gate = new();
+            readonly Dictionary<string, Looked> old = new();
+            readonly ConcurrentDictionary<string, Looked> now = new();
+
+            public Looks(string file)
+            {
+                this.file = file;
+                Directory.CreateDirectory(Path.GetDirectoryName(file));
+                if (!File.Exists(file)) return;
+                foreach (var line in File.ReadLines(file))
+                {
+                    Looked l = null;
+                    try { l = JsonSerializer.Deserialize<Looked>(line, Views.Json); } catch (JsonException) { }
+                    if (l?.Id != null) old[l.Id] = l;
+                }
+            }
+
+            public void Look(Seen s)
+            {
+                var id = Id(s);
+                if (old.TryGetValue(id, out var l))
+                {
+                    s.Out.Fingerprint = l.Fingerprint; s.Out.Finds = new(l.Finds); s.Out.Colours = new(l.Colours); s.Out.Tags = new(l.Tags);
+                    s.TextureNames = new(l.TextureNames); s.Size = (l.Triangles, l.Area);
+                }
+                else
+                {
+                    var notes = new List<string>();
+                    bool whole = Classify.Look(s, notes);
+                    l = new Looked { Id = id, Fingerprint = s.Out.Fingerprint, Finds = new(s.Out.Finds), Colours = new(s.Out.Colours), Tags = new(s.Out.Tags), TextureNames = new(s.TextureNames), Triangles = s.Size.triangles, Area = s.Size.area, Notes = notes };
+                    if (whole)
+                    {
+                        var line = JsonSerializer.Serialize(l, Detect.Json) + "\n";
+                        lock (gate) File.AppendAllText(file, line);
+                    }
+                }
+                foreach (var n in l.Notes) Console.WriteLine(n);
+                now[id] = l;
+            }
+
+            public void Keep() => SafeFile.WriteAllLines(file, now.Values.OrderBy(l => l.Id, StringComparer.Ordinal).Select(l => JsonSerializer.Serialize(l, Detect.Json)));
+
+            static string Id(Seen s)
+            {
+                var sb = new StringBuilder($"{CacheVersion}|{Build}|{s.Key}|{s.Out.Pack}|{string.Concat(s.Item.Colours.Select(c => c.letter))}");
+                foreach (var f in s.Item.Files) { var i = new FileInfo(f); sb.Append('|').Append(f).Append('|').Append(i.Exists ? i.Length : -1).Append('|').Append(i.Exists ? i.LastWriteTimeUtc.Ticks : 0); }
+                return Sha(Encoding.UTF8.GetBytes(sb.ToString()));
+            }
         }
 
         static void Colour(Seen s, List<Geo> geos, byte[] bytes, int texture)
