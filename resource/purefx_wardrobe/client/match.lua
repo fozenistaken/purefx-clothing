@@ -73,6 +73,7 @@ function Match.auto(p)
     arm = putShirt(p, g, e, choice, info) or arm
   end
   if choice.arm and not bare then arm = choice.arm end
-  putArm(p, g, arm)
+  info.unfitted = not bare and e == nil and choice.arm == nil
+  putArm(p, g, arm or { '', Config.BareArms[g] })
   return info
 end
