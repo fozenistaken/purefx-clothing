@@ -12,6 +12,7 @@ mod jobs;
 mod migrate;
 mod report;
 mod syscheck;
+mod system;
 mod updates;
 
 use std::borrow::Cow;
@@ -234,6 +235,11 @@ fn main() {
                         runner.cancel();
                         reply(&proxy, &id, true, Value::Null)
                     }
+                    "keepAwake" => {
+                        system::keep_awake(args.get("on").and_then(|v| v.as_bool()).unwrap_or(false));
+                        reply(&proxy, &id, true, Value::Null)
+                    }
+                    "busyCheck" => reply(&proxy, &id, true, system::busy()),
                     "win" => match args.get("do").and_then(|v| v.as_str()).unwrap_or("") {
                         "min" => window.set_minimized(true),
                         "max" => window.set_maximized(!window.is_maximized()),
