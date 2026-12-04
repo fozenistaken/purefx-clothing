@@ -72,6 +72,11 @@ h1 { font-size: 1.625rem; line-height: 2rem; }
 .parent .who { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; flex-wrap: wrap; padding: 0 .5rem .25rem; }
 .parent .who span { color: var(--muted); } .parent .who b { font-size: 1.25rem; line-height: 1.5rem; }
 .parent.on { background: var(--paper); color: var(--ink); } .parent.on .who span { color: rgba(22,24,28,.6); }
+.band.third { align-items: center; padding-right: 1.25rem; border-radius: 1.25rem; background: var(--fill); }
+.band.third .slider { flex: 1; min-width: 0; }
+.parent.row { flex: 0 1 16rem; flex-direction: row; align-items: center; gap: .75rem; }
+.parent.row .ph { flex: none; width: 3.5rem; border-radius: .875rem; }
+.parent.row .who { flex: 1; min-width: 0; flex-direction: column; gap: 0; padding: 0; }
 .between { flex: 1.1; display: flex; flex-direction: column; justify-content: center; gap: 1.25rem; min-width: 0; }
 .between.left { justify-content: flex-start; gap: .75rem; }
 

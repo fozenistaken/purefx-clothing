@@ -10,7 +10,7 @@ const pad3 = n => String(n).padStart(3, '0');
 
 const MEN = ['Benjamin', 'Daniel', 'Joshua', 'Noah', 'Andrew', 'Juan', 'Alex', 'Isaac', 'Evan', 'Ethan', 'Vincent', 'Angel', 'Diego', 'Adrian', 'Gabriel', 'Michael', 'Santiago', 'Kevin', 'Louis', 'Samuel', 'Anthony', 'Claude', 'Niko', 'John'];
 const WOMEN = ['Hannah', 'Audrey', 'Jasmine', 'Giselle', 'Amelia', 'Isabella', 'Zoe', 'Ava', 'Camila', 'Violet', 'Sophia', 'Evelyn', 'Nicole', 'Ashley', 'Grace', 'Brianna', 'Natalie', 'Olivia', 'Elizabeth', 'Charlotte', 'Emma', 'Misty'];
-const DADS = [...Array(21).keys(), 42, 43, 44], MOMS = [...Array(21).keys()].map(i => i + 21).concat(45);
+const DADS = [...Array(21).keys(), 42, 43, 44], MOMS = [...Array(21).keys()].map(i => i + 21).concat(45), EVERYONE = [...Array(46).keys()];
 const parentName = id => id <= 20 ? MEN[id] : id <= 41 ? WOMEN[id - 21] : id <= 44 ? MEN[21 + id - 42] : WOMEN[21];
 const portraitName = id => id <= 20 ? 'male_' + id : id <= 41 ? 'female_' + (id - 21) : id <= 44 ? 'special_male_' + (id - 42) : 'special_female_0';
 const FEATURES = [
@@ -81,7 +81,7 @@ function stepThumb(n) {
   if (n === 'details') return `<span class="thumbs"><i class="dotc" style="background:${rgbOf('hair', S.headOverlays.eyebrows.color)}"></i></span>`;
   return '';
 }
-const stepList = () => D.shop ? SHOP_STEPS[D.shop.kind] : D.exit ? STEPS.slice(0, 4) : STEPS;
+const stepList = () => D.shop ? SHOP_STEPS[D.shop.kind] : D.exit ? STEPS.slice(0, 4) : D.steps ? STEPS.filter(s => s === 'identity' || D.steps.includes(s)) : STEPS;
 const overlayList = () => D.shop ? D.shop.services.flatMap(s => s.overlays || []) : OVERLAYS;
 const overlaySame = (a, b) => (!a.opacity && !b.opacity) || (a.style === b.style && a.opacity === b.opacity && a.color === b.color && a.secondColor === b.secondColor);
 function serviceChanged(s, a, b) {
@@ -101,12 +101,12 @@ function inkLines() {
 }
 const shopLines = () => D.shop.kind === 'tattoo' ? inkLines() : ticket().map(s => ({ label: T(`svc_${D.shop.kind}_${s.key}`), price: s.price }));
 const steps = () => stepList().length < 2 ? '' : `<div class="pills full steps"><i class="glide"></i>${stepList().map((n, i) => {
-  const done = !D.exit && i < STEPS.indexOf(step);
+  const done = !D.exit && i < stepList().indexOf(step);
   return `<button class="${n === step ? 'on' : ''}" data-act="step" data-i="${n}">${done ? stepThumb(n) : ''}${esc(T(n))}</button>`;
 }).join('')}</div>`;
 const nav = () => {
   if (D.exit) return exitFoot();
-  const i = STEPS.indexOf(step), prev = STEPS[i - 1], next = STEPS[i + 1];
+  const list = stepList(), i = list.indexOf(step), prev = list[i - 1], next = list[i + 1];
   return `<div class="foot">${problem ? `<span class="why">${esc(problem)}</span>` : '<div class="grow"></div>'}${prev ? `<button class="btn" data-act="step" data-i="${prev}">${icon('back')}${esc(T(prev))}</button>` : ''}${next ? `<button class="btn pri" data-act="step" data-i="${next}">${esc(T(next))}${icon('next')}</button>` : ''}</div>`;
 };
 function overlayEditor(k) {
@@ -129,13 +129,18 @@ const SCREEN = {
   },
   parents() {
     const hb = S.headBlend, a = pair === 'shape' ? 'shapeFirst' : 'skinFirst', b = pair === 'shape' ? 'shapeSecond' : 'skinSecond', mix = pair === 'shape' ? 'shapeMix' : 'skinMix';
-    const ids = edit === 'mother' ? MOMS : DADS, on = hb[edit === 'mother' ? a : b];
+    const c = pair === 'shape' ? 'shapeThird' : 'skinThird';
+    const ids = edit === 'mother' ? MOMS : edit === 'father' ? DADS : EVERYONE, on = hb[edit === 'mother' ? a : edit === 'father' ? b : c];
     return `${head()}${steps()}
     ${D.split ? pills('pair', [['shape', esc(T('face_pair'))], ['skin', esc(T('skin_pair'))]], pair) : ''}
     <div class="band">
       <button class="parent${edit === 'mother' ? ' on' : ''}" data-act="edit" data-i="mother"><div class="ph">${portrait(hb[a])}</div><div class="who"><span>${esc(T('mother'))}</span><b>${esc(parentName(hb[a]))}</b></div></button>
       <div class="between">${slider(T('looks_like'), 'shapeMix', hb.shapeMix)}${slider(T('skin_tone'), 'skinMix', hb.skinMix)}</div>
       <button class="parent${edit === 'father' ? ' on' : ''}" data-act="edit" data-i="father"><div class="ph">${portrait(hb[b])}</div><div class="who"><span>${esc(T('father'))}</span><b>${esc(parentName(hb[b]))}</b></div></button>
+    </div>
+    <div class="band third">
+      <button class="parent row${edit === 'third' ? ' on' : ''}" data-act="edit" data-i="third"><div class="ph">${portrait(hb[c])}</div><div class="who"><span>${esc(T('third'))}</span><b>${esc(parentName(hb[c]))}</b></div></button>
+      ${slider(T('third_share'), 'thirdMix', hb.thirdMix)}
     </div>
     <div class="fill"><div class="label"><b>${esc(T('choose_' + edit))}</b></div>
       <div class="grid scroll" style="--n:8">${ids.map(id => card(portrait(id), parentName(id), id === on, 'parent', id, 'portrait')).join('')}</div></div>
@@ -169,17 +174,17 @@ const SCREEN = {
   },
   identity() {
     const hb = S.headBlend, ff = FKEYS.filter(k => Math.abs(S.faceFeatures[k]) > .005).length, dets = OVERLAYS.filter(k => S.headOverlays[k].opacity > 0).map(k => T('o_' + k));
-    const row = (n, pic, text) => `<div class="check"><span class="thumbs">${pic}</span><div><b>${esc(T(n))}</b><span>${esc(text)}</span></div><button class="btn sm" data-act="step" data-i="${n}">${icon('edit')}${esc(T('change'))}</button></div>`;
+    const list = stepList(), back = list[list.length - 2], on = n => list.includes(n), row = (n, pic, text) => `<div class="check"><span class="thumbs">${pic}</span><div><b>${esc(T(n))}</b><span>${esc(text)}</span></div><button class="btn sm" data-act="step" data-i="${n}">${icon('edit')}${esc(T('change'))}</button></div>`;
     return `${head()}${steps()}
     ${D.name ? `<div class="who-am"><span>${esc(T('name'))}</span><b>${esc(D.name)}</b></div>` : ''}
     <div class="fill"><div class="label"><b>${esc(T('check'))}</b><span>${esc(T('for_good'))}</span></div>
       <div class="checks">
-        ${row('parents', D.portraits ? portrait(hb.shapeFirst) + portrait(hb.shapeSecond) : '', T('parents_line', parentName(hb.shapeFirst), parentName(hb.shapeSecond), Math.round(hb.shapeMix * 100)))}
-        ${row('face', '', `${ff ? T('features_changed', ff) : T('as_born')}, ${T('eye_colour').toLowerCase()} ${S.eyeColor}`)}
-        ${row('hair', hairPic(D.choices.hair.find(x => x.coll === (S.hair.coll || 'base') && x.li === S.hair.li) || { coll: '', li: -1 }) || `<i class="dotc" style="background:${rgbOf('hair', S.hair.color)}"></i>`, T('hair_line', S.hair.li, S.hair.color, S.hair.highlight))}
-        ${row('details', '', dets.length ? dets.join(', ') : T('none'))}
+        ${on('parents') ? row('parents', D.portraits ? portrait(hb.shapeFirst) + portrait(hb.shapeSecond) : '', T('parents_line', parentName(hb.shapeFirst), parentName(hb.shapeSecond), Math.round(hb.shapeMix * 100))) : ''}
+        ${on('face') ? row('face', '', `${ff ? T('features_changed', ff) : T('as_born')}, ${T('eye_colour').toLowerCase()} ${S.eyeColor}`) : ''}
+        ${on('hair') ? row('hair', hairPic(D.choices.hair.find(x => x.coll === (S.hair.coll || 'base') && x.li === S.hair.li) || { coll: '', li: -1 }) || `<i class="dotc" style="background:${rgbOf('hair', S.hair.color)}"></i>`, T('hair_line', S.hair.li, S.hair.color, S.hair.highlight)) : ''}
+        ${on('details') ? row('details', '', dets.length ? dets.join(', ') : T('none')) : ''}
       </div></div>
-    <div class="foot">${problem ? `<span class="why">${esc(problem)}</span>` : '<div class="grow"></div>'}<button class="btn" data-act="step" data-i="details">${icon('back')}${esc(T('details'))}</button>
+    <div class="foot">${problem ? `<span class="why">${esc(problem)}</span>` : '<div class="grow"></div>'}${back ? `<button class="btn" data-act="step" data-i="${back}">${icon('back')}${esc(T(back))}</button>` : ''}
       <button class="btn pri hold${saving ? ' off' : ''}" data-act="save"><i></i>${icon('check')}<span>${esc(T('hold'))}</span></button></div>`;
   },
 };
@@ -215,7 +220,7 @@ function paintTracks() {
   }
 }
 function setTrack(k, v) {
-  if (k === 'shapeMix' || k === 'skinMix') S.headBlend[k] = Math.round(v * 100) / 100;
+  if (k === 'shapeMix' || k === 'skinMix' || k === 'thirdMix') S.headBlend[k] = Math.round(v * 100) / 100;
   else if (k === 'opacity') S.headOverlays[overlay].opacity = Math.round(v * 100) / 100;
   else S.faceFeatures[k] = Math.round((v * 2 - 1) * 100) / 100;
   send();
@@ -230,7 +235,7 @@ ui.addEventListener('click', e => {
     case 'pair': pair = i; render(); break;
     case 'edit': edit = i; render(); break;
     case 'parent': {
-      const key = edit === 'mother' ? 'First' : 'Second';
+      const key = edit === 'mother' ? 'First' : edit === 'father' ? 'Second' : 'Third';
       if (D.split) hb[pair + key] = n;
       else { hb['shape' + key] = n; hb['skin' + key] = n; }
       commit(); break;
@@ -437,7 +442,7 @@ window.addEventListener('message', async e => {
     D = d.data; S = JSON.parse(JSON.stringify(D.head)); S.hair.coll = S.hair.coll || 'base';
     last = snap(); hist.length = 0; fut.length = 0;
     const list = stepList();
-    step = list.includes(D.step) ? D.step : D.exit ? list[D.shop ? 0 : 1] : 'parents';
+    step = list.includes(D.step) ? D.step : D.exit ? list[D.shop ? 0 : 1] : list[0];
     payWith = D.shop ? D.shop.pay[0] : null;
     zone = 'ZONE_TORSO';
     inkBy = new Map(((D.shop && D.shop.catalogue) || []).map(t => [tkey(t.c, t.n), t])); pair = 'shape'; edit = 'mother'; group = 'nose'; overlay = 'eyebrows'; hairTab = 'color'; modal = null; cam = 'face'; problem = ''; saving = false;
