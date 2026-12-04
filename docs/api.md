@@ -335,3 +335,17 @@ need no edits. A script that lists one of them as a `dependency` still needs it 
 | `OpenBarberShop`, `OpenTattooShop`, `OpenSurgeonShop` | that PureFX shop, when the player is at one |
 | `loadJobOutfit`, `qb-clothing:client:loadOutfit` | the outfit as a uniform |
 | `qb-clothing:client:loadPlayerClothing(skin, ped)`, `skinchanger:loadSkin`, `loadSkin2`, `getSkin`, `exports.skinchanger:GetSkin/LoadSkin/LoadClothes` | the look on that ped / the player's look; an old flat esx_skin table is left alone |
+
+## Moving looks from qb-clothing or esx_skin
+
+PureFX reads and writes illenium-appearance's tables, so an illenium server needs no import. Older looks are converted
+with the console or admin command `importlooks`:
+
+| Mode | Does |
+|---|---|
+| `importlooks check` | counts the looks in `playerskins` (Qbox, QBCore) or `users.skin` (ESX): ready, qb-clothing, old esx_skin, empty or unreadable. Changes nothing |
+| `importlooks run` | the first time, copies the table to `purefx_backup_playerskins` / `purefx_backup_users` (never overwritten later); then converts the qb-clothing and esx_skin looks in one transaction. Looks already in illenium's shape are left alone |
+| `importlooks undo` | puts every look back from that backup |
+
+The face, hair, overlays and the clothing numbers are converted the way illenium-appearance's own migrators do. WHIP keeps
+looks itself, so there is nothing to import there.
