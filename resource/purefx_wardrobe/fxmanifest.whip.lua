@@ -60,6 +60,8 @@ server_scripts {
   'server/starter.lua',
   'server/looks.lua',
   'server/shops.lua',
+  'server/convert.lua',
+  'server/import.lua',
   'server/rooms.lua',
   'server/pack.lua',
   'server/remap.lua',
