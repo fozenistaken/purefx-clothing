@@ -139,3 +139,29 @@ H.test('look: WHIP tattoos go both ways, and the tattoo shop changes and takes o
   local out = Look.take('tattoo', from, to)
   H.eq({ out.tattoos, out.hair.color }, { head.tattoos, from.hair.color })
 end)
+
+H.test('look: a hair fade is read from illenium and WHIP, written back to both, and priced by the barber', function()
+  local Look = env()
+  local skin = sample(Look)
+  skin.model = 'mp_m_freemode_01'
+  skin.tattoos = { ZONE_HAIR = { { collection = 'mphipster_overlays', hashMale = 'FM_Hip_M_Hair_000_a', hashFemale = 'FM_Hip_F_Hair_000_a' } } }
+  H.eq(Look.clean(skin).fade, { collection = 'mphipster_overlays', name = 'FM_Hip_M_Hair_000_a' })
+  local head = Look.clean(sample(Look))
+  H.eq(head.fade, nil)
+  head.fade = { collection = 'multiplayer_overlays', name = 'FM_M_Hair_001_a' }
+  local out = Look.merge(skin, head)
+  H.eq(out.tattoos.ZONE_HAIR[1].hashMale, 'FM_M_Hair_001_a')
+  head.fade = false
+  H.eq(Look.merge(skin, head).tattoos.ZONE_HAIR, {})
+  local w = Look.toWhip(Look.clean({ headBlend = {}, faceFeatures = {}, headOverlays = {}, hair = {}, fade = { collection = 'c', name = 'F_Hair_1' } }), { hairFade = { collection = 'x', overlay = 'y' } })
+  H.eq({ w.hairFade, Look.fromWhip(w).fade }, { { collection = 'c', overlay = 'F_Hair_1' }, { collection = 'c', name = 'F_Hair_1' } })
+  H.eq({ Look.toWhip(Look.clean({ headBlend = {}, faceFeatures = {}, headOverlays = {}, hair = {}, fade = false }), { hairFade = { collection = 'x', overlay = 'y' } }).hairFade, Look.fromWhip({}).fade }, { nil, false })
+  local from, to = Look.clean(sample(Look)), Look.clean(sample(Look))
+  from.fade, to.fade = false, { collection = 'c', name = 'F_Hair_1' }
+  H.eq(Look.changed('barber', from, to), { 'fade' })
+  from.fade = nil
+  to.fade = false
+  H.eq(Look.changed('barber', from, to), {})
+  H.eq(Look.take('barber', Look.clean(sample(Look)), Look.clean({ headBlend = {}, faceFeatures = {}, headOverlays = {}, hair = {}, fade = { collection = 'c', name = 'F_Hair_1' } })).fade.name, 'F_Hair_1')
+  H.eq({ Look.isFade({ zone = 'ZONE_HEAD', name = 'FM_M_Hair_001_a' }), Look.isFade({ zone = 'ZONE_HEAD', name = 'FM_Hair_Fuzz' }), Look.isFade({ zone = 'ZONE_HEAD', name = 'MP_Skull' }), Look.isFade({ zone = 'ZONE_TORSO', name = 'X_Hair_1' }) }, { true, true, false, false })
+end)

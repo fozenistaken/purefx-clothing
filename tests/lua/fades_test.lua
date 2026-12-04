@@ -70,3 +70,19 @@ H.test('fades: the parlour tells the ped which tattoos are saved when it opens, 
   e.callNui('creatorExit')
   H.eq(put.tattoos, saved)
 end)
+
+H.test('fades: a new fade replaces the old one, keeps the tattoos, and is read back from the ped', function()
+  local w = { decor = {} }
+  local e = H.new({ side = 'client', files = { ['data/tattoos.json'] = '{"tattoos":[{"collection":"mp_overlays","name":"FM_M_Hair_001_a","zone":"ZONE_HEAD","type":"tattoo","gender":"m"},{"collection":"mp_overlays","name":"FM_M_Hair_003_a","zone":"ZONE_HEAD","type":"tattoo","gender":"m"},{"collection":"ink","name":"Skull","zone":"ZONE_HEAD","type":"tattoo","gender":"m","label":"L"}]}' },
+    globals = { PlayerPedId = function() return 1 end, GetPedDecorations = function() local out = {} for i, d in ipairs(w.decor) do out[i] = d end return out end,
+      ClearPedDecorationsLeaveScars = function() w.decor = {} end, AddPedDecorationFromHashes = function(_, c, o) w.decor[#w.decor + 1] = { c, o } end } })
+  e.load('shared/look.lua')
+  e.load('client/ped.lua')
+  local h = H.joaat
+  w.decor = { { h('mp_overlays'), h('FM_M_Hair_001_a') }, { h('ink'), h('Skull') } }
+  e.Ped.setFade(1, { collection = 'mp_overlays', name = 'FM_M_Hair_003_a' })
+  H.eq(w.decor, { { h('mp_overlays'), h('FM_M_Hair_003_a') }, { h('ink'), h('Skull') } })
+  H.eq(e.Ped.fades('m'), { { c = 'mp_overlays', n = 'FM_M_Hair_001_a' }, { c = 'mp_overlays', n = 'FM_M_Hair_003_a' } })
+  e.Ped.setFade(1, false)
+  H.eq(w.decor, { { h('ink'), h('Skull') } })
+end)

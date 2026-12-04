@@ -205,7 +205,7 @@ Config.Rooms = {}
 -- Example place: { label = 'Downtown', coords = vector3(100.0, -200.0, 30.0), radius = 3.0 }
 Config.Shops = {
   barber = {
-    prices = { hair = 40, hairColour = 30, eyebrows = 15, beard = 20, chestHair = 15, makeup = 25 },
+    prices = { hair = 40, hairColour = 30, fade = 20, eyebrows = 15, beard = 20, chestHair = 15, makeup = 25 },
     blip = { sprite = 71, colour = 0, scale = 0.7 },
     places = {},
   },

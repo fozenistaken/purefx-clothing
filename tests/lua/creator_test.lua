@@ -34,6 +34,7 @@ local function server(framework, opts)
     ui = { register = function(n, o, fn) registered[n] = { o, fn } end, command = function(n, o, fn) commands[n] = fn end, notify = function() end },
   }
   e.Starter = { needed = function(src) return src == 5 end }
+  e.Shops = { fadeOk = function(_, fade) return not fade end }
   e.Audit = { add = function(...) log[#log + 1] = { 'audit', ... } end, admin = function() return 'admin' end, person = function() return 'p' end }
   e.load('server/looks.lua')
   return e, log, registered, commands
