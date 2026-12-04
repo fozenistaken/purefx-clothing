@@ -225,6 +225,14 @@ Config.Shops = {
   },
 }
 
+-- how players open stores, shops and changing rooms (not on WHIP, which uses its own prompts): 'auto' = an ox_target or
+-- qb-target zone when one of them runs, else the E key; 'key' = always the E key. Example: 'auto'
+Config.Interact = 'auto'
+
+-- with the E key: also show the place in the radial menu (ox_lib, or qb-radialmenu) while the player is in it.
+-- Example: false
+Config.Radial = false
+
 -- with Config.Creator = 'purefx': answer other scripts that call illenium-appearance, fivem-appearance, qb-clothing,
 -- skinchanger or esx_skin (exports and events) while that resource is not running. true or false. Example: true
 Config.Compat = true

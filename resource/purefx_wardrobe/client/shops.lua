@@ -1,4 +1,5 @@
 local KINDS = { 'barber', 'surgeon', 'tattoo' }
+local ICONS = { barber = 'scissors', surgeon = 'user-doctor', tattoo = 'pen-nib' }
 local ZONE = {}
 for _, z in ipairs(Look.ZONES) do ZONE[z] = true end
 
@@ -66,7 +67,7 @@ Bridge.onReady(function()
       local blips, base = {}, Config.Shops[kind].blip
       for i, s in ipairs(Live.shops(kind)) do
         local label = s.label or L(kind)
-        spots[i] = Bridge.ui.spot({ id = kind .. i, coords = s.coords, radius = s.radius, label = label, canUse = canOpen, onUse = function() Shops.open(kind) end })
+        spots[i] = Bridge.ui.spot({ id = kind .. i, coords = s.coords, radius = s.radius, label = label, icon = ICONS[kind], canUse = canOpen, onUse = function() Shops.open(kind) end })
         local look = s.blip == nil and base or s.blip
         if look then blips[#blips + 1] = { coords = s.coords, label = label, look = look } end
       end

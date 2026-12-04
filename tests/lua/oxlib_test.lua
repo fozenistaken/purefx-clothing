@@ -47,9 +47,18 @@ H.test('ox_lib: the command is not tied to a group name', function()
   H.eq(L.commands.clothingmenu[1].params[1].optional, true)
 end)
 
-local function client()
-  local S = { points = {}, text = nil, onCache = {}, await = function() return true end, notes = {} }
-  local e = H.new({ side = 'client', globals = { lib = {
+local function client(opts)
+  opts = opts or {}
+  local S = { points = {}, text = nil, onCache = {}, await = function() return true end, notes = {}, zones = {}, radial = {} }
+  local exports = {
+    ox_target = { addSphereZone = function(z) S.zones[#S.zones + 1] = z return #S.zones end, removeZone = function(id) S.zones[id].gone = true end },
+    ['qb-target'] = { AddCircleZone = function(name, c, r, o, t) S.zones[#S.zones + 1] = { name = name, coords = c, radius = r, options = o, target = t } end,
+      RemoveZone = function(name) for _, z in ipairs(S.zones) do if z.name == name then z.gone = true end end end },
+    ['qb-radialmenu'] = { AddOption = function(d, id) S.radial[id] = d end, RemoveOption = function(id) S.radial[id] = nil end },
+  }
+  local e = H.new({ side = 'client', resources = opts.resources, exports = exports, globals = { lib = {
+    addRadialItem = opts.oxRadial and function(item) S.radial[item.id] = item end or nil,
+    removeRadialItem = opts.oxRadial and function(id) S.radial[id] = nil end or nil,
     callback = { await = function(n, d, ...) return S.await(n, d, ...) end },
     notify = function(o) S.notes[#S.notes + 1] = o end,
     points = { new = function(p) S.points[#S.points + 1] = p p.remove = function() p.removed = true end return p end },
@@ -58,7 +67,7 @@ local function client()
     onCache = function(k, fn) S.onCache[k] = fn end,
   }, cache = { ped = 1 }, IsControlJustReleased = function() return S.pressed end, AddBlipForCoord = function() S.blips = (S.blips or 0) + 1 return 1 end } })
   for _, n in ipairs({ 'SetBlipSprite', 'SetBlipColour', 'SetBlipScale', 'SetBlipAsShortRange', 'BeginTextCommandSetBlipName', 'AddTextComponentSubstringPlayerName', 'EndTextCommandSetBlipName' }) do e[n] = function() end end
-  e.Config = { Locale = 'en', Blip = { sprite = 73, colour = 47, scale = 0.7 } }
+  e.Config = { Locale = 'en', Blip = { sprite = 73, colour = 47, scale = 0.7 }, Interact = opts.interact or 'auto', Radial = opts.radial == true }
   e.load('shared/bridge.lua')
   e.load('shared/locale.lua')
   e.load('bridge/ui/common.lua')
@@ -110,4 +119,60 @@ H.test('ox_lib client: a changed ped is told', function()
   b.onPedChanged(function() n = n + 1 end)
   S.onCache.ped(2)
   H.eq(n, 1)
+end)
+
+local function spotOf(b, used, allowed)
+  return b.spot({ id = 'store1', coords = H.vec(1, 2, 3), radius = 3.0, label = 'Store', icon = 'shirt', canUse = function() return allowed.v end, onUse = function() used.n = used.n + 1 end })
+end
+
+H.test('ox_lib client: with ox_target running a place is a target zone with the same check and action, and no E prompt', function()
+  local b, S = client({ resources = { ox_target = 'started', ['qb-target'] = 'started' } })
+  local used, allowed = { n = 0 }, { v = true }
+  local spot = spotOf(b, used, allowed)
+  local z = S.zones[1]
+  H.eq({ #S.points, z.coords.x, z.radius, z.options[1].label, z.options[1].icon, z.options[1].name }, { 0, 1, 3.0, 'Store', 'fa-solid fa-shirt', 'purefx_wardrobe:store1' })
+  H.eq(z.options[1].canInteract(), true)
+  allowed.v = false
+  H.eq(z.options[1].canInteract(), false)
+  z.options[1].onSelect({})
+  H.eq(used.n, 1)
+  spot.remove()
+  H.ok(z.gone)
+end)
+
+H.test('ox_lib client: qb-target gets a circle zone; Interact = key keeps the E prompt even with a target running', function()
+  local b, S = client({ resources = { ['qb-target'] = 'started' } })
+  local used, allowed = { n = 0 }, { v = true }
+  local spot = spotOf(b, used, allowed)
+  local z = S.zones[1]
+  H.eq({ z.name, z.radius, z.target.options[1].label, z.target.options[1].canInteract() }, { 'purefx_wardrobe:store1', 3.0, 'Store', true })
+  z.target.options[1].action()
+  H.eq(used.n, 1)
+  spot.remove()
+  H.ok(z.gone)
+  b, S = client({ resources = { ox_target = 'started' }, interact = 'key' })
+  spotOf(b, used, allowed)
+  H.eq({ #S.zones, #S.points }, { 0, 1 })
+end)
+
+H.test('ox_lib client: with Radial on, the place is in the radial menu while the player is inside it', function()
+  local b, S, e = client({ radial = true, oxRadial = true })
+  local used, allowed = { n = 0 }, { v = true }
+  local spot = spotOf(b, used, allowed)
+  S.points[1]:onEnter()
+  local item = S.radial['purefx_wardrobe:store1']
+  H.eq({ item.label, item.icon }, { 'Store', 'shirt' })
+  item.onSelect()
+  H.eq(used.n, 1)
+  S.points[1]:onExit()
+  H.eq(S.radial['purefx_wardrobe:store1'], nil)
+  b, S, e = client({ radial = true, resources = { ['qb-radialmenu'] = 'started' } })
+  spot = spotOf(b, used, allowed)
+  S.points[1]:onEnter()
+  local q = S.radial['purefx_wardrobe:store1']
+  H.eq({ q.title, q.type, q.event, q.action }, { 'Store', 'client', 'purefx_wardrobe:radial', nil })
+  e.fire('purefx_wardrobe:radial', '', q)
+  H.eq(used.n, 2)
+  spot.remove()
+  H.eq(S.radial['purefx_wardrobe:store1'], nil)
 end)
