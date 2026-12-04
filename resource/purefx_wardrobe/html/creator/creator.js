@@ -30,6 +30,13 @@ const STEPS = ['parents', 'face', 'hair', 'details', 'identity'];
 const SHOP_STEPS = { barber: ['hair', 'details'], surgeon: ['face'], tattoo: ['tattoos'] };
 const ZONES = ['ZONE_TORSO', 'ZONE_HEAD', 'ZONE_LEFT_ARM', 'ZONE_RIGHT_ARM', 'ZONE_LEFT_LEG', 'ZONE_RIGHT_LEG'];
 const ZONE_CAM = { ZONE_HEAD: 'face', ZONE_TORSO: 'torso', ZONE_LEFT_ARM: 'torso', ZONE_RIGHT_ARM: 'torso', ZONE_LEFT_LEG: 'legs', ZONE_RIGHT_LEG: 'legs' };
+const PADS = {
+  nose: ['noseWidth', 'narrow', 'wide', 'nosePeakHigh', 'up', 'down'],
+  eyebrows: ['eyeBrownForward', 'in', 'out', 'eyeBrownHigh', 'up', 'down'],
+  cheeks: ['cheeksBoneWidth', 'in', 'out', 'cheeksBoneHigh', 'up', 'down'],
+  jaw: ['jawBoneWidth', 'narrow', 'wide', 'jawBoneBackSize', 'round', 'square'],
+  chin: ['chinBoneSize', 'pointed', 'square', 'chinBoneLowering', 'up', 'down'],
+};
 const tkey = (c, n) => (c + '|' + n).toLowerCase();
 
 let S = null, D = null, pics = null;
@@ -67,10 +74,10 @@ function hairPic(h) {
 const rgbOf = (pal, i) => (pal === 'makeup' ? D.choices.makeupRgb : D.choices.hairRgb)[i] || '#000';
 
 const head = () => D.shop ? `<div class="head"><h1>${esc(T('shop_' + D.shop.kind))}</h1></div>`
-  : `<div class="head"><h1>${esc(D.exit ? T('edit_title') : T('title'))}</h1><button class="chip" data-act="data">${icon('file')}XML · JSON</button></div>`;
+  : `<div class="head"><h1>${esc(D.peds ? T('appearance_title') : D.exit ? T('edit_title') : T('title'))}</h1><button class="chip" data-act="data">${icon('file')}XML · JSON</button></div>`;
 const track = (k, v, mid) => `<div class="track${mid ? ' mid' : ''}" data-k="${k}" data-v="${mid ? (v + 1) / 2 : v}"><i></i><em></em></div>`;
 const slider = (name, k, v, mid) => `<div class="slider"><b>${esc(name)}</b>${track(k, v, mid)}</div>`;
-const tone = (k, pal, on) => `<div class="tone">${(pal === 'makeup' ? D.choices.makeupRgb : D.choices.hairRgb).map((c, i) => `<button class="${i === on ? 'on' : ''}" style="background:${c}" data-act="${k}" data-i="${i}" aria-label="${i}"></button>`).join('')}</div>`;
+const tone = (k, pal, on) => `<div class="tone"><i class="glide"></i>${(pal === 'makeup' ? D.choices.makeupRgb : D.choices.hairRgb).map((c, i) => `<button class="${i === on ? 'on' : ''}" style="background:${c}" data-act="${k}" data-i="${i}" aria-label="${i}"></button>`).join('')}</div>`;
 const scrub = (k, v, min, max, fmt) => `<div class="scrub"><button class="ib" data-act="${k}" data-i="${v - 1 < min ? max : v - 1}" aria-label="-">${icon('left')}</button><span class="num">${fmt ? `<b>${esc(fmt(v))}</b>` : `<b>${v}</b> / ${max}`}</span><button class="ib" data-act="${k}" data-i="${v + 1 > max ? min : v + 1}" aria-label="+">${icon('right')}</button></div>`;
 const pills = (act, list, on, cls = '') => `<div class="pills ${cls}"><i class="glide"></i>${list.map(([v, t]) => `<button class="${v === on ? 'on' : ''}" data-act="${act}" data-i="${v}">${t}</button>`).join('')}</div>`;
 const card = (pic, name, on, act, i, cls = '') => `<button class="card${on ? ' on' : ''} ${cls}" data-act="${act}" data-i="${i}"><div class="pic">${pic}</div><div class="nm">${esc(name)}</div></button>`;
@@ -119,6 +126,8 @@ function overlayEditor(k) {
 
 const fadeList = () => D.choices.fades || [];
 const fadeIndex = () => S.fade ? fadeList().findIndex(f => tkey(f.c, f.n) === tkey(S.fade.collection, S.fade.name)) + 1 : 0;
+const PAD_IN = .1, padTo = (v, size) => (PAD_IN + (v + 1) / 2 * (1 - 2 * PAD_IN)) * size, padFrom = (px, size) => Math.round((clamp((px / size - PAD_IN) / (1 - 2 * PAD_IN), 0, 1) * 2 - 1) * 100) / 100;
+const padHtml = ([x, l, r, y, t, b]) => `<div class="pad" data-x="${x}" data-y="${y}"><em></em><span class="t">${esc(T('ax_' + t))}</span><span class="b">${esc(T('ax_' + b))}</span><span class="l">${esc(T('ax_' + l))}</span><span class="r">${esc(T('ax_' + r))}</span></div>`;
 const pedPic = n => `<img src="https://docs.fivem.net/peds/${esc(n)}.webp" loading="lazy" alt="" onerror="this.remove()">`;
 const SCREEN = {
   ped() {
@@ -126,13 +135,13 @@ const SCREEN = {
     return `${head()}${steps()}
     <div class="find">${icon('search')}<input data-in="pedq" value="${esc(pedQ)}" placeholder="${esc(T('ped_search'))}" spellcheck="false"></div>
     ${pedNow ? `<span class="why soft">${esc(T('ped_on'))}</span>` : ''}
-    <div class="fill"><div class="grid scroll" style="--n:5">${card(icon('character'), T('my_character'), !pedNow, 'ped', '', 'fit')}${list.map(n => card(pedPic(n), n, n === pedNow, 'ped', n, 'fit')).join('')}</div></div>
+    <div class="fill"><div class="grid scroll" style="--n:5"><i class="glide"></i>${card(icon('character'), T('my_character'), !pedNow, 'ped', '', 'fit')}${list.map(n => card(pedPic(n), n, n === pedNow, 'ped', n, 'fit')).join('')}</div></div>
     ${nav()}`;
   },
   tattoos() {
     const on = new Set(worn().map(t => tkey(t.collection, t.name))), zoneOf = t => t.zone || (inkOf(t) || {}).z;
     return `${head()}${steps()}
-    <div class="chips">${ZONES.map(z => `<button class="${z === zone ? 'on' : ''}" data-act="zone" data-i="${z}">${esc(T('z_' + z))}${z !== zone && worn().some(t => zoneOf(t) === z) ? '<i class="dot"></i>' : ''}</button>`).join('')}</div>
+    <div class="chips"><i class="glide"></i>${ZONES.map(z => `<button class="${z === zone ? 'on' : ''}" data-act="zone" data-i="${z}">${esc(T('z_' + z))}${z !== zone && worn().some(t => zoneOf(t) === z) ? '<i class="dot"></i>' : ''}</button>`).join('')}</div>
     <div class="fill"><div class="label"><b>${esc(T('tattoos'))}</b><span class="num">${worn().length} / ${D.shop.max}</span></div>
       <div class="rows scroll">${D.shop.catalogue.filter(t => t.z === zone).map(t => `<button class="row${on.has(tkey(t.c, t.n)) ? ' on' : ''}" data-act="tat" data-i="${esc(tkey(t.c, t.n))}"><b>${esc(t.l)}</b><span>${esc(T('price', t.p))}</span></button>`).join('')}</div></div>
     ${nav()}`;
@@ -153,21 +162,21 @@ const SCREEN = {
       ${slider(T('third_share'), 'thirdMix', hb.thirdMix)}
     </div>
     <div class="fill"><div class="label"><b>${esc(T('choose_' + edit))}</b></div>
-      <div class="grid scroll" style="--n:8">${ids.map(id => card(portrait(id), parentName(id), id === on, 'parent', id, 'portrait')).join('')}</div></div>
+      <div class="grid scroll" style="--n:8"><i class="glide"></i>${ids.map(id => card(portrait(id), parentName(id), id === on, 'parent', id, 'portrait')).join('')}</div></div>
     ${nav()}`;
   },
   face() {
     const keys = FEATURES.find(([g]) => g === group)[1];
     return `${head()}${steps()}
-    <div class="chips">${FEATURES.map(([g, f]) => `<button class="${g === group ? 'on' : ''}" data-act="group" data-i="${g}">${esc(T('g_' + g))}${g !== group && f.some(k => Math.abs(S.faceFeatures[k]) > .005) ? '<i class="dot"></i>' : ''}</button>`).join('')}</div>
-    <div class="fill"><div class="sliders">${keys.map(k => slider(T('f_' + k), k, S.faceFeatures[k], true)).join('')}
+    <div class="chips"><i class="glide"></i>${FEATURES.map(([g, f]) => `<button class="${g === group ? 'on' : ''}" data-act="group" data-i="${g}">${esc(T('g_' + g))}${g !== group && f.some(k => Math.abs(S.faceFeatures[k]) > .005) ? '<i class="dot"></i>' : ''}</button>`).join('')}</div>
+    <div class="fill">${PADS[group] ? padHtml(PADS[group]) : ''}<div class="sliders">${keys.map(k => slider(T('f_' + k), k, S.faceFeatures[k], true)).join('')}
       ${group === 'eyes_mouth' ? `<div class="slider"><b>${esc(T('eye_colour'))}</b>${scrub('eye', S.eyeColor, 0, EYE_MAX)}</div>` : ''}</div></div>
     ${nav()}`;
   },
   hair() {
     const h = S.hair, list = D.choices.hair, cur = list.find(x => x.coll === (h.coll || 'base') && x.li === h.li);
     return `${head()}${steps()}
-    <div class="fill"><div class="grid scroll" style="--n:6">${list.map((x, i) => { const pic = hairPic(x), mark = `#${x.li}`; return card(pic || `<span class="num">${x.li}</span>`, x.coll === 'base' ? (pic ? mark : '') : (pic ? `${x.coll} ${mark}` : x.coll), x === cur, 'hair', i, 'fit'); }).join('')}</div></div>
+    <div class="fill"><div class="grid scroll" style="--n:6"><i class="glide"></i>${list.map((x, i) => { const pic = hairPic(x), mark = `#${x.li}`; return card(pic || `<span class="num">${x.li}</span>`, x.coll === 'base' ? (pic ? mark : '') : (pic ? `${x.coll} ${mark}` : x.coll), x === cur, 'hair', i, 'fit'); }).join('')}</div></div>
     <div class="band cols">
       <div><div class="label"><b>${esc(T('texture'))}</b></div>${scrub('htex', h.texture, 0, Math.max(0, (cur ? cur.textures : 1) - 1))}</div>
       <div><div class="label"><b>${esc(T('fade'))}</b></div>${scrub('fade', fadeIndex(), 0, fadeList().length, v => v ? `${v} / ${fadeList().length}` : T('none'))}</div>
@@ -177,7 +186,7 @@ const SCREEN = {
   },
   details() {
     return `${head()}${steps()}
-    <div class="chips">${overlayList().map(k => `<button class="${k === overlay ? 'on' : ''}" data-act="overlay" data-i="${k}">${esc(T('o_' + k))}${k !== overlay && S.headOverlays[k].opacity > 0 ? '<i class="dot"></i>' : ''}</button>`).join('')}</div>
+    <div class="chips"><i class="glide"></i>${overlayList().map(k => `<button class="${k === overlay ? 'on' : ''}" data-act="overlay" data-i="${k}">${esc(T('o_' + k))}${k !== overlay && S.headOverlays[k].opacity > 0 ? '<i class="dot"></i>' : ''}</button>`).join('')}</div>
     ${overlayEditor(overlay)}
     <div class="grow"></div>
     ${nav()}`;
@@ -213,13 +222,24 @@ const ui = $('#ui');
 function render() {
   if (!S) return;
   NuiInstant.morph(ui, `<div class="side">${SCREEN[step]()}</div><div class="world">${tools()}</div>${modal ? modalHtml() : ''}`);
-  paintTracks(); glides();
+  paintTracks(); paintPads(); glides();
 }
+function paintPads() {
+  for (const p of $$('.pad')) {
+    const x = S.faceFeatures[p.dataset.x] || 0, y = S.faceFeatures[p.dataset.y] || 0;
+    p.querySelector('em').style.transform = `translate(${padTo(x, p.clientWidth)}px, ${padTo(y, p.clientHeight)}px)`;
+  }
+}
+const shownGlides = new WeakSet();
 function glides() {
   for (const g of $$('.glide')) {
-    const on = g.parentElement.querySelector(':scope > button.on');
-    if (!on) { g.style.opacity = 0; continue; }
-    g.style.width = on.offsetWidth + 'px'; g.style.height = on.offsetHeight + 'px'; g.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`; g.style.opacity = 1;
+    const on = g.parentElement.querySelector(':scope > .on');
+    if (!on) { g.style.opacity = 0; shownGlides.delete(g); continue; }
+    const first = !shownGlides.has(g);
+    if (first) g.classList.add('still');
+    g.style.width = on.offsetWidth + 'px'; g.style.height = on.offsetHeight + 'px'; g.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`;
+    if (first) { void g.offsetWidth; g.classList.remove('still'); }
+    g.style.opacity = 1; shownGlides.add(g);
   }
 }
 function paintTracks() {
@@ -241,7 +261,7 @@ ui.addEventListener('click', e => {
   const a = b.dataset.act, i = b.dataset.i, n = +i, hb = S.headBlend;
   problem = '';
   switch (a) {
-    case 'step': step = i; camFor(); keep(); render(); break;
+    case 'step': turn(i); break;
     case 'ped': pedNow = i; post('creatorPed', { model: i, head: S }); render(); break;
     case 'pair': pair = i; render(); break;
     case 'edit': edit = i; render(); break;
@@ -284,6 +304,13 @@ ui.addEventListener('click', e => {
     case 'apply': if (modal.found && modal.found.v) { Object.assign(S, modal.found.v); modal = null; commit(); } break;
   }
 });
+function turn(to) {
+  const list = stepList(), dir = list.indexOf(to) < list.indexOf(step) ? -1 : 1;
+  step = to; camFor(); keep(); render();
+  const side = $('.side');
+  side.style.setProperty('--dir', dir + 'rem');
+  side.classList.remove('turn'); void side.offsetWidth; side.classList.add('turn');
+}
 function camFor() {
   const want = step === 'parents' || step === 'identity' ? cam : 'face';
   if (want !== cam) { cam = want; }
@@ -299,10 +326,22 @@ function random() {
 }
 
 ui.addEventListener('pointerdown', e => {
-  const t = e.target.closest('.track'), hold = e.target.closest('.hold');
+  const t = e.target.closest('.track'), hold = e.target.closest('.hold'), pad = e.target.closest('.pad');
+  if (pad) {
+    pad.setPointerCapture(e.pointerId);
+    const set = ev => {
+      const r = pad.getBoundingClientRect(), f = S.faceFeatures;
+      f[pad.dataset.x] = padFrom(ev.clientX - r.left, r.width);
+      f[pad.dataset.y] = padFrom(ev.clientY - r.top, r.height);
+      for (const k of [pad.dataset.x, pad.dataset.y]) { const tr = $(`.track[data-k="${k}"]`); if (tr) tr.dataset.v = (f[k] + 1) / 2; }
+      paintPads(); paintTracks(); send();
+    };
+    pad.classList.add('drag'); set(e); pad.onpointermove = set;
+    pad.onpointerup = () => { pad.onpointermove = null; pad.classList.remove('drag'); commit(); };
+  }
   if (t) {
     t.setPointerCapture(e.pointerId);
-    const set = ev => { const r = t.getBoundingClientRect(), v = clamp((ev.clientX - r.left) / r.width, 0, 1); t.dataset.v = v; paintTracks(); setTrack(t.dataset.k, v); };
+    const set = ev => { const r = t.getBoundingClientRect(), v = clamp((ev.clientX - r.left) / r.width, 0, 1); t.dataset.v = v; paintTracks(); setTrack(t.dataset.k, v); paintPads(); };
     set(e); t.onpointermove = set; t.onpointerup = () => { t.onpointermove = null; commit(); };
   }
   if (hold && !hold.classList.contains('off')) {
@@ -339,7 +378,7 @@ document.addEventListener('keydown', e => {
   if (e.ctrlKey && e.key === 'z') { e.preventDefault(); undo(); }
   if (e.ctrlKey && e.key === 'y') { e.preventDefault(); redo(); }
 });
-addEventListener('resize', () => { paintTracks(); glides(); });
+addEventListener('resize', () => { paintTracks(); paintPads(); glides(); });
 
 // import and export: illenium-appearance JSON and the Menyoo / GTA Online OutfitPedData XML
 const XML_OVERLAYS = ['blemishes', 'beard', 'eyebrows', 'ageing', 'makeUp', 'blush', 'complexion', 'sunDamage', 'lipstick', 'moleAndFreckles', 'chestHair', 'bodyBlemishes'];
@@ -461,10 +500,13 @@ window.addEventListener('message', async e => {
     inkBy = new Map(((D.shop && D.shop.catalogue) || []).map(t => [tkey(t.c, t.n), t])); pair = 'shape'; edit = 'mother'; group = 'nose'; overlay = 'eyebrows'; hairTab = 'color'; modal = null; cam = 'face'; problem = ''; saving = false;
     document.documentElement.lang = D.lang || 'en';
     await loadPics();
+    render();
+    void ui.offsetWidth;
     document.body.classList.add('on');
     render();
   } else if (d.pfxCreator === 'close') {
     clearTimeout(draftTimer);
-    S = null; D = null; ui.innerHTML = ''; document.body.classList.remove('on');
+    S = null; D = null; document.body.classList.remove('on');
+    setTimeout(() => { if (!document.body.classList.contains('on')) ui.replaceChildren(); }, 220);
   }
 });
