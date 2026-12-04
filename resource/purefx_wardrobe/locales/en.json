@@ -565,5 +565,7 @@
   "creator_svc_surgeon_chin": "Chin",
   "creator_svc_surgeon_neck": "Neck",
   "creator_price": "$%s",
-  "creator_nothing": "No change"
+  "creator_nothing": "No change",
+  "ui_not_fitted": "not fitted yet",
+  "ui_bare_arms": "bare arms"
 }
