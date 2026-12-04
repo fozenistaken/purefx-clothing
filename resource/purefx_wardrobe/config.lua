@@ -255,6 +255,11 @@ Config.RoomPresets = {}
 -- menu, or this command. Not on WHIP, which manages jobs itself. Example: { command = 'bossuniforms' }
 Config.BossUniforms = { command = 'bossuniforms' }
 
+-- players' own outfits (illenium's player_outfits table): max per character, 1-100; command = opens the outfit list.
+-- Outfits put on the clothing items the player owns; with clothing items off they work as in illenium.
+-- Example: { max = 20, command = 'outfits' }
+Config.PersonalOutfits = { max = 20, command = 'outfits' }
+
 -- saved job outfits: max per job, 1-50; nameLength = longest name, 5-40. Example: { max = 10, nameLength = 30 }
 Config.Outfits = { max = 10, nameLength = 30 }
 

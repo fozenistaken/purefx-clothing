@@ -32,7 +32,7 @@ local function roomFor(src)
   return nil, 'room_wrong_place'
 end
 
-local function cleanName(name)
+function Rooms.cleanName(name)
   if type(name) ~= 'string' or #name > 200 then return nil end
   name = name:gsub('%c', ' '):gsub('%s+', ' '):match('^%s*(.-)%s*$')
   local len = utf8.len(name)
@@ -127,7 +127,7 @@ Bridge.onReady(function()
   end))
 
   Bridge.ui.register('roomSave', { rate = 1000 }, action(function(src, charId, job, name, look, overwrite)
-    name = cleanName(name)
+    name = Rooms.cleanName(name)
     if not name then return false, 'room_name', Config.Outfits.nameLength end
     local g = Worn.genderOf(src)
     local pieces = cleanLook(g, look, Pieces.groupsOf(job))
@@ -167,7 +167,7 @@ Bridge.onReady(function()
   end))
 
   Bridge.ui.register('uniformSave', { rate = 1000 }, boss(function(src, job, name, minGrade, look)
-    name = cleanName(name)
+    name = Rooms.cleanName(name)
     if not name then return false, 'room_name', Config.Outfits.nameLength end
     local g = Worn.genderOf(src)
     local pieces = cleanLook(g, look, Pieces.groupsOf(job))
@@ -189,7 +189,7 @@ Bridge.onReady(function()
   Bridge.ui.register('roomRename', { rate = 500 }, action(function(_, charId, job, id, name)
     local o = own(charId, job, id)
     if not o then return false, 'room_notfound' end
-    name = cleanName(name)
+    name = Rooms.cleanName(name)
     if not name then return false, 'room_name', Config.Outfits.nameLength end
     local same = byName(DB.outfits(charId, job), name)
     if same and same.id ~= o.id then return false, 'room_exists' end

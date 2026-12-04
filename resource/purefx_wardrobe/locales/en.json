@@ -605,5 +605,19 @@
   "boss_line": "From grade %s, %s",
   "boss_male": "male",
   "boss_female": "female",
-  "not_boss": "Only a boss of this job can do that"
+  "not_boss": "Only a boss of this job can do that",
+  "screen_outfits": "Outfits",
+  "screen_outfits_none": "No outfits saved yet",
+  "screen_outfit_name": "Name of what you wear",
+  "screen_outfit_save": "Save",
+  "screen_outfit_code_hint": "Share code",
+  "screen_outfit_add": "Add",
+  "screen_outfit_wear": "Wear",
+  "screen_outfit_code": "Share code",
+  "screen_outfit_delete": "Delete",
+  "screen_outfit_sure": "Press again to delete",
+  "screen_outfit_code_is": "Code %s, copied",
+  "screen_outfit_missing": "You do not own: %s",
+  "outfit_big": "This outfit is too large to save",
+  "outfit_code": "No outfit has this code"
 }

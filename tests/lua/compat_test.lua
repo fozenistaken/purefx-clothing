@@ -25,6 +25,16 @@ local function world(opts)
     setTattoos = function(p, list) w.tattoos = { p, list } end,
     look = function() return { ['11'] = { '', w.comps['1:11'] and w.comps['1:11'][1] or 0, 0 } } end,
     gender = function(p) return p == 9 and nil or 'm' end,
+    components = function(p)
+      local out = {}
+      for c = 0, 11 do out[c + 1] = { component_id = c, drawable = e.GetPedDrawableVariation(p, c), texture = e.GetPedTextureVariation(p, c) } end
+      return out
+    end,
+    props = function(p)
+      local out = {}
+      for i, a in ipairs({ 0, 1, 2, 6, 7 }) do out[i] = { prop_id = a, drawable = e.GetPedPropIndex(p, a), texture = e.GetPedPropTextureIndex(p, a) } end
+      return out
+    end,
   }
   e.Dress = { uniform = function(look) w.uniform = look end, civil = function() w.civil = w.civil + 1 end }
   e.Bridge = { names = { creator = opts.creator or 'purefx' }, onReady = function(fn) fn() end, ui = { call = function(n) w.calls[#w.calls + 1] = { n } if n == 'lookGet' then return { head = e.Look.clean(h) } end end, notify = function() end } }

@@ -605,5 +605,19 @@
   "boss_line": "Rütbe %s ve üstü, %s",
   "boss_male": "erkek",
   "boss_female": "kadın",
-  "not_boss": "Bunu yalnızca bu mesleğin patronu yapabilir"
+  "not_boss": "Bunu yalnızca bu mesleğin patronu yapabilir",
+  "screen_outfits": "Kombinler",
+  "screen_outfits_none": "Henüz kayıtlı kombin yok",
+  "screen_outfit_name": "Giydiğinin adı",
+  "screen_outfit_save": "Kaydet",
+  "screen_outfit_code_hint": "Paylaşım kodu",
+  "screen_outfit_add": "Ekle",
+  "screen_outfit_wear": "Giy",
+  "screen_outfit_code": "Paylaşım kodu",
+  "screen_outfit_delete": "Sil",
+  "screen_outfit_sure": "Silmek için tekrar bas",
+  "screen_outfit_code_is": "Kod %s, kopyalandı",
+  "screen_outfit_missing": "Sende olmayanlar: %s",
+  "outfit_big": "Bu kombin kaydedilemeyecek kadar büyük",
+  "outfit_code": "Bu kodla bir kombin yok"
 }
