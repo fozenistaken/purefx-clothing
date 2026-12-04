@@ -69,7 +69,10 @@ Bridge.define('framework', 'whip', {
     AddEventHandler('whip_core:job:clockedOn', function() jobChanged(job()) end)
     AddEventHandler('whip_core:job:clockedOff', function() jobChanged(job()) end)
     return {
-      isLoaded = function() return type(Whip.core:GetCharId()) == 'number' end,
+      isLoaded = function()
+        local id = Whip.core:GetCharId()
+        return type(id) == 'number'
+      end,
       onLoaded = onLoaded,
       onUnloaded = onUnloaded,
       onJob = onJob,
