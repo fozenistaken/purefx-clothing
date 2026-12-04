@@ -85,3 +85,10 @@ H.test('import: ESX users are converted by identifier; WHIP and an undo without 
   run3(9, 'undo')
   H.eq(db3.notes[1][2], 'import_no_backup')
 end)
+
+H.test('import: on ox_core the looks are illenium rows in playerskins, keyed by charId', function()
+  local rows = { { id = 1, model = '1885233650', skin = QB } }
+  local e, _, run = server('ox_core', rows)
+  run(9, 'run')
+  H.eq({ rows[1].model, e.json.decode(rows[1].skin).model }, { 'mp_m_freemode_01', 'mp_m_freemode_01' })
+end)

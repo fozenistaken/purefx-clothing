@@ -121,6 +121,7 @@ const CREATORS = [['illenium', 'illenium-appearance', ''], ['whip', 'WHIP', ''],
 function frameworkPicked(v) {
   if (v === 'qbcore' && S.items.inventory === 'ox_inventory') set('items.inventory', 'qb-inventory');
   if (v === 'esx' && S.items.inventory === 'qb-inventory') set('items.inventory', 'ox_inventory');
+  if (v === 'ox' && !['ox_inventory', 'none'].includes(S.items.inventory)) set('items.inventory', 'ox_inventory');
   if (v === 'whip') { set('items.inventory', 'whip'); set('export.creator', 'whip'); }
   else if (S.items.inventory === 'whip') set('items.inventory', 'ox_inventory');
   render();

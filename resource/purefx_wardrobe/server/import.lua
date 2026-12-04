@@ -14,7 +14,7 @@ local TABLES = {
     undo = 'UPDATE `users` u JOIN `purefx_backup_users` b ON b.`identifier` = u.`identifier` SET u.`skin` = b.`skin`',
   },
 }
-local FRAMEWORK = { qbox = 'skins', qbcore = 'skins', esx = 'esx' }
+local FRAMEWORK = { qbox = 'skins', qbcore = 'skins', esx = 'esx', ox_core = 'skins' }
 
 local function decode(s)
   local ok, v = pcall(json.decode, s or '')
