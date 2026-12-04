@@ -317,3 +317,21 @@ Server `wornOf(src)`, `pushWorn(src)`, `slotOf(name)`, `priceOf(g, cat, coll, li
 | `purefx_prices` | prices set in game |
 
 Change them through the calls only. A change made by hand counts after the next restart.
+
+## Other appearance scripts' calls
+
+With `Config.Creator = 'purefx'` and `Config.Compat = true`, PureFX answers the calls other scripts make to
+`illenium-appearance`, `fivem-appearance`, `qb-clothing`, `skinchanger` and `esx_skin`, as long as that resource is not
+running. Exports are answered by name (`exports['illenium-appearance']:getPedAppearance(ped)` works), so those scripts
+need no edits. A script that lists one of them as a `dependency` still needs it removed from its manifest.
+
+| Calls | What PureFX does |
+|---|---|
+| illenium / fivem-appearance getters (`getPedModel`, `getPedComponents`, `getPedProps`, `getPedHeadBlend`, `getPedFaceFeatures`, `getPedHeadOverlays`, `getPedHair`, `getPedAppearance`, `getPedTattoos`) | the same shapes as illenium-appearance 5.7.0 |
+| setters (`setPedAppearance`, `setPlayerAppearance`, `setPedComponents`, `setPedProps`, `setPedHeadBlend`, ...) | put it on the ped; clothes put on the player count as a uniform (like a changing room) until the player changes clothes again |
+| `startPlayerCustomization(cb)`, `qb-clothes:client:CreateFirstCharacter`, `esx_skin:openSaveableMenu` | the PureFX creator |
+| `illenium-appearance:client:reloadSkin`, `qb-clothes:loadPlayerSkin`, `qb-clothes:loadSkin` | the saved face and the worn clothes again |
+| `openClothingShop`, `openOutfitMenu`, `qb-clothing:client:openMenu`, `openOutfitMenu` | the player's own clothes screen |
+| `OpenBarberShop`, `OpenTattooShop`, `OpenSurgeonShop` | that PureFX shop, when the player is at one |
+| `loadJobOutfit`, `qb-clothing:client:loadOutfit` | the outfit as a uniform |
+| `qb-clothing:client:loadPlayerClothing(skin, ped)`, `skinchanger:loadSkin`, `loadSkin2`, `getSkin`, `exports.skinchanger:GetSkin/LoadSkin/LoadClothes` | the look on that ped / the player's look; an old flat esx_skin table is left alone |

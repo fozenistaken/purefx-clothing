@@ -225,6 +225,10 @@ Config.Shops = {
   },
 }
 
+-- with Config.Creator = 'purefx': answer other scripts that call illenium-appearance, fivem-appearance, qb-clothing,
+-- skinchanger or esx_skin (exports and events) while that resource is not running. true or false. Example: true
+Config.Compat = true
+
 -- the Hide hair button of the inventory and the clothing screen: the hair style shown while hair is hidden, per body
 -- (m, f). fallback = { collection or '' for the base game, number }; styles = an own short version of single styles,
 -- 'collection:number' = { collection, number }. Saved looks always keep the real hair.

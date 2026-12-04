@@ -42,6 +42,7 @@ client_scripts {
   'client/menu.lua',
   'client/creator.lua',
   'client/shops.lua',
+  'client/compat.lua',
   'client/store.lua',
   'client/rooms.lua',
   'client/screen.lua',
