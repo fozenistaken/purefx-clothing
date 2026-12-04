@@ -16,6 +16,9 @@ local TABLES = {
   { 'purefx_uniforms', [[CREATE TABLE IF NOT EXISTS `purefx_uniforms` (
     `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY, `job` VARCHAR(64) NOT NULL, `name` VARCHAR(160) NOT NULL, `model` VARCHAR(1) NOT NULL,
     `min_grade` INT NOT NULL DEFAULT 0, `pieces` LONGTEXT NOT NULL, KEY `job` (`job`))]] },
+  { 'purefx_grants', [[CREATE TABLE IF NOT EXISTS `purefx_grants` (
+    `char_id` VARCHAR(64) NOT NULL PRIMARY KEY, `model` VARCHAR(1) NOT NULL, `worn` LONGTEXT NOT NULL, `pieces` LONGTEXT NOT NULL,
+    `given` TINYINT NOT NULL DEFAULT 0)]] },
   { 'player_outfits', [[CREATE TABLE IF NOT EXISTS `player_outfits` (
     `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY, `citizenid` VARCHAR(50) DEFAULT NULL, `outfitname` VARCHAR(50) NOT NULL,
     `model` VARCHAR(50) DEFAULT NULL, `props` VARCHAR(1000) DEFAULT NULL, `components` VARCHAR(1500) DEFAULT NULL,
@@ -236,6 +239,50 @@ end
 function DB.starterGiven(charId)
   return MySQL.update.await('UPDATE `purefx_starter` SET `given` = 1 WHERE `char_id` = ? AND `given` = 0', { charId }) == 1
 end
+
+local OLD_LOOKS = {
+  skins = 'SELECT `citizenid`, `model`, `skin` FROM `playerskins` WHERE `active` = 1',
+  esx = 'SELECT `identifier` AS `citizenid`, NULL AS `model`, `skin` FROM `users` WHERE `skin` IS NOT NULL',
+}
+local OUTFITS_BACKUP = 'purefx_backup_player_outfits'
+
+local function hasTable(name)
+  return (tonumber(MySQL.scalar.await('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?', { name })) or 0) > 0
+end
+
+function DB.oldLooks(kind) return OLD_LOOKS[kind] and MySQL.query.await(OLD_LOOKS[kind]) or {} end
+
+function DB.oldOutfits() return MySQL.query.await('SELECT `id`, `citizenid`, `model`, `components`, `props` FROM `player_outfits`') or {} end
+
+function DB.oldBosses()
+  if not hasTable('management_outfits') then return {} end
+  return MySQL.query.await('SELECT `job_name`, `type`, `minrank`, `name`, `gender`, `model`, `components`, `props` FROM `management_outfits`') or {}
+end
+
+function DB.oldOutfitsPut(rows)
+  if #rows == 0 then return OUTFITS_BACKUP end
+  if not hasTable(OUTFITS_BACKUP) then MySQL.query.await('CREATE TABLE `' .. OUTFITS_BACKUP .. '` AS SELECT `id`, `components`, `props` FROM `player_outfits`') end
+  local list = {}
+  for i, r in ipairs(rows) do list[i] = { query = 'UPDATE `player_outfits` SET `components` = ?, `props` = ? WHERE `id` = ?', values = { json.encode(r.components), json.encode(r.props), r.id } } end
+  return MySQL.transaction.await(list) and OUTFITS_BACKUP or nil
+end
+
+function DB.grantsAdd(rows)
+  local added = 0
+  for _, r in ipairs(rows) do
+    added = added + (MySQL.update.await('INSERT IGNORE INTO `purefx_grants` (`char_id`, `model`, `worn`, `pieces`) VALUES (?, ?, ?, ?)', { r.charId, r.g, json.encode(r.worn), json.encode(r.pieces) }) or 0)
+  end
+  return added
+end
+
+function DB.grantsGiven() return tonumber(MySQL.scalar.await('SELECT COUNT(*) FROM `purefx_grants` WHERE `given` = 1')) or 0 end
+
+function DB.grant(charId)
+  local r = MySQL.single.await('SELECT `model`, `worn`, `pieces` FROM `purefx_grants` WHERE `char_id` = ? AND `given` = 0', { charId })
+  return r and { g = r.model, worn = table_(r.worn), pieces = table_(r.pieces) } or nil
+end
+
+function DB.grantTake(charId) return MySQL.update.await('UPDATE `purefx_grants` SET `given` = 1 WHERE `char_id` = ? AND `given` = 0', { charId }) == 1 end
 
 function DB.live()
   local out = {}
