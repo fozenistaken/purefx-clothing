@@ -44,12 +44,16 @@ def local_config(name="parity.local.json", env="PUREFX_PARITY_CONFIG", help=""):
     return read_json(path)
 
 
-def fixtures(into):
+def fixtures_exe():
     built = sorted((ROOT / "tests" / "fixtures" / "bin" / "Release" / "net10.0").glob("*purefx-fixtures.exe"))
     exe = Path(os.environ.get("PUREFX_FIXTURES") or (built[0] if built else "none"))
     if not exe.exists():
         raise unittest.SkipTest("fixtures not built: run dotnet build -c Release in tests/fixtures")
-    r = subprocess.run([str(exe), str(into)], capture_output=True, text=True, timeout=300)
+    return exe
+
+
+def fixtures(into):
+    r = subprocess.run([str(fixtures_exe()), str(into)], capture_output=True, text=True, timeout=300)
     if r.returncode != 0:
         raise AssertionError(r.stdout + r.stderr)
     return Path(into)

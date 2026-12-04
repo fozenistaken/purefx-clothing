@@ -13,6 +13,8 @@ if (args.Length == 2 && args[0] == "template")
     File.WriteAllBytes(args[1], CodeWalker.GameFiles.XmlMeta.GetData(doc, CodeWalker.GameFiles.MetaFormat.RSC, ""));
     return;
 }
+if (args.Length == 3 && args[0] == "dxtcompare") { BlockTextures.Compare(args[1], args[2]); return; }
+if (args.Length == 3 && args[0] == "dxtgate") { BlockTextures.Gate(args[1], args[2]); return; }
 var root = Path.GetFullPath(args[0]);
 Directory.CreateDirectory(root);
 Pack();
@@ -24,6 +26,7 @@ EnhancedRules();
 Torsos();
 Strides();
 Creature();
+BlockTextures.Write(Path.Combine(root, "dxt"));
 foreach (var (name, shape) in new[] { ("hoodie", Shapes.Hoodie()), ("open", Shapes.OpenVest()), ("crop", Shapes.Crop()), ("stiff", Shapes.Stiff(0.55f)), ("gear", Shapes.Stiff(0.3f)) }) Save(Path.Combine(root, "tags", name + ".ydd"), shape.Ydd(name, "cloth"));
 Save(Path.Combine(root, "legs.ydd"), Shapes.Legs().Ydd("legs", "legs"));
 Save(Path.Combine(root, "legs.ytd"), PedModel.Ytd("legs", Colours.Pink, 16, 16));
@@ -293,6 +296,154 @@ void Mods()
 }
 
 static void Save(string path, byte[] data) { Directory.CreateDirectory(Path.GetDirectoryName(path)); File.WriteAllBytes(path, data); }
+
+static class BlockTextures
+{
+    static byte[] Block(byte a0, byte a1, ulong alphaIdx, ushort c0, ushort c1, uint idx)
+    {
+        var b = new byte[16]; b[0] = a0; b[1] = a1;
+        for (int i = 0; i < 6; i++) b[2 + i] = (byte)(alphaIdx >> (8 * i));
+        b[8] = (byte)c0; b[9] = (byte)(c0 >> 8); b[10] = (byte)c1; b[11] = (byte)(c1 >> 8);
+        for (int i = 0; i < 4; i++) b[12 + i] = (byte)(idx >> (8 * i));
+        return b;
+    }
+
+    static ulong All(int k) { ulong r = 0; for (int p = 0; p < 16; p++) r |= (ulong)k << (3 * p); return r; }
+
+    static CodeWalker.GameFiles.Texture Tex(string name, CodeWalker.GameFiles.TextureFormat f, int w, int h, int levels, byte[] data) => new()
+    {
+        Name = name, NameHash = CodeWalker.GameFiles.JenkHash.GenHash(name), Depth = 1, Usage = CodeWalker.GameFiles.TextureUsage.DIFFUSE,
+        Format = f, Width = (ushort)w, Height = (ushort)h, Levels = (byte)levels, Stride = (ushort)Fixes.Stride(f, w, h), Data = new CodeWalker.GameFiles.TextureData { FullData = data },
+    };
+
+    /// <summary>dxt/blocks.ytd: 8 x 8 textures with 2 levels (4 blocks + 1). "opaque": blocks with c0 &gt; c1, c0 &lt; c1,
+    /// c0 == c1 and the six-value alpha mode's fixed 255; "dxt3": opaque DXT3; "alpha": one texel uses alpha; "near":
+    /// alpha 255 and 254 interpolated (255 or 254 depending on the decoder). Opaque but not stored as whole blocks:
+    /// "under" (a third level of 2 x 2), "odd" (12 x 8, its 6 x 4 level).</summary>
+    public static void Write(string dir)
+    {
+        var dxt5 = CodeWalker.GameFiles.TextureFormat.D3DFMT_DXT5; var dxt3 = CodeWalker.GameFiles.TextureFormat.D3DFMT_DXT3;
+        byte[] Opaque(ushort c0, ushort c1, uint idx) => Block(255, 255, 0, c0, c1, idx);
+        byte[] Join(params byte[][] p) => p.SelectMany(x => x).ToArray();
+        var opaque = Join(Opaque(0xF800, 0x001F, 0xE4E4E4E4), Opaque(0x001F, 0xF800, 0x1B1B1B1B), Opaque(0x07E0, 0x07E0, 0xFFFFFFFF),
+            Block(0, 10, All(7), 0xC618, 0x4208, 0x9C9C9C9C), Opaque(0x0410, 0x841F, 0x2D2D2D2D));
+        var alpha = (byte[])opaque.Clone(); var one = Block(0, 10, All(7) & ~7UL | 6UL, 0xC618, 0x4208, 0x9C9C9C9C); Array.Copy(one, 0, alpha, 48, 16);
+        var near = (byte[])opaque.Clone(); var nb = Block(255, 254, All(2), 0xC618, 0x4208, 0x9C9C9C9C); Array.Copy(nb, 0, near, 48, 16);
+        var three = (byte[])opaque.Clone(); for (int b = 0; b < 5; b++) for (int i = 0; i < 8; i++) three[b * 16 + i] = 0xFF;
+        var y = new CodeWalker.GameFiles.YtdFile { TextureDict = new CodeWalker.GameFiles.TextureDictionary() };
+        var under = Join(opaque, Opaque(0xF800, 0x001F, 0xE4E4E4E4));
+        var odd = Join(Enumerable.Range(0, 8).Select(i => Opaque((ushort)(0xF800 - i), 0x001F, 0xE4E4E4E4)).ToArray());
+        y.TextureDict.BuildFromTextureList(new List<CodeWalker.GameFiles.Texture> { Tex("opaque", dxt5, 8, 8, 2, opaque), Tex("dxt3", dxt3, 8, 8, 2, three), Tex("alpha", dxt5, 8, 8, 2, alpha), Tex("near", dxt5, 8, 8, 2, near),
+            Tex("under", dxt5, 8, 8, 3, under), Tex("odd", dxt5, 12, 8, 2, odd) });
+        Directory.CreateDirectory(dir);
+        File.WriteAllBytes(Path.Combine(dir, "blocks.ytd"), y.Save());
+    }
+
+    static CodeWalker.GameFiles.Texture[] Textures(string path)
+    {
+        var (d, e) = Studio.ReadResource(path);
+        if (path.EndsWith(".ydd", StringComparison.OrdinalIgnoreCase))
+        {
+            var m = new CodeWalker.GameFiles.YddFile(); m.Load(d, e);
+            return (m.Drawables ?? Array.Empty<CodeWalker.GameFiles.Drawable>()).SelectMany(x => x?.ShaderGroup?.TextureDictionary?.Textures?.data_items ?? Array.Empty<CodeWalker.GameFiles.Texture>()).ToArray();
+        }
+        var y = new CodeWalker.GameFiles.YtdFile(); y.Load(d, e);
+        return y.TextureDict?.Textures?.data_items ?? Array.Empty<CodeWalker.GameFiles.Texture>();
+    }
+
+    static BCnEncoder.Shared.ColorRgba32[] Level(CodeWalker.GameFiles.Texture t, int l, out int bw)
+    {
+        int at = 0; for (int i = 0; i < l; i++) at += Fixes.MipBytes(t, i);
+        int w = Math.Max(1, t.Width >> l), h = Math.Max(1, t.Height >> l); bw = (w + 3) / 4 * 4; int bh = (h + 3) / 4 * 4;
+        var f = t.Format switch { CodeWalker.GameFiles.TextureFormat.D3DFMT_DXT1 => BCnEncoder.Shared.CompressionFormat.Bc1WithAlpha, CodeWalker.GameFiles.TextureFormat.D3DFMT_DXT3 => BCnEncoder.Shared.CompressionFormat.Bc2, _ => BCnEncoder.Shared.CompressionFormat.Bc3 };
+        return new BCnEncoder.Decoder.BcDecoder().DecodeRaw(t.Data.FullData[at..(at + Fixes.MipBytes(t, l))], bw, bh, f);
+    }
+
+    /// <summary>dxtgate &lt;list.txt&gt; &lt;temp&gt;: every listed .ytd / .ydd copied to temp, given the "balanced" texture
+    /// settings there, read back and compared with the original (as dxtcompare), one JSON line per file in
+    /// temp/gate.jsonl. Each DXT5 / DXT3 texture that stayed carries the reason Dxt1 gives for it.</summary>
+    public static void Gate(string list, string temp)
+    {
+        Directory.CreateDirectory(temp);
+        using var w = new StreamWriter(Path.Combine(temp, "gate.jsonl"));
+        Parallel.ForEach(File.ReadAllLines(list).Where(l => l.Length > 0), new ParallelOptions { MaxDegreeOfParallelism = 6 }, f =>
+        {
+            var copy = Path.Combine(temp, Guid.NewGuid().ToString("N") + Path.GetExtension(f));
+            string kept = null; var rows = new List<object>();
+            try
+            {
+                File.Copy(f, copy);
+                try { Fixes.Textures(copy, new Fixes.TextureSettings(0, "balanced", true)); }
+                catch (Fixes.KeepException e) { kept = e.Message; }
+                var after = Textures(copy).GroupBy(t => t.Name ?? "").ToDictionary(g => g.Key, g => g.ToList());
+                var seenName = new Dictionary<string, int>();
+                foreach (var o in Textures(f))
+                {
+                    int nth = seenName[o.Name ?? ""] = seenName.GetValueOrDefault(o.Name ?? "") + 1;
+                    if (o.Format is not (CodeWalker.GameFiles.TextureFormat.D3DFMT_DXT5 or CodeWalker.GameFiles.TextureFormat.D3DFMT_DXT3)) continue;
+                    var n = after.GetValueOrDefault(o.Name ?? "")?.ElementAtOrDefault(nth - 1);
+                    bool converted = n?.Format == CodeWalker.GameFiles.TextureFormat.D3DFMT_DXT1;
+                    int diff = 0, added = 0;
+                    if (converted)
+                    {
+                        added = n.Levels - o.Levels;
+                        if (added < 0 || n.Width != o.Width || n.Height != o.Height) diff = -1;
+                        else for (int l = 0; l < o.Levels; l++)
+                        {
+                            var a = Level(o, l, out int bw); var c = Level(n, l, out _);
+                            int lw = Math.Max(1, o.Width >> l), lh = Math.Max(1, o.Height >> l);
+                            for (int y = 0; y < lh; y++) for (int x = 0; x < lw; x++)
+                            { var p = a[y * bw + x]; var q = c[y * bw + x]; if (p.r != q.r || p.g != q.g || p.b != q.b || p.a != q.a) diff++; }
+                        }
+                    }
+                    string why = null;
+                    if (!converted) why = Fixes.Protected.IsMatch(o.Name ?? "") ? "protected name" : Dxt1.From(o, 0, out var r) == null ? r : kept != null ? "the whole file was kept" : "normal map or block sides";
+                    if (why?.StartsWith("levels not stored") == true)
+                    {
+                        // the leading levels that are whole blocks alone: would they move exactly?
+                        int full = 0; while (full < o.Levels && Math.Min(o.Width >> full, o.Height >> full) >= 4 && (o.Width >> full) % 4 == 0 && (o.Height >> full) % 4 == 0) full++;
+                        int bytes = 0; for (int l = 0; l < full; l++) bytes += Fixes.MipBytes(o, l);
+                        var part = new CodeWalker.GameFiles.Texture { Format = o.Format, Width = o.Width, Height = o.Height, Levels = (byte)full, Data = new CodeWalker.GameFiles.TextureData { FullData = o.Data.FullData[..Math.Min(bytes, o.Data.FullData.Length)] } };
+                        why += Dxt1.From(part, 0, out var r2) == null ? $" ({r2} in the full levels too)" : " (the full levels would move exactly)";
+                    }
+                    rows.Add(new { name = o.Name, from = o.Format.ToString(), w = (int)o.Width, h = (int)o.Height, levels = (int)o.Levels, converted, diff, added, why, bytesBefore = o.Data.FullData.Length, bytesAfter = converted ? n.Data.FullData.Length : o.Data.FullData.Length });
+                }
+            }
+            catch (Exception e) { kept = "error: " + e.Message; }
+            finally { File.Delete(copy); }
+            var line = System.Text.Json.JsonSerializer.Serialize(new { file = f, kept, textures = rows });
+            lock (w) w.WriteLine(line);
+        });
+    }
+
+    /// <summary>dxtcompare &lt;before&gt; &lt;after&gt;: one JSON line per texture that went from DXT5 / DXT3 to DXT1, with
+    /// every level decoded from both files and compared texel by texel, plus one line per texture that stayed.</summary>
+    public static void Compare(string before, string after)
+    {
+        var old = Textures(before).ToDictionary(t => t.Name ?? "");
+        foreach (var n in Textures(after))
+        {
+            if (!old.TryGetValue(n.Name ?? "", out var o)) continue;
+            bool converted = o.Format is CodeWalker.GameFiles.TextureFormat.D3DFMT_DXT5 or CodeWalker.GameFiles.TextureFormat.D3DFMT_DXT3 && n.Format == CodeWalker.GameFiles.TextureFormat.D3DFMT_DXT1;
+            int diff = 0, texels = 0;
+            if (converted)
+            {
+                if (n.Levels != o.Levels || n.Width != o.Width || n.Height != o.Height) diff = -1;
+                else for (int l = 0; l < o.Levels; l++)
+                {
+                    var a = Level(o, l, out int bw); var c = Level(n, l, out _);
+                    int w = Math.Max(1, o.Width >> l), h = Math.Max(1, o.Height >> l);
+                    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+                    {
+                        var p = a[y * bw + x]; var q = c[y * bw + x]; texels++;
+                        if (p.r != q.r || p.g != q.g || p.b != q.b || p.a != q.a) diff++;
+                    }
+                }
+            }
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new { name = n.Name, from = o.Format.ToString(), to = n.Format.ToString(), converted, levels = (int)n.Levels, texels, diff, bytesBefore = o.Data.FullData.Length, bytesAfter = n.Data.FullData.Length }));
+        }
+    }
+}
 
 static class Archived
 {

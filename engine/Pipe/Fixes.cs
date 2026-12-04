@@ -144,8 +144,10 @@ namespace ArmFit.Pipe
         }
 
         /// <summary>Texture settings of a run. MaxSize: 0 = any size, else width and height are brought down to it.
-        /// Compression: off (formats kept), light (uncompressed textures to BC7), balanced (light + DXT5 whose alpha is
-        /// unused to DXT1), small (everything to DXT1, or DXT5 where alpha is used). Normal maps (BC5/BC4) keep their
+        /// Compression: off (formats kept), light (uncompressed textures to BC7), balanced (light + DXT5 / DXT3 whose alpha
+        /// is unused to DXT1), small (everything else to DXT1, or DXT5 where alpha is used; DXT5 / DXT3 as in balanced).
+        /// DXT5 / DXT3 become DXT1 only without loss (Dxt1: the colour blocks moved as they are); any other keeps its
+        /// format. Normal maps (BC5/BC4) keep their
         /// format: compressing them differently breaks the lighting. Mips: add the mip levels a texture lacks.</summary>
         public sealed record TextureSettings(int MaxSize, string Compression, bool Mips);
 
@@ -268,6 +270,21 @@ namespace ArmFit.Pipe
                     t.Width = (ushort)Math.Max(1, t.Width >> drop); t.Height = (ushort)Math.Max(1, t.Height >> drop); t.Levels = (byte)(t.Levels - drop); t.Stride = (ushort)Stride(t.Format, t.Width, t.Height);
                     touched.Add(t); continue;
                 }
+                bool exactOnly = !normal && t.Format is TextureFormat.D3DFMT_DXT5 or TextureFormat.D3DFMT_DXT3 && s.Compression is "balanced" or "small";
+                if (exactOnly && !badSides && !halvesBad && drop < t.Levels && Dxt1.From(t, drop, out _) is byte[] dxt1)
+                {
+                    int dw = Math.Max(1, t.Width >> drop), dh = Math.Max(1, t.Height >> drop);
+                    t.Format = TextureFormat.D3DFMT_DXT1; t.Width = (ushort)dw; t.Height = (ushort)dh; t.Levels = (byte)(t.Levels - drop);
+                    t.Stride = (ushort)Stride(t.Format, dw, dh); t.Data.FullData = dxt1;
+                    if (needMips)
+                    {
+                        int ml = 1; while (Math.Max(dw >> ml, dh >> ml) >= 4) ml++;
+                        var made = Encode(Pixels(t), dw, dh, t.Format, Format(t.Format).Value, ml);
+                        var chain = new List<byte>(dxt1); for (int l = 1; l < made.Length && l < ml; l++) chain.AddRange(made[l]);
+                        t.Levels = (byte)Math.Min(ml, made.Length); t.Data.FullData = chain.ToArray();
+                    }
+                    touched.Add(t); continue;
+                }
                 var px = Pixels(t);
                 if (px == null) continue;
                 int w = t.Width, h = t.Height;
@@ -281,9 +298,8 @@ namespace ArmFit.Pipe
                         case "light": if (uncompressed) target = TextureFormat.D3DFMT_BC7; break;
                         case "balanced":
                             if (uncompressed) target = TextureFormat.D3DFMT_BC7;
-                            else if (t.Format is TextureFormat.D3DFMT_DXT5 or TextureFormat.D3DFMT_DXT3 && !alpha) target = TextureFormat.D3DFMT_DXT1;
                             break;
-                        case "small": target = alpha ? TextureFormat.D3DFMT_DXT5 : TextureFormat.D3DFMT_DXT1; break;
+                        case "small": target = exactOnly ? (alpha && t.Format == TextureFormat.D3DFMT_DXT3 ? TextureFormat.D3DFMT_DXT5 : t.Format) : alpha ? TextureFormat.D3DFMT_DXT5 : TextureFormat.D3DFMT_DXT1; break;
                     }
                 // pixels come out as B, G, R, A: an uncompressed texture is written back in that layout (A8R8G8B8)
                 if (target is TextureFormat.D3DFMT_A8B8G8R8 or TextureFormat.D3DFMT_X8R8G8B8) target = TextureFormat.D3DFMT_A8R8G8B8;
