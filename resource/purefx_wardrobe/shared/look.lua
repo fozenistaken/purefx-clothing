@@ -16,6 +16,7 @@ Look.SHOPS = {
   barber = {
     { key = 'hair', hair = { 'style', 'texture' }, also = { 'coll', 'li' } },
     { key = 'hairColour', hair = { 'color', 'highlight' } },
+    { key = 'fade', fade = true },
     { key = 'eyebrows', overlays = { 'eyebrows' } },
     { key = 'beard', overlays = { 'beard' } },
     { key = 'chestHair', overlays = { 'chestHair' } },
@@ -55,6 +56,22 @@ local WHIP_OVERLAY = { makeUp = 'makeup', moleAndFreckles = 'moles' }
 local function validId(v) return type(v) == 'string' and #v <= 64 and v:match('^[%w_]+$') ~= nil end
 
 function Look.tattooKey(t) return (t.collection .. '|' .. t.name):lower() end
+
+function Look.isFade(t)
+  local n = t.zone == 'ZONE_HEAD' and type(t.name) == 'string' and t.name:lower()
+  return n and (n:find('_hair_', 1, true) ~= nil or n:find('hair_fuzz', 1, true) ~= nil) or false
+end
+
+local function fadeOf(v, tattoos, model)
+  if v == false then return false end
+  if type(v) == 'table' and validId(v.collection) and validId(v.name) then return { collection = v.collection, name = v.name } end
+  local hair = type(tattoos) == 'table' and type(tattoos.ZONE_HAIR) == 'table' and tattoos.ZONE_HAIR
+  if not hair then return nil end
+  local x = hair[1]
+  if type(x) ~= 'table' then return false end
+  local name = model == 'mp_f_freemode_01' and x.hashFemale or x.hashMale
+  return validId(x.collection) and validId(name) and { collection = x.collection, name = name } or false
+end
 
 local function fromZones(t, model)
   local list, female = {}, model == 'mp_f_freemode_01'
@@ -124,6 +141,7 @@ function Look.clean(head)
   end
   out.eyeColor = whole(head.eyeColor, 0, Look.EYES, 0)
   out.tattoos = Look.tattoos(head.tattoos, head.model)
+  out.fade = fadeOf(head.fade, head.tattoos, head.model)
   return out
 end
 
@@ -143,6 +161,7 @@ function Look.toWhip(head, saved)
   end
   w.hair = { style = head.hair.style, texture = head.hair.texture, color = head.hair.color, highlight = head.hair.highlight }
   w.eyeColor = head.eyeColor
+  if head.fade ~= nil then w.hairFade = head.fade and { collection = head.fade.collection, overlay = head.fade.name } or nil end
   if head.tattoos then
     w.tattoos = {}
     for i, t in ipairs(head.tattoos) do w.tattoos[i] = { collection = t.collection, overlay = t.name } end
@@ -157,6 +176,7 @@ function Look.fromWhip(w)
     headBlend = { shapeFirst = hb.mom, shapeSecond = hb.dad, shapeThird = hb.grandparent, skinFirst = hb.mom, skinSecond = hb.dad, skinThird = hb.grandparent,
       shapeMix = hb.faceWeight or 0.5, skinMix = hb.skinWeight or 0.5, thirdMix = hb.thirdWeight or 0.0 },
     faceFeatures = {}, headOverlays = {}, hair = w.hair or {}, eyeColor = w.eyeColor,
+    fade = type(w.hairFade) == 'table' and { collection = w.hairFade.collection, name = w.hairFade.overlay } or false,
   }
   if type(w.tattoos) == 'table' then
     head.tattoos = {}
@@ -188,7 +208,10 @@ local function sameTattoos(a, b)
   return true
 end
 
+local function fadeKey(f) return f and Look.tattooKey(f) or '' end
+
 local function serviceSame(s, from, to)
+  if s.fade and fadeKey(from.fade) ~= fadeKey(to.fade) then return false end
   if s.tattoos and not sameTattoos(from.tattoos, to.tattoos) then return false end
   for _, k in ipairs(s.hair or {}) do
     if from.hair[k] ~= to.hair[k] then return false end
@@ -222,9 +245,12 @@ function Look.take(kind, from, to)
     for _, k in ipairs(s.features or {}) do out.faceFeatures[k] = to.faceFeatures[k] end
     if s.eyes then out.eyeColor = to.eyeColor end
     if s.tattoos then out.tattoos = Look.clean(to).tattoos or {} end
+    if s.fade then out.fade = to.fade or false end
   end
   return out
 end
+
+local function zoneEntry(t, z) return { collection = t.collection, name = t.name, label = t.name, hashMale = t.name, hashFemale = t.name, zone = z, opacity = 0.1 } end
 
 function Look.merge(skin, head)
   local out = {}
@@ -235,6 +261,12 @@ function Look.merge(skin, head)
   for k, v in pairs(head.hair) do hair[k] = v end
   out.hair = hair
   if head.tattoos then out.tattoos = Look.tattooZones(head.tattoos, out.tattoos) end
+  if head.fade ~= nil then
+    local zones = {}
+    for k, v in pairs(type(out.tattoos) == 'table' and out.tattoos or {}) do zones[k] = v end
+    zones.ZONE_HAIR = head.fade and { zoneEntry(head.fade, 'ZONE_HAIR') } or {}
+    out.tattoos = zones
+  end
   return out
 end
 
@@ -244,7 +276,7 @@ function Look.tattooZones(list, old)
   for _, t in ipairs(list) do
     local z = t.zone ~= '' and t.zone or 'ZONE_TORSO'
     zones[z] = zones[z] or {}
-    table.insert(zones[z], { collection = t.collection, name = t.name, label = t.name, hashMale = t.name, hashFemale = t.name, zone = z, opacity = 0.1 })
+    table.insert(zones[z], zoneEntry(t, z))
   end
   return zones
 end

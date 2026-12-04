@@ -1,4 +1,3 @@
-local RES = GetCurrentResourceName()
 local KINDS = { 'barber', 'surgeon', 'tattoo' }
 local ZONE = {}
 for _, z in ipairs(Look.ZONES) do ZONE[z] = true end
@@ -8,21 +7,15 @@ Shops = {}
 local function services(kind, prices)
   local out = {}
   for i, s in ipairs(Look.SHOPS[kind]) do
-    out[i] = { key = s.key, price = prices[s.key] or 0, hair = s.hair, overlays = s.overlays, features = s.features, eyes = s.eyes }
+    out[i] = { key = s.key, price = prices[s.key] or 0, hair = s.hair, overlays = s.overlays, features = s.features, eyes = s.eyes, fade = s.fade }
   end
   return out
 end
 
-local catalogue
-
 local function tattoos(g, prices)
-  if not catalogue then
-    local ok, d = pcall(json.decode, LoadResourceFile(RES, 'data/tattoos.json') or '')
-    catalogue = ok and type(d) == 'table' and type(d.tattoos) == 'table' and d.tattoos or {}
-  end
   local out = {}
-  for _, t in ipairs(catalogue) do
-    if t.type == 'tattoo' and type(t.label) == 'string' and (t.gender == '' or t.gender == g) and ZONE[t.zone] and not t.name:lower():find('_hair_', 1, true) then
+  for _, t in ipairs(Ped.catalogue()) do
+    if t.type == 'tattoo' and type(t.label) == 'string' and (t.gender == '' or t.gender == g) and ZONE[t.zone] and not Look.isFade(t) then
       local label = GetLabelText(t.label)
       out[#out + 1] = { c = t.collection, n = t.name, z = t.zone, l = label and label ~= 'NULL' and label or t.name, p = math.floor((tonumber(t.cost) or 0) * prices.percent / 100 + 0.5) }
     end
