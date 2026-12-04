@@ -46,6 +46,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Fit runs about twice as fast with the same results.
 - The inventory camera costs about a quarter of what it did while still.
 - One icon family for every in-game page and the app.
+- Creator and barber, Details: every detail is one row with its style, strength and colour, grouped into face and
+  body hair, makeup and skin, instead of a tab per detail.
 
 ## [0.1.1] - 2026-12-04
 
