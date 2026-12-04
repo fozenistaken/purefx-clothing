@@ -1,6 +1,7 @@
 local RES = GetCurrentResourceName()
 local ITEM = RES .. '_piece'
 local POCKETS = { player = true, accessory = true }
+local READY_EVERY, READY_TRIES = 500, 240
 local SAVED = {
   { 'character_inventory', { 'charId', 'container', 'slot' } },
   { 'container_inventory', { 'containerId', 'slot' } },
@@ -35,8 +36,11 @@ Bridge.define('inventory', 'whip', {
     end
 
     function impl.ready()
-      if not Whip.core:GetItemDef(ITEM) then return false, ("whip_core did not take the item '%s', see its console"):format(ITEM) end
-      return true
+      for _ = 1, READY_TRIES do
+        if Whip.core:GetItemDef(ITEM) then return true end
+        Wait(READY_EVERY)
+      end
+      return false, ("whip_core did not take the item '%s', see its console"):format(ITEM)
     end
 
     function impl.add(src, piece)

@@ -165,8 +165,8 @@ Config.MaxBasket = 30
 -- that must be filled before the picker closes. Example: { enabled = true, required = { 'top', 'pants', 'shoes' } }
 Config.Starter = { enabled = true, required = { 'top', 'pants', 'shoes' } }
 
--- who may change prices, open the free menu and use the admin calls: the name of an ACE permission (on WHIP: of a WHIP
--- permission). Give it in server.cfg with: add_ace group.admin purefx.admin allow. Example: 'purefx.admin'
+-- who may change prices, open the free menu and use the admin calls: the name of an ACE permission (WHIP uses its own
+-- permission, purefx_wardrobe_admin). Give it in server.cfg with: add_ace group.admin purefx.admin allow. Example: 'purefx.admin'
 Config.AdminAce = 'purefx.admin'
 
 -- the admins' free clothing menu. command = its name; minutes = how long the player it was opened for may take pieces,

@@ -47,7 +47,7 @@ local function framework(people, jobs)
       for _, j in pairs(jobs and jobs[src] or {}) do if j.clockedOn then return j end end
     end,
     RegisterPermission = function(n, d) log.permission = { n, d.label } return true end,
-    HasPermission = function(src, n) return src == 9 and n == 'purefx.admin' end,
+    HasPermission = function(src, n) return src == 9 and n == 'purefx_wardrobe_admin' end,
     EnsureTable = function(n, sql) log[#log + 1] = { 'table', n, sql } return true end,
   }
   local e, S = world('server', core)
@@ -117,7 +117,7 @@ end)
 
 H.test('WHIP: the admin right is a WHIP permission of our own', function()
   local b, _, log = framework({})
-  H.eq(log.permission, { 'purefx.admin', 'Clothing admin' })
+  H.eq(log.permission, { 'purefx_wardrobe_admin', 'Clothing admin' })
   H.ok(b.isAdmin(9))
   H.no(b.isAdmin(1))
 end)
@@ -170,6 +170,29 @@ H.test('WHIP inventory: the whole contract, and the item is declared', function(
   H.ok(e.Bridge.checkPart('inventory', b, 'server'))
   H.ok(b.ready())
   H.eq({ S.item[1], S.item[2].stack, S.item[2].usable, S.item[2].weight }, { ITEM, false, true, 0.2 })
+end)
+
+H.test('WHIP inventory: ready waits for whip_core to take the item', function()
+  local b, S, e = inventory()
+  local item = S.item
+  S.item = nil
+  local run = e.spawn(b.ready)
+  e.advance(5000)
+  H.no(run.done)
+  S.item = item
+  e.advance(1000)
+  H.ok(run.done)
+  H.eq(run.values[1], true)
+end)
+
+H.test('WHIP inventory: ready gives up after two minutes and says why', function()
+  local b, S, e = inventory()
+  S.item = nil
+  local run = e.spawn(b.ready)
+  e.advance(121000)
+  H.ok(run.done)
+  H.eq(run.values[1], false)
+  H.ok(run.values[2]:find('did not take the item', 1, true))
 end)
 
 H.test('WHIP inventory: add never drops on the ground', function()

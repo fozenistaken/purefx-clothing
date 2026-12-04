@@ -9,8 +9,9 @@ Bridge.define('framework', 'whip', {
     local chars = Bridge.characters()
     local impl = chars.fill({})
 
-    Whip.register(function() Whip.core:RegisterPermission(Config.AdminAce, { label = L('admin_permission') }) end)
-    impl.isAdmin = function(src) return Whip.core:HasPermission(src, Config.AdminAce) == true end
+    local admin = GetCurrentResourceName() .. '_admin'
+    Whip.register(function() Whip.core:RegisterPermission(admin, { label = L('admin_permission') }) end)
+    impl.isAdmin = function(src) return Whip.core:HasPermission(src, admin) == true end
 
     local function seed()
       for src, p in pairs(Whip.core:GetPlayers({ light = true }) or {}) do
