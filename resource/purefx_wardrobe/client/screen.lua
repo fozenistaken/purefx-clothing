@@ -85,7 +85,7 @@ function Screen.open()
   ClearPedTasks(p)
   Camera.on()
   Camera.frame(VIEW[view], true)
-  SendNUIMessage({ action = 'screen', view = view, slots = Screen.slots(), data = data, texts = Texts, lang = Config.Locale })
+  SendNUIMessage({ action = 'screen', view = view, hair = Hair.on, slots = Screen.slots(), data = data, texts = Texts, lang = Config.Locale })
   CreateThread(watch)
 end
 

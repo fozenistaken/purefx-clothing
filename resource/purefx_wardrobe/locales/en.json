@@ -566,6 +566,6 @@
   "creator_svc_surgeon_neck": "Neck",
   "creator_price": "$%s",
   "creator_nothing": "No change",
-  "ui_not_fitted": "not fitted yet",
-  "ui_bare_arms": "bare arms"
+  "screen_hide_hair": "Hide hair",
+  "inv_hide_hair": "Hide hair"
 }

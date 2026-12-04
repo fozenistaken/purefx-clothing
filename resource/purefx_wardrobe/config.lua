@@ -216,6 +216,15 @@ Config.Shops = {
   },
 }
 
+-- the Hide hair button of the inventory and the clothing screen: the hair style shown while hair is hidden, per body
+-- (m, f). fallback = { collection or '' for the base game, number }; styles = an own short version of single styles,
+-- 'collection:number' = { collection, number }. Saved looks always keep the real hair.
+-- Example: m = { fallback = { '', 1 }, styles = { [':15'] = { '', 43 } } }
+Config.HairHide = {
+  m = { fallback = { '', 1 }, styles = {} },
+  f = { fallback = { 'mp_f_gunrunning_hair_01', 24 }, styles = {} },
+}
+
 -- ready uniforms per job, offered in its changing rooms. pieces: worn slot (or 'undershirt', 'arms') =
 -- { collection or '' for the base game, number, colour }; model 'm' or 'f'.
 -- Example: police = { { name = 'Patrol', model = 'm', pieces = { top = { '', 55, 0 }, pants = { '', 25, 0 } } } }

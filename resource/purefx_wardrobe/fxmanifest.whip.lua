@@ -27,6 +27,7 @@ shared_scripts {
 
 client_scripts {
   'client/ped.lua',
+  'client/hair.lua',
   'client/match.lua',
   'client/motion.lua',
   'client/dress.lua',

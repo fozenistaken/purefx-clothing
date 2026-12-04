@@ -92,6 +92,19 @@ function wAllOff(cls) {
   return { b, sync: () => { b.disabled = !Object.keys(W.worn).length; } };
 }
 
+function wHair(cls) {
+  const b = el('button', cls, use('pf-hide-hair'));
+  b.appendChild(txt(el('span'), T('screen_hide_hair')));
+  const sync = () => { b.classList.toggle('is-on', W.hair); b.setAttribute('aria-pressed', String(W.hair)); };
+  b.onclick = async () => {
+    W.hair = !W.hair;
+    sync();
+    const r = await post('hairHide', { on: W.hair });
+    if (r && typeof r.on === 'boolean' && r.on !== W.hair) { W.hair = r.on; sync(); }
+  };
+  return { b, sync };
+}
+
 function wPlace(e, zone, dx) {
   const p = W.at[zone];
   e.hidden = !p;
@@ -120,10 +133,11 @@ function wBody(click, hover) {
 
 function wMirror() {
   const root = el('div', 'wmirror'), glass = el('div', 'wglass'), head = el('div', 'whead'), pages = el('div', 'wpages'), page = {}, parts = {}, empty = {};
-  const zones = wZones(), off = wAllOff('woff');
+  const zones = wZones(), off = wAllOff('woff'), hair = wHair('woff'), acts = el('div', 'wacts');
   let zone = zones.some(z => z[0] === 'body') ? 'body' : zones[0][0];
   const pills = wPills(zones, zone, open), body = wBody(open);
-  head.append(txt(el('h2'), T('screen_title')), off.b);
+  acts.append(hair.b, off.b);
+  head.append(txt(el('h2'), T('screen_title')), acts);
   for (const [z] of zones) {
     page[z] = el('div', 'wpage');
     parts[z] = wSlotsOf(z).map(s => {
@@ -155,7 +169,7 @@ function wMirror() {
 }
 
 function wTags() {
-  const root = el('div', 'wtags'), tags = {}, off = wAllOff('wface wall');
+  const root = el('div', 'wtags'), tags = {}, off = wAllOff('wface wall'), hair = wHair('wface wall');
   let open = null;
   const body = wBody(set, z => { for (const k in tags) tags[k].box.classList.toggle('is-hint', k === z); });
   root.appendChild(body.box);
@@ -201,7 +215,7 @@ function wTags() {
     } };
   }
   const last = el('div', 'wtag l');
-  last.append(el('div', 'wline'), off.b);
+  last.append(el('div', 'wline'), hair.b, off.b);
   root.appendChild(last);
   function fit() {
     if (!open) return;
@@ -234,7 +248,7 @@ function wTags() {
   }
   return {
     root,
-    sync() { off.sync(); for (const z in tags) tags[z].sync(); },
+    sync() { off.sync(); hair.sync(); for (const z in tags) tags[z].sync(); },
     place() {
       body.place();
       for (const z in tags) wPlace(tags[z].box, z, SIDES[z][0] === 'r' ? SIDES[z][1] : -SIDES[z][1]);
@@ -376,6 +390,7 @@ window.addEventListener('message', e => {
     S.lang = d.lang || 'en';
     document.documentElement.lang = S.lang;
     W.view = d.view;
+    W.hair = d.hair === true;
     W.slots = d.slots || [];
     W.order = new Map();
     W.known = (d.data && Array.isArray(d.data.list) && d.data.list) || [];
