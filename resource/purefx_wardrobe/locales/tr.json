@@ -585,7 +585,7 @@
   "adm_do_settattoo": "%s dövme salonu ayarlandı",
   "adm_do_removetattoo": "%s dövme salonu kaldırıldı",
   "adm_do_resettattoo": "%s dövme salonu ayar dosyasına döndü",
-  "import_help": "importlooks check | run | undo | places | placesrun: kayıtlı görünümleri denetle, dönüştür ya da geri al; illenium yerlerini denetle ya da ekle",
+  "import_help": "importlooks check | run | undo | places | placesrun | clothes | clothesrun: kayıtlı görünüşleri kontrol et, dönüştür veya geri al; illenium'un yerlerini kontrol et veya ekle; illenium'un kıyafetlerini kontrol et veya eşyaya çevir",
   "import_report": "%s görünüm: %s hazır, %s dönüştürülecek (qb-clothing %s, esx_skin %s), %s boş ya da okunamadı",
   "import_done": "%s görünüm dönüştürüldü; asılları %s içinde duruyor",
   "import_undone": "Görünümler %s içinden geri yüklendi",
@@ -619,5 +619,11 @@
   "screen_outfit_code_is": "Kod %s, kopyalandı",
   "screen_outfit_missing": "Sende olmayanlar: %s",
   "outfit_big": "Bu kombin kaydedilemeyecek kadar büyük",
-  "outfit_code": "Bu kodla bir kombin yok"
+  "outfit_code": "Bu kodla bir kombin yok",
+  "clothes_report": "illenium kıyafetleri: %s görünüş, %s kayıtlı kombin ve %s patron kombini eşyaya ve üniformaya çevrilebilir; %s karakter daha önce aldı. Oyunda yönetici olarak importlooks clothesrun yaz",
+  "clothes_ingame": "Bunu oyunda yönetici olarak çalıştır: kıyafet numaralarını oyunundan okur",
+  "clothes_reading": "Oyunundaki kıyafet numaraları okunuyor",
+  "clothes_bad": "Oyunundaki kıyafet numaraları okunamadı",
+  "clothes_done": "%s karakter bir sonraki girişinde %s kıyafet eşyası alacak (%s giyili, %s kayıtlı kombinlerden); %s kayıtlı kombin güncellendi, %s patron kombini üniforma olarak eklendi, %s çete kombini atlandı, %s görünüş okunamadı. Eski kombinler %s içinde saklanıyor",
+  "clothes_given": "Eski sistemdeki kıyafetlerin artık eşya: %s parça"
 }
