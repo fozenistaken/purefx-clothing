@@ -101,6 +101,31 @@ RegisterNUICallback('packWear', answer(function(d) return Dress.wear(d.slot) end
 RegisterNUICallback('packTakeOff', answer(function(d) return Bridge.ui.call('takeOff', d.key, d.slot) end))
 RegisterNUICallback('packStrip', answer(function() return Bridge.ui.call('strip') end))
 
+-- A piece's picture and name from its own item data, for a piece the pockets list does not cover (another
+-- container, the ground, a slot the list has not caught up with). Only builds a picture address, so the page's
+-- word is enough.
+local PICS, PIC_TEXT, LABEL = 60, 4096, 64
+
+local function pictureOf(text)
+  if type(text) ~= 'string' or #text > PIC_TEXT then return false end
+  local ok, m = pcall(json.decode, text)
+  if not ok or not Pieces.sound(m) then return false end
+  local p = Pieces.now(m)
+  local def = Pieces.SLOT[p.slot]
+  local cat = def and Pieces.CAT[def.cats[1]]
+  if not cat then return false end
+  return {
+    img = p.image and Pieces.image(p.g, p.coll, cat.prefix, p.li) or false,
+    label = type(p.label) == 'string' and #p.label <= LABEL and p.label or cat.label,
+  }
+end
+
+RegisterNUICallback('packPics', function(d, cb)
+  local list, out = type(d) == 'table' and type(d.list) == 'table' and d.list or {}, {}
+  for i = 1, math.min(#list, PICS) do out[i] = pictureOf(list[i]) end
+  cb({ pics = out })
+end)
+
 local function give() return open and Bridge.inventory and Bridge.inventory.give or nil end
 
 RegisterNUICallback('packPeople', function(_, cb)

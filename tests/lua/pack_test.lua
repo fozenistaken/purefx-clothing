@@ -217,3 +217,18 @@ H.test('pack server: only people within reach, in the same world, nearest first'
   t.at[1] = nil
   H.eq(#t.ui.call('people', 1), 0)
 end)
+
+H.test('a piece outside the pockets list gets its picture and name from its own item data', function()
+  local t, e = client()
+  local piece = { uid = 'x', g = 'm', slot = 'top', coll = 'pack_m1', li = 3, tex = 0, image = true, label = 'Puffer' }
+  local bare = { uid = 'y', g = 'm', slot = 'top', coll = 'pack_m1', li = 4, tex = 0 }
+  local r = t.nui('packPics', { list = { e.json.encode(piece), e.json.encode(bare), '{"name":"bread"}', 'not json', 5 } }).v
+  H.eq(r.pics[1].label, 'Puffer')
+  H.ok(r.pics[1].img:find('/html/pics/m/pack_m1/', 1, true), r.pics[1].img)
+  H.ok(r.pics[1].img:find('_003_a.webp', 1, true), r.pics[1].img)
+  H.eq(r.pics[2].img, false)
+  H.eq({ r.pics[3], r.pics[4], r.pics[5] }, { false, false, false })
+  local many = {}
+  for i = 1, 80 do many[i] = e.json.encode(piece) end
+  H.eq(#t.nui('packPics', { list = many }).v.pics, 60)
+end)

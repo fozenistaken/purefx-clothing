@@ -23,7 +23,7 @@
   }
   function cell(x, mine) {
     const i = x.info && typeof x.info === 'object' ? x.info : {}, shop = !mine && kind() === 'shop';
-    return { n: x.name, l: i.label || x.label, c: x.amount, w: (x.weight || 0) * x.amount, img: x.image ? new URL('images/' + x.image, location.href).href : null, k: '', s: !x.unique, u: !!x.useable || x.type === 'weapon', desc: i.description || x.description, p: shop ? x.price : undefined, d: typeof i.quality === 'number' ? i.quality : undefined, t: facts(x), x: mine && x.type === 'weapon' ? [...(i.serie ? [['copy', '@copy']] : []), ['parts', '@parts']] : [], lock: shop && x.amount < 1 };
+    return { n: x.name, l: i.label || x.label, c: x.amount, w: (x.weight || 0) * x.amount, img: x.image ? new URL('images/' + x.image, location.href).href : null, k: '', m: i.coll !== undefined ? window.PFXKey(i) : undefined, s: !x.unique, u: !!x.useable || x.type === 'weapon', desc: i.description || x.description, p: shop ? x.price : undefined, d: typeof i.quality === 'number' ? i.quality : undefined, t: facts(x), x: mine && x.type === 'weapon' ? [...(i.serie ? [['copy', '@copy']] : []), ['parts', '@parts']] : [], lock: shop && x.amount < 1 };
   }
   const cellsOf = (v, mine) => { const out = {}; for (const s in v) out[s] = cell(v[s], mine); return out; };
   function state() {
