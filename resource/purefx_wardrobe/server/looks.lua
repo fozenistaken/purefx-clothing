@@ -179,15 +179,4 @@ Bridge.onReady(function()
   Bridge.ui.register('lookGet', { rate = 1000 }, function(src)
     return { head = Looks.get(src) or false, draft = creating(src) and Looks.draft(src) or false, name = Bridge.framework.getName(src) }
   end)
-  Bridge.ui.command('charface', { help = L('creator_command_help'), params = { { name = 'id', type = 'number', optional = true } } }, function(src, args)
-    if src > 0 and not Bridge.framework.isAdmin(src) then return end
-    local target = tonumber(args.id) or src
-    if not Bridge.framework.getCharId(target) or not modelOf(target) then
-      if src > 0 then Bridge.ui.notify(src, 'error', 'player_not_found') end
-      return
-    end
-    Audit.add(src > 0 and Audit.admin(src) or 'console', 'charface', { n = 0 }, Audit.person(target))
-    Looks.allow(target)
-    TriggerClientEvent(RES .. ':creatorOpen', target)
-  end)
 end)

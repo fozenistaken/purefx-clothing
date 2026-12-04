@@ -1,6 +1,5 @@
 local MODELS = { [`mp_m_freemode_01`] = 'mp_m_freemode_01', [`mp_f_freemode_01`] = 'mp_f_freemode_01' }
 local QB = { mask = 1, arms = 3, pants = 4, bag = 5, shoes = 6, accessory = 7, ['t-shirt'] = 8, vest = 9, decals = 10, torso2 = 11, hat = 'p0', glass = 'p1', ear = 'p2' }
-local MODEL_WAIT = 5000
 
 local owned = {}
 
@@ -69,18 +68,6 @@ local function setAppearance(p, a)
   asUniform(p)
 end
 
-local function setModel(model)
-  local hash = type(model) == 'string' and joaat(model) or model
-  if type(hash) ~= 'number' or GetEntityModel(PlayerPedId()) == hash or not IsModelInCdimage(hash) then return PlayerPedId() end
-  RequestModel(hash)
-  local stop = GetGameTimer() + MODEL_WAIT
-  while not HasModelLoaded(hash) and GetGameTimer() < stop do Wait(0) end
-  if HasModelLoaded(hash) then
-    SetPlayerModel(PlayerId(), hash)
-    SetModelAsNoLongerNeeded(hash)
-  end
-  return PlayerPedId()
-end
 
 local function reload()
   local info = Bridge.ui.call('lookGet')
@@ -111,7 +98,7 @@ local function customize(cb)
 end
 
 local APPEARANCE = {
-  getPedModel = function(p) return MODELS[GetEntityModel(p)] end,
+  getPedModel = function(p) return MODELS[GetEntityModel(p)] or Peds.nameOf(GetEntityModel(p)) end,
   getPedComponents = components,
   getPedProps = props,
   getPedHeadBlend = function(p) return Ped.getHead(p).headBlend end,
@@ -119,7 +106,7 @@ local APPEARANCE = {
   getPedHeadOverlays = function(p) return Ped.getHead(p).headOverlays end,
   getPedHair = function(p) return hairOf(Ped.getHead(p).hair) end,
   getPedAppearance = appearance,
-  setPlayerModel = setModel,
+  setPlayerModel = function(model) return Ped.setModel(model) end,
   setPedHeadBlend = setHeadPart('headBlend'),
   setPedFaceFeatures = setHeadPart('faceFeatures'),
   setPedHeadOverlays = setHeadPart('headOverlays'),
@@ -133,7 +120,7 @@ local APPEARANCE = {
   setPedAppearance = setAppearance,
   setPlayerAppearance = function(a)
     if type(a) ~= 'table' then return end
-    setAppearance(setModel(a.model), a)
+    setAppearance(Ped.setModel(a.model), a)
   end,
   startPlayerCustomization = customize,
 }

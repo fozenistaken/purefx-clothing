@@ -34,6 +34,7 @@ const tkey = (c, n) => (c + '|' + n).toLowerCase();
 
 let S = null, D = null, pics = null;
 let payWith = null, zone = 'ZONE_TORSO', inkBy = new Map();
+let pedNow = '', pedQ = '';
 let step = 'parents', pair = 'shape', edit = 'mother', group = 'nose', overlay = 'eyebrows', hairTab = 'color', modal = null, cam = 'face', saving = false, problem = '';
 const hist = [], fut = [];
 const T = (k, ...a) => { let t = (D && D.texts && D.texts['creator_' + k]) || k; a.forEach(v => { t = t.replace('%s', v); }); return t; };
@@ -81,7 +82,7 @@ function stepThumb(n) {
   if (n === 'details') return `<span class="thumbs"><i class="dotc" style="background:${rgbOf('hair', S.headOverlays.eyebrows.color)}"></i></span>`;
   return '';
 }
-const stepList = () => D.shop ? SHOP_STEPS[D.shop.kind] : D.exit ? STEPS.slice(0, 4) : D.steps ? STEPS.filter(s => s === 'identity' || D.steps.includes(s)) : STEPS;
+const stepList = () => D.shop ? SHOP_STEPS[D.shop.kind] : D.exit ? (D.peds ? ['ped', ...STEPS.slice(0, 4)] : STEPS.slice(0, 4)) : D.steps ? STEPS.filter(s => s === 'identity' || D.steps.includes(s)) : STEPS;
 const overlayList = () => D.shop ? D.shop.services.flatMap(s => s.overlays || []) : OVERLAYS;
 const overlaySame = (a, b) => (!a.opacity && !b.opacity) || (a.style === b.style && a.opacity === b.opacity && a.color === b.color && a.secondColor === b.secondColor);
 function serviceChanged(s, a, b) {
@@ -102,7 +103,7 @@ function inkLines() {
 const shopLines = () => D.shop.kind === 'tattoo' ? inkLines() : ticket().map(s => ({ label: T(`svc_${D.shop.kind}_${s.key}`), price: s.price }));
 const steps = () => stepList().length < 2 ? '' : `<div class="pills full steps"><i class="glide"></i>${stepList().map((n, i) => {
   const done = !D.exit && i < stepList().indexOf(step);
-  return `<button class="${n === step ? 'on' : ''}" data-act="step" data-i="${n}">${done ? stepThumb(n) : ''}${esc(T(n))}</button>`;
+  return `<button class="${n === step ? 'on' : ''}" data-act="step" data-i="${n}"${pedNow && n !== 'ped' ? ' disabled' : ''}>${done ? stepThumb(n) : ''}${esc(T(n))}</button>`;
 }).join('')}</div>`;
 const nav = () => {
   if (D.exit) return exitFoot();
@@ -118,7 +119,16 @@ function overlayEditor(k) {
 
 const fadeList = () => D.choices.fades || [];
 const fadeIndex = () => S.fade ? fadeList().findIndex(f => tkey(f.c, f.n) === tkey(S.fade.collection, S.fade.name)) + 1 : 0;
+const pedPic = n => `<img src="https://docs.fivem.net/peds/${esc(n)}.webp" loading="lazy" alt="" onerror="this.remove()">`;
 const SCREEN = {
+  ped() {
+    const q = pedQ.trim().toLowerCase(), list = D.peds.filter(n => !q || n.includes(q));
+    return `${head()}${steps()}
+    <div class="find">${icon('search')}<input data-in="pedq" value="${esc(pedQ)}" placeholder="${esc(T('ped_search'))}" spellcheck="false"></div>
+    ${pedNow ? `<span class="why soft">${esc(T('ped_on'))}</span>` : ''}
+    <div class="fill"><div class="grid scroll" style="--n:5">${card(icon('character'), T('my_character'), !pedNow, 'ped', '', 'fit')}${list.map(n => card(pedPic(n), n, n === pedNow, 'ped', n, 'fit')).join('')}</div></div>
+    ${nav()}`;
+  },
   tattoos() {
     const on = new Set(worn().map(t => tkey(t.collection, t.name))), zoneOf = t => t.zone || (inkOf(t) || {}).z;
     return `${head()}${steps()}
@@ -232,6 +242,7 @@ ui.addEventListener('click', e => {
   problem = '';
   switch (a) {
     case 'step': step = i; camFor(); keep(); render(); break;
+    case 'ped': pedNow = i; post('creatorPed', { model: i, head: S }); render(); break;
     case 'pair': pair = i; render(); break;
     case 'edit': edit = i; render(); break;
     case 'parent': {
@@ -427,6 +438,7 @@ function modalHtml() {
   </div>`;
 }
 ui.addEventListener('input', e => {
+  if (e.target.dataset.in === 'pedq') { pedQ = e.target.value; render(); return; }
   if (e.target.dataset.paste === undefined) return;
   modal.text = e.target.value; modal.found = readFile(modal.text);
   NuiInstant.morph($('.result'), resultHtml());
@@ -442,7 +454,8 @@ window.addEventListener('message', async e => {
     D = d.data; S = JSON.parse(JSON.stringify(D.head)); S.hair.coll = S.hair.coll || 'base';
     last = snap(); hist.length = 0; fut.length = 0;
     const list = stepList();
-    step = list.includes(D.step) ? D.step : D.exit ? list[D.shop ? 0 : 1] : list[0];
+    pedNow = D.ped || ''; pedQ = '';
+    step = list.includes(D.step) ? D.step : D.peds && pedNow ? 'ped' : D.exit ? list[D.shop ? 0 : 1] : list[0];
     payWith = D.shop ? D.shop.pay[0] : null;
     zone = 'ZONE_TORSO';
     inkBy = new Map(((D.shop && D.shop.catalogue) || []).map(t => [tkey(t.c, t.n), t])); pair = 'shape'; edit = 'mother'; group = 'nose'; overlay = 'eyebrows'; hairTab = 'color'; modal = null; cam = 'face'; problem = ''; saving = false;

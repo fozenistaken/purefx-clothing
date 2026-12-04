@@ -94,7 +94,7 @@
   "store": "Kıyafet Mağazası",
   "store_prompt": "[E] %s",
   "room": "Giyinme Odası",
-  "only_freemode": "Mağaza yalnızca serbest karakterlerde açılır.",
+  "only_freemode": "Kıyafetler ped üzerinde değil, yalnızca kendi karakterinde çalışır.",
   "no_room_takeoff": "Üzerindekini çıkaracak yer yok.",
   "no_room_take_all": "Üzerindekileri koyacak yer yok.",
   "wear_other_model": "Bu parça başka bir karakter modeli için.",
@@ -442,7 +442,6 @@
   "adm_closed_move_list": "Taşıma listesi (data\\migrations\\index.json) okunamıyor.",
   "adm_closed_move_file": "Bir taşıma yapılamadı. Hiçbir şey değişmedi.",
   "adm_closed_move_failed": "Taşıma başarısız oldu.",
-  "creator_command_help": "Bir karakterin yüzünü değiştir (ücretsiz, yetkili)",
   "creator_title": "Yeni karakter",
   "creator_edit_title": "Yüz",
   "creator_parents": "Ebeveynler",
@@ -630,5 +629,10 @@
   "creator_third_share": "Üçüncü ebeveynden ne kadar",
   "creator_choose_third": "Üçüncü ebeveyni seç",
   "ui_not_fitted": "henüz uyarlanmadı",
-  "ui_bare_arms": "çıplak kollar"
+  "ui_bare_arms": "çıplak kollar",
+  "pedmenu_help": "Bir oyuncu için görünüş menüsünü aç (yüz, saç ve ped)",
+  "creator_ped": "Ped",
+  "creator_my_character": "Kendi karakterim",
+  "creator_ped_search": "Ped ara",
+  "creator_ped_on": "Yüz, saç ve detaylar kendi karakterin için"
 }
