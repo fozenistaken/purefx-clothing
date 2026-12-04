@@ -4,7 +4,7 @@ Config = {}
 Config.Locale = 'en'
 
 -- which framework, inventory and character creator to use. 'auto' takes the first one that is running.
--- Framework: 'auto', 'qbox', 'qbcore', 'esx', 'whip'. Example: 'auto'
+-- Framework: 'auto', 'qbox', 'qbcore', 'esx', 'ox_core', 'whip'. Example: 'auto'
 Config.Framework = 'auto'
 
 -- Inventory: 'auto', 'ox_inventory', 'qb-inventory', 'whip'. Example: 'auto'

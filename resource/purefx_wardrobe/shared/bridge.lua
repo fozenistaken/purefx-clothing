@@ -23,7 +23,7 @@ Bridge.CONTRACT = {
 }
 
 local ORDER = {
-  framework = { { 'whip_core', 'whip' }, { 'qbx_core', 'qbox' }, { 'qb-core', 'qbcore' }, { 'es_extended', 'esx' } },
+  framework = { { 'whip_core', 'whip' }, { 'qbx_core', 'qbox' }, { 'qb-core', 'qbcore' }, { 'es_extended', 'esx' }, { 'ox_core', 'ox_core' } },
   inventory = { { 'ox_inventory', 'ox_inventory' }, { 'qb-inventory', 'qb-inventory' } },
   creator = {
     { 'illenium-appearance', 'illenium-appearance' }, { 'fivem-appearance', 'fivem-appearance' },
@@ -32,7 +32,7 @@ local ORDER = {
 }
 
 local KNOWN = {
-  framework = { whip = true, qbox = true, qbcore = true, esx = true },
+  framework = { whip = true, qbox = true, qbcore = true, esx = true, ox_core = true },
   inventory = { ox_inventory = true, ['qb-inventory'] = true, whip = true, none = true },
   creator = { ['illenium-appearance'] = true, ['fivem-appearance'] = true, ['qb-clothing'] = true, esx_skin = true, whip = true, purefx = true, none = true },
 }
@@ -49,7 +49,7 @@ end
 
 function Bridge.pick(config, isStarted)
   local framework, why = choose('framework', config.Framework, isStarted)
-  if not framework then return nil, why or 'no supported framework is running (qbx_core, qb-core, es_extended or whip_core); start it before this resource' end
+  if not framework then return nil, why or 'no supported framework is running (qbx_core, qb-core, es_extended, ox_core or whip_core); start it before this resource' end
 
   local inventory, creator
   if config.Items == false then
