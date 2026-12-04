@@ -143,9 +143,10 @@ uint PSID(VOut i, uint prim : SV_PrimitiveID) : SV_Target { return prim + 1; }
             rtv = keepRtv; ps = keepPs; clearTo = float.PositiveInfinity;
             ctx.CopyResource(rtId, stagingId);
             var box = ctx.MapSubresource(stagingId, 0, MapMode.Read, SharpDX.Direct3D11.MapFlags.None);
-            var ids = new uint[AtlasW * AtlasH]; var row = new int[AtlasW];
-            for (int y = 0; y < AtlasH; y++) { Marshal.Copy(box.DataPointer + y * box.RowPitch, row, 0, AtlasW); for (int x = 0; x < AtlasW; x++) ids[y * AtlasW + x] = (uint)row[x]; }
+            var raw = new int[AtlasW * AtlasH];
+            for (int y = 0; y < AtlasH; y++) Marshal.Copy(box.DataPointer + y * box.RowPitch, raw, y * AtlasW, AtlasW);
             ctx.UnmapSubresource(stagingId, 0);
+            var ids = new uint[raw.Length]; System.Buffer.BlockCopy(raw, 0, ids, 0, raw.Length * sizeof(int));
             return (depth, ids);
         }
         float clearTo = float.PositiveInfinity;
@@ -156,13 +157,9 @@ uint PSID(VOut i, uint prim : SV_PrimitiveID) : SV_Target { return prim + 1; }
             Draw(m);
             ctx.CopyResource(rt, staging);
             var box = ctx.MapSubresource(staging, 0, MapMode.Read, SharpDX.Direct3D11.MapFlags.None);
-            // targets are 16-bit floats: read halves, widen to float
-            var outp = new float[AtlasW * AtlasH]; var row = new float[AtlasW];
-            for (int y = 0; y < AtlasH; y++)
-            {
-                Marshal.Copy(box.DataPointer + y * box.RowPitch, row, 0, AtlasW);
-                for (int x = 0; x < AtlasW; x++) outp[y * AtlasW + x] = row[x];
-            }
+            // one 32-bit float per pixel; each row of the staging copy is RowPitch bytes long
+            var outp = new float[AtlasW * AtlasH];
+            for (int y = 0; y < AtlasH; y++) Marshal.Copy(box.DataPointer + y * box.RowPitch, outp, y * AtlasW, AtlasW);
             ctx.UnmapSubresource(staging, 0);
             return outp;
         }

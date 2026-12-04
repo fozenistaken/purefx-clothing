@@ -122,7 +122,7 @@ namespace ArmFit.Pipe
             Prog.Plan("assets", 1); Prog.Plan("top", n); Prog.Plan("layer", 2 * n); Prog.Plan("seen", 9 * n); Prog.Plan("layer2", 2 * n);
             Prog.Plan("cut", 2 * n); Prog.Plan("merge", 2 * n); Prog.Plan("rockcut", 2 * n); Prog.Plan("score", Cands.Values.Sum(c => c.Length) * n);
             Prog.Plan("export", 2 * n + 5 + n / 2);
-            Log($"run: {keys.Count} tops, work {W}, out {C.Out}, load {Throttle.Load:P0} ({Throttle.Workers} of {Environment.ProcessorCount} cores)");
+            Log($"run: {keys.Count} tops, work {W}, out {C.Out}, load {Throttle.Load:P0} ({Throttle.Workers} of {Throttle.Cores} cores)");
             Prog.Stage("assets"); Prog.Start("assets"); Assets(); Prog.Done("assets"); Log($"assets done ({sw.Elapsed:mm\\:ss})");
             Directory.CreateDirectory(C.Out);
             try
@@ -663,7 +663,6 @@ namespace ArmFit.Pipe
                     var o = ShirtLayer.Run(In(st, k), out var info); Log($"{k} {st} layer 1: {info}");
                     Directory.CreateDirectory(Path.GetDirectoryName(F(st, "w1", k)));
                     WeightXfer.Run(MeshBin.Load(TopBin(k)), o).Save(F(st, "w1", k)); Prog.Done("layer");
-                    Throttle.Pace();
                 });
             foreach (var st in Styles)
             {
@@ -717,7 +716,6 @@ namespace ArmFit.Pipe
                     var top = MeshBin.Load(TopBin(k));
                     Directory.CreateDirectory(Path.GetDirectoryName(F(st, "trim", k)));
                     ShirtTrim.Run(top, WeightXfer.Run(top, o), tpl[st], head, neckClearance: !OpenNeck(st), tuck: C.Tuck?.Contains(k, StringComparer.OrdinalIgnoreCase) == true, waist: Body.Women ? lowr.P.Where((_, i) => i % 3 == 2).Max() : null).Save(F(st, "trim", k)); Prog.Done("layer2");
-                    Throttle.Pace();
                 });
             foreach (var st in Styles)
             {
