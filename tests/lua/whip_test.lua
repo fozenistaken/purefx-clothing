@@ -408,3 +408,22 @@ H.test('WHIP: whip says who is down', function()
   H.no(b.isDown(1))
   H.ok(b.isDown(2))
 end)
+
+H.test('WHIP inventory client: our renderer clears the blur WHIP puts behind the inventory, only for the inventory and only when it is ours', function()
+  local open, cleared, renderer = true, {}, 'purefx_wardrobe'
+  local e = world('client', { IsInventoryOpen = function() return open end }, {
+    GetConvar = function(name, d) if name == 'whip_inventory_renderer' then return renderer end return d end,
+    TriggerScreenblurFadeOut = function(ms) cleared[#cleared + 1] = ms end })
+  e.Bridge.build('inventory', 'whip', 'client')
+  e.fire('whip_core:ui:stateChanged', '', { open = true })
+  e.advance(1000)
+  H.eq(cleared, { 0, 0 })
+  open = false
+  e.fire('whip_core:ui:stateChanged', '', { open = true })
+  e.fire('whip_core:ui:stateChanged', '', { open = false })
+  e.advance(1000)
+  open, renderer = true, 'whip_core'
+  e.fire('whip_core:ui:stateChanged', '', { open = true })
+  e.advance(1000)
+  H.eq(cleared, { 0, 0 })
+end)

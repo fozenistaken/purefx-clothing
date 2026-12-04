@@ -88,7 +88,7 @@ RegisterNUICallback('setPrices', function(d, cb)
 end)
 
 RegisterNetEvent(RES .. ':adminOpen', function()
-  if source == SERVER then Menu.open('gift') end
+  if source == SERVER then Bridge.onReady(function() Menu.open('gift') end) end
 end)
 
 Bridge.onReady(function()

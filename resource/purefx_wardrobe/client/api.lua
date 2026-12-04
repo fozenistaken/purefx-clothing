@@ -10,7 +10,7 @@ local OPEN = {
 }
 
 RegisterNetEvent(RES .. ':open', function(what)
-  if source == SERVER and OPEN[what] then OPEN[what]() end
+  if source == SERVER and OPEN[what] then Bridge.onReady(OPEN[what]) end
 end)
 
 exports('apiVersion', function() return VERSION end)
