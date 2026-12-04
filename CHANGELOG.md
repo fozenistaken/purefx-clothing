@@ -34,6 +34,7 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Opening the inventory while wearing clothing could crash FiveM.
 - Quick clicks in the clothing screen no longer hit the server's rate limit.
 - A top without fit data no longer keeps the arms of the top before it.
+- Hair pictures show a natural brown instead of green and yellow, for the game's hair and for packs' hair.
 - Merged and added packs keep hats' hair cut and heels' lift.
 - Re-encoded block textures store the stride GTA V and CodeWalker expect.
 - Optimise's percent only goes up.
