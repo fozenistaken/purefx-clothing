@@ -29,10 +29,10 @@ export default function createRenderer({ api, mount, close, signal }) {
   }
   function state() {
     const me = { ...grid('player', inv.maxSlots.player || 0, {}), id: 'me', hot: HOT }, others = [];
+    if (inv.ignitionOpen) others.push(grid('ignition', 1, { label: '@ignition' }));
     if (inv.containerOpen) others.push(grid('container', (inv.containerDef || {}).slots || 0, { label: (inv.containerDef || {}).name || '' }));
     for (const p of [...inv.panels].reverse()) others.push(grid(p.key, p.slots, { label: p.label, ro: !!p.readOnly }));
     if (inv.playerInvOpen) others.push(grid('targetPlayer', (inv.playerInvMaxSlots || {}).player || inv.playerInvMaxSlots || 0, { label: inv.playerInvCharName || '' }));
-    if (inv.ignitionOpen) others.push(grid('ignition', 1, { label: '@ignition' }));
     if (actions.groundShowing()) others.push(grid('ground', Math.max(20, Object.keys(inv.groundItems || {}).length + 5), { label: '@ground', kind: 'ground', max: 0 }));
     if (inv.maxSlots.accessory) others.push(grid('accessory', inv.maxSlots.accessory, { label: '@accessory', max: 0 }));
     return { me, others, must: true, gives: false, menus: true, name: inv.charName, unit: 'kg' };
