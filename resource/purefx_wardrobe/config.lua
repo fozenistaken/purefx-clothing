@@ -14,6 +14,13 @@ Config.Inventory = 'auto'
 -- 'auto' never picks 'purefx'; name it to use it. Example: 'purefx'
 Config.Creator = 'auto'
 
+-- /pedmenu [server id]: the appearance menu staff open for a player: face, hair, details and a ped model (any game ped,
+-- or back to the player's own character). Clothing is off while someone is a ped. aliases = other names for it.
+-- minutes = how long an opened menu may save, 1-240. allow = who may also open it for themselves (staff always can):
+-- jobs = job names, aces = ACE permissions, citizens = character ids; empty = staff only.
+-- Example: { command = 'pedmenu', aliases = { 'charface' }, minutes = 30, allow = { jobs = {}, aces = { 'purefx.peds' }, citizens = {} } }
+Config.PedMenu = { command = 'pedmenu', aliases = { 'charface' }, minutes = 30, allow = { jobs = {}, aces = {}, citizens = {} } }
+
 -- PureFX's own character creator. steps = the steps a new character goes through (false hides one; the check at the end
 -- always shows). bucket = a new character is made in a routing bucket of its own, number bucketFrom + server id
 -- (pick a range no other script uses, e.g. 50000-59999). invincible = no damage while the creator or a shop is open.

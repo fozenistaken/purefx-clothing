@@ -69,7 +69,11 @@ local function watch()
 end
 
 function Screen.open()
-  if open or Menu.isOpen() or not Menu.ready or not Bridge.framework.isLoaded() or not Ped.gender(PlayerPedId()) then return end
+  if open or Menu.isOpen() or not Menu.ready or not Bridge.framework.isLoaded() then return end
+  if not Ped.gender(PlayerPedId()) then
+    Bridge.ui.notify('error', 'only_freemode')
+    return
+  end
   if Screen.unfit() then
     Bridge.ui.notify('error', 'not_now')
     return

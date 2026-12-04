@@ -53,6 +53,7 @@ client_scripts {
   'client/live.lua',
   'client/api.lua',
   'client/oldnumbers.lua',
+  'client/peds.lua',
   'admin/client.lua',
   'client/main.lua',
 }
@@ -68,6 +69,7 @@ server_scripts {
   'server/store.lua',
   'server/admin.lua',
   'server/oldclothes.lua',
+  'server/peds.lua',
   'server/starter.lua',
   'server/looks.lua',
   'server/shops.lua',
@@ -112,4 +114,5 @@ files {
   'html/pics/**/*.webp',
   'data/*.json',
   'locales/*.json',
+  'lists/*.json',
 }

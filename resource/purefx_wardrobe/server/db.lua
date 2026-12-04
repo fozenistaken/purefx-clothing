@@ -16,6 +16,8 @@ local TABLES = {
   { 'purefx_uniforms', [[CREATE TABLE IF NOT EXISTS `purefx_uniforms` (
     `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY, `job` VARCHAR(64) NOT NULL, `name` VARCHAR(160) NOT NULL, `model` VARCHAR(1) NOT NULL,
     `min_grade` INT NOT NULL DEFAULT 0, `pieces` LONGTEXT NOT NULL, KEY `job` (`job`))]] },
+  { 'purefx_peds', [[CREATE TABLE IF NOT EXISTS `purefx_peds` (
+    `char_id` VARCHAR(64) NOT NULL PRIMARY KEY, `model` VARCHAR(64) NOT NULL)]] },
   { 'purefx_grants', [[CREATE TABLE IF NOT EXISTS `purefx_grants` (
     `char_id` VARCHAR(64) NOT NULL PRIMARY KEY, `model` VARCHAR(1) NOT NULL, `worn` LONGTEXT NOT NULL, `pieces` LONGTEXT NOT NULL,
     `given` TINYINT NOT NULL DEFAULT 0)]] },
@@ -281,6 +283,17 @@ function DB.grant(charId)
   local r = MySQL.single.await('SELECT `model`, `worn`, `pieces` FROM `purefx_grants` WHERE `char_id` = ? AND `given` = 0', { charId })
   return r and { g = r.model, worn = table_(r.worn), pieces = table_(r.pieces) } or nil
 end
+
+function DB.ped(charId)
+  local r = MySQL.single.await('SELECT `model` FROM `purefx_peds` WHERE `char_id` = ?', { charId })
+  return r and r.model or nil
+end
+
+function DB.pedPut(charId, model)
+  return MySQL.update.await('INSERT INTO `purefx_peds` (`char_id`, `model`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `model` = VALUES(`model`)', { charId, model }) ~= nil
+end
+
+function DB.pedDrop(charId) return MySQL.update.await('DELETE FROM `purefx_peds` WHERE `char_id` = ?', { charId }) ~= nil end
 
 function DB.grantTake(charId) return MySQL.update.await('UPDATE `purefx_grants` SET `given` = 1 WHERE `char_id` = ? AND `given` = 0', { charId }) == 1 end
 
