@@ -8,28 +8,37 @@ local NIGHT, DAY = 20, 6
 local TALL, MIDDLE = 1.92, -0.06
 local SIDES = { 0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180 }
 
+local SETTLED = 0.0001
+
 local cam, test, who
 local free, show = math.huge, 0.0
 local at = { yaw = 0.0, pitch = 4.0, dist = 2.6, height = 0.0, tx = 0.5 }
 local goal = { yaw = 0.0, pitch = 4.0, dist = 2.6, height = 0.0, tx = 0.5 }
 local inWay, dark = {}, false
+local ped, pedAt, pedHeading, aspect = 0, { x = 0.0, y = 0.0, z = 0.0 }, 0.0, 16 / 9
+local written = {}
 
 local function me() return who and DoesEntityExist(who) and who or PlayerPedId() end
 
+-- The ped, where it stands and where it faces, read once per frame; everything below works from these.
+local function snap()
+  ped = me()
+  pedAt, pedHeading = GetEntityCoords(ped), GetEntityHeading(ped)
+end
+
 local function focus()
-  local c = GetEntityCoords(me())
-  return c.x, c.y, c.z + at.height
+  return pedAt.x, pedAt.y, pedAt.z + at.height
 end
 
 local function aside(dist)
-  local h = math.rad(GetEntityHeading(me()) + at.yaw)
-  local shift = (at.tx - 0.5) * 2 * dist * math.tan(math.rad(FOV / 2)) * GetAspectRatio(false)
+  local h = math.rad(pedHeading + at.yaw)
+  local shift = (at.tx - 0.5) * 2 * dist * math.tan(math.rad(FOV / 2)) * aspect
   return math.cos(h) * shift, math.sin(h) * shift
 end
 
 local function spot(yaw, dist, sx, sy)
   local x, y, z = focus()
-  local h, pitch = math.rad(GetEntityHeading(me()) + yaw), math.rad(at.pitch)
+  local h, pitch = math.rad(pedHeading + yaw), math.rad(at.pitch)
   return x - math.sin(h) * dist * math.cos(pitch) + (sx or 0), y + math.cos(h) * dist * math.cos(pitch) + (sy or 0), z + dist * math.sin(pitch)
 end
 
@@ -50,11 +59,11 @@ local function look()
   end
   local x, y, z = focus()
   local tx, ty, tz = spot(at.yaw, at.dist + GAP, aside(at.dist + GAP))
-  test = StartShapeTestCapsule(x, y, z, tx, ty, tz, THICK, SOLID, me(), 4)
+  test = StartShapeTestCapsule(x, y, z, tx, ty, tz, THICK, SOLID, ped, 4)
 end
 
 local function faceClearSide()
-  local p = me()
+  local p = ped
   local x, y, z = focus()
   local best, bestFree = 0, -1.0
   for _, side in ipairs(SIDES) do
@@ -64,20 +73,39 @@ local function faceClearSide()
     if room >= at.dist then break end
   end
   free = bestFree
-  if best ~= 0 then SetEntityHeading(p, (GetEntityHeading(p) + best) % 360.0) end
+  if best ~= 0 then
+    SetEntityHeading(p, (GetEntityHeading(p) + best) % 360.0)
+    snap()
+  end
 end
 
+local function changed(key, v)
+  local old = written[key]
+  if old and math.abs(old - v) < SETTLED then return false end
+  written[key] = v
+  return true
+end
+
+-- The camera keeps what it was given, so it is only told again when a value really changed.
 local function place()
   local limit = math.min(at.dist, free)
   show = limit < show and limit or show + (limit - show) * EASE
+  if math.abs(limit - show) < SETTLED then show = limit end
   local sx, sy = aside(at.dist)
   local cx, cy, cz = spot(at.yaw, show, sx, sy)
   local x, y, z = focus()
-  SetCamCoord(cam, cx, cy, cz)
-  PointCamAtCoord(cam, x + sx, y + sy, z)
+  local moved = changed('cx', cx)
+  moved = changed('cy', cy) or moved
+  moved = changed('cz', cz) or moved
+  if moved then SetCamCoord(cam, cx, cy, cz) end
+  local aimed = changed('ax', x + sx)
+  aimed = changed('ay', y + sy) or aimed
+  aimed = changed('az', z) or aimed
+  if aimed then PointCamAtCoord(cam, x + sx, y + sy, z) end
   if dark then DrawLightWithRange(cx, cy, cz, 255, 255, 255, 4.0, 1.0) end
   local wide = math.deg(2 * math.atan(math.tan(math.rad(FOV / 2)) * at.dist / show))
-  SetCamFov(cam, math.max(FOV, math.min(WIDEST, wide)))
+  local fov = math.max(FOV, math.min(WIDEST, wide))
+  if changed('fov', fov) then SetCamFov(cam, fov) end
 end
 
 local function between(p, c, x, y, z)
@@ -92,7 +120,8 @@ end
 local function care()
   local hour = GetClockHours()
   dark = hour >= NIGHT or hour < DAY
-  local found, c = {}, GetEntityCoords(me())
+  aspect = GetAspectRatio(false)
+  local found, c = {}, pedAt
   local x, y, z = spot(at.yaw, show, aside(at.dist))
   for _, p in ipairs(GetGamePool('CPed')) do
     if between(p, c, x, y, z) then found[#found + 1] = p end
@@ -152,6 +181,8 @@ function Camera.target(ped) who = ped end
 function Camera.on(fromView, ped)
   if cam then return end
   who = ped
+  snap()
+  aspect, written = GetAspectRatio(false), {}
   cam = CreateCam('DEFAULT_SCRIPTED_CAMERA', true)
   Camera.preset('full')
   free, test, inWay = math.huge, nil, {}
@@ -168,12 +199,17 @@ function Camera.on(fromView, ped)
   CreateThread(function()
     local nextCare = 0
     while cam do
-      if GetGameTimer() >= nextCare then
-        nextCare = GetGameTimer() + CARE
+      snap()
+      local now = GetGameTimer()
+      if now >= nextCare then
+        nextCare = now + CARE
         care()
       end
       for _, p in ipairs(inWay) do SetEntityLocallyInvisible(p) end
-      for k, v in pairs(goal) do at[k] = at[k] + (v - at[k]) * EASE end
+      for k, v in pairs(goal) do
+        local d = v - at[k]
+        at[k] = math.abs(d) < SETTLED and v or at[k] + d * EASE
+      end
       look()
       place()
       Wait(0)

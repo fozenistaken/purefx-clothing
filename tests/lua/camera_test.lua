@@ -310,3 +310,21 @@ H.test('a light at the camera only at night', function()
   e.advance(50)
   H.ok(lit > 20)
 end)
+
+H.test('a still camera is not told again, and reads the ped once a frame', function()
+  local t, e = new()
+  e.Camera.on()
+  e.advance(3000)
+  local told, peds = 0, 0
+  local set, find = e.SetCamCoord, e.PlayerPedId
+  e.SetCamCoord = function(...) told = told + 1 return set(...) end
+  e.PointCamAtCoord = function() told = told + 1 end
+  e.SetCamFov = function() told = told + 1 end
+  e.PlayerPedId = function() peds = peds + 1 return find() end
+  e.advance(500)
+  H.eq(told, 0)
+  H.ok(peds <= 500, peds .. ' ped lookups in 500 frames')
+  e.Camera.move({ turn = 30 })
+  e.advance(50)
+  H.ok(told > 0, 'a turn moves it again')
+end)
