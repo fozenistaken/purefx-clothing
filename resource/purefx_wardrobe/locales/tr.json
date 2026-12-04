@@ -566,6 +566,6 @@
   "creator_svc_surgeon_neck": "Boyun",
   "creator_price": "$%s",
   "creator_nothing": "Değişiklik yok",
-  "ui_not_fitted": "henüz uyarlanmadı",
-  "ui_bare_arms": "çıplak kollar"
+  "screen_hide_hair": "Saçı gizle",
+  "inv_hide_hair": "Saçı gizle"
 }

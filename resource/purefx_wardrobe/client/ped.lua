@@ -68,8 +68,11 @@ function Ped.getHead(p)
     local _, style, _, color, second, opacity = GetPedHeadOverlayData(p, i - 1)
     head.headOverlays[k] = style == 255 and { style = 0, opacity = 0, color = color, secondColor = second } or { style = style, opacity = opacity, color = color, secondColor = second }
   end
+  local real = p == PlayerPedId() and Hair and Hair.real()
   local coll, li, tex = Ped.getComp(p, 2)
-  head.hair = { style = GetPedDrawableVariation(p, 2), texture = tex, color = GetPedHairColor(p), highlight = GetPedHairHighlightColor(p), coll = coll, li = li }
+  local style = GetPedDrawableVariation(p, 2)
+  if real then coll, li, tex, style = real.coll, real.li, real.tex, real.style end
+  head.hair = { style = style, texture = tex, color = GetPedHairColor(p), highlight = GetPedHairHighlightColor(p), coll = coll, li = li }
   return Look.clean(head)
 end
 
