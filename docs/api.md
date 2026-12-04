@@ -1,6 +1,6 @@
 # purefx_wardrobe API, version 1
 
-For other scripts and for the in-game admin panel. The calls are the same on Qbox, QBCore, ESX and WHIP, and with every
+For other scripts and for the in-game admin panel. The calls are the same on Qbox, QBCore, ESX, ox_core and WHIP, and with every
 supported inventory.
 
 ```lua
@@ -343,7 +343,7 @@ with the console or admin command `importlooks`:
 
 | Mode | Does |
 |---|---|
-| `importlooks check` | counts the looks in `playerskins` (Qbox, QBCore) or `users.skin` (ESX): ready, qb-clothing, old esx_skin, empty or unreadable. Changes nothing |
+| `importlooks check` | counts the looks in `playerskins` (Qbox, QBCore, ox_core) or `users.skin` (ESX): ready, qb-clothing, old esx_skin, empty or unreadable. Changes nothing |
 | `importlooks run` | the first time, copies the table to `purefx_backup_playerskins` / `purefx_backup_users` (never overwritten later); then converts the qb-clothing and esx_skin looks in one transaction. Looks already in illenium's shape are left alone |
 | `importlooks undo` | puts every look back from that backup |
 | `importlooks places` | reads illenium-appearance's `shared/config.lua` (the resource must be in the resources folder, started or not) and counts the stores, barbers, tattoo parlours, surgeons and job changing rooms PureFX would add. Changes nothing |

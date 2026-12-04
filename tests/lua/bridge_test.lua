@@ -28,6 +28,13 @@ H.test('auto picks QBCore with its own inventory and clothing', function()
     { framework = 'qbcore', inventory = 'qb-inventory', creator = 'qb-clothing', ui = 'oxlib' })
 end)
 
+H.test('auto picks ox_core with ox_inventory, after the other frameworks', function()
+  H.eq(pick(on('ox_core', 'ox_inventory', 'illenium-appearance')),
+    { framework = 'ox_core', inventory = 'ox_inventory', creator = 'illenium-appearance', ui = 'oxlib' })
+  H.eq(pick(on('es_extended', 'ox_core', 'ox_inventory')).framework, 'esx')
+  H.eq(pick(on('ox_inventory'), { Framework = 'ox_core', Inventory = 'auto', Creator = 'auto', Items = 'auto' }).framework, 'ox_core')
+end)
+
 H.test('WHIP brings its own inventory, creator and ui', function()
   H.eq(pick(on('whip_core', 'ox_inventory')), { framework = 'whip', inventory = 'whip', creator = 'whip', ui = 'whip' })
 end)

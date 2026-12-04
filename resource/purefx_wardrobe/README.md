@@ -1,7 +1,7 @@
 # PureFX wardrobe
 
 Clothing for FiveM servers: stores, clothes as items, a screen for what you wear, matching arms and undershirts, a free
-first outfit, changing rooms for jobs, and an inventory screen. It works on Qbox, QBCore, ESX and WHIP.
+first outfit, changing rooms for jobs, and an inventory screen. It works on Qbox, QBCore, ESX, ox_core and WHIP.
 
 ## What was tested
 
@@ -10,15 +10,16 @@ first outfit, changing rooms for jobs, and an inventory screen. It works on Qbox
 | Qbox with ox_inventory | automatic tests | not yet |
 | QBCore with qb-inventory | automatic tests | not yet |
 | ESX with ox_inventory | automatic tests | not yet |
+| ox_core with ox_inventory | automatic tests | not yet |
 | WHIP | automatic tests, WHIP's own inventory preview | not yet |
 
-Built for these versions: ox_inventory 2.48.1 (`overextended/ox_inventory`), qb-inventory 2.2.3, whip_core 1.6.0,
+Built for these versions: ox_core 1.5.14, ox_inventory 2.48.1 (`overextended/ox_inventory`), qb-inventory 2.2.3, whip_core 1.6.0,
 illenium-appearance 5.7.0, fivem-appearance 1.3.1, qb-clothing 1.2.0, esx_core 1.16.4.
 
 ## Install
 
 1. Copy the folder `purefx_wardrobe` into your resources. Keep the name.
-2. On Qbox, QBCore and ESX you need `ox_lib` and `oxmysql`. On WHIP you need `oxmysql`, and `fxmanifest.whip.lua` in place
+2. On Qbox, QBCore, ESX and ox_core you need `ox_lib` and `oxmysql`. On WHIP you need `oxmysql`, and `fxmanifest.whip.lua` in place
    of `fxmanifest.lua` (rename it to `fxmanifest.lua`).
 3. Copy what the PureFX app exported into the resource: the data files into `data`, the pictures into `html\pics`.
 4. Start it after your framework, your inventory and your character creator. Example for `server.cfg`:
@@ -46,7 +47,7 @@ illenium-appearance 5.7.0, fivem-appearance 1.3.1, qb-clothing 1.2.0, esx_core 1
 
 The database tables are made on the first start.
 
-### Qbox, and ESX with ox_inventory
+### Qbox, ox_core, and ESX with ox_inventory
 
 Add this to `ox_inventory/data/items.lua`:
 
@@ -62,6 +63,14 @@ Add this to `ox_inventory/data/items.lua`:
 ```
 
 `stack = false` is needed. If you use another item name, set it in `Config.ItemName` too.
+
+### ox_core
+
+- A job is the character's group of type `job`. On duty means that group is the active group; set
+  `onDutyOnly = false` in a changing room if your server does not use active groups.
+- Bosses are the grades whose account role is `owner` or `manager`.
+- Cash is ox_inventory's `money` item; bank is the character's default account.
+- Looks are kept where illenium-appearance keeps them on ox_core: `playerskins`, with the charId as `citizenid`.
 
 ### QBCore with qb-inventory
 
