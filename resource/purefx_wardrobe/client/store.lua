@@ -66,7 +66,7 @@ RegisterNUICallback('starterBack', function(d, cb)
   local deadline = GetGameTimer() + CREATOR_WAIT
   while not IsNuiFocused() and GetGameTimer() < deadline do Wait(50) end
   Wait(CREATOR_BLEND)
-  if not Menu.isOpen() then Camera.off(IsNuiFocused()) end
+  if not Menu.isOpen() and not Creator.open then Camera.off(IsNuiFocused()) end
 end)
 
 RegisterNUICallback('buy', function(d, cb)

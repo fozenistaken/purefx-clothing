@@ -22,6 +22,9 @@ local TABLES = {
     `col` VARCHAR(64) NOT NULL, `old` LONGTEXT NOT NULL, KEY `move_id` (`move_id`))]] },
   { 'purefx_live', [[CREATE TABLE IF NOT EXISTS `purefx_live` (
     `kind` VARCHAR(16) NOT NULL, `id` VARCHAR(120) NOT NULL, `data` LONGTEXT NOT NULL, PRIMARY KEY (`kind`, `id`))]] },
+  { 'purefx_drafts', [[CREATE TABLE IF NOT EXISTS `purefx_drafts` (
+    `char_id` VARCHAR(64) NOT NULL, `kind` VARCHAR(16) NOT NULL, `data` LONGTEXT NOT NULL,
+    `at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, PRIMARY KEY (`char_id`, `kind`))]] },
   { 'purefx_audit', [[CREATE TABLE IF NOT EXISTS `purefx_audit` (
     `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY, `at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, `who` VARCHAR(160) NOT NULL,
     `what` VARCHAR(40) NOT NULL, `detail` LONGTEXT NOT NULL)]] },

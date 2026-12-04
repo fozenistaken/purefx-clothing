@@ -626,10 +626,18 @@ function shop(on, data) {
   f.contentWindow.postMessage({ pfxStore: on ? 'open' : 'close', data }, '*');
   if (on) f.contentWindow.focus();
 }
+function creator(on, data) {
+  const f = $('creator');
+  f.classList.toggle('is-on', on);
+  f.contentWindow.postMessage({ pfxCreator: on ? 'open' : 'close', data }, '*');
+  if (on) f.contentWindow.focus();
+}
 window.addEventListener('message', async e => {
   if (e.source !== parent) return;
   const d = e.data || {};
-  if (d.action === 'open' && d.shop) shop(true, d);
+  if (d.action === 'creator') creator(true, d);
+  else if (d.action === 'creatorClose') creator(false);
+  else if (d.action === 'open' && d.shop) shop(true, d);
   else if (d.action === 'open') {
     S.g = d.gender || 'm'; S.cats = d.cats || []; S.state = d.state || S.state; S.picsOn = !!d.pictures; S.data = {};
     S.cur = S.cats[0] ? S.cats[0].key : 'tops'; S.lastCat = S.cur; S.cam = 'full'; S.pillPos = {}; S.q = ''; S.src = '*';

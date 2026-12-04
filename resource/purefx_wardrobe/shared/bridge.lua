@@ -34,7 +34,7 @@ local ORDER = {
 local KNOWN = {
   framework = { whip = true, qbox = true, qbcore = true, esx = true },
   inventory = { ox_inventory = true, ['qb-inventory'] = true, whip = true, none = true },
-  creator = { ['illenium-appearance'] = true, ['fivem-appearance'] = true, ['qb-clothing'] = true, esx_skin = true, whip = true, none = true },
+  creator = { ['illenium-appearance'] = true, ['fivem-appearance'] = true, ['qb-clothing'] = true, esx_skin = true, whip = true, purefx = true, none = true },
 }
 
 local function choose(part, wanted, isStarted)

@@ -54,6 +54,73 @@ function Ped.look()
   return out
 end
 
+local function headBlend(p)
+  local int, float = Citizen.PointerValueIntInitialized, Citizen.PointerValueFloatInitialized
+  local a, b, c, d, e, f, shapeMix, skinMix, thirdMix = Citizen.InvokeNative(0x2746BD9D88C5C5D0, p, int(0), int(0), int(0), int(0), int(0), int(0), float(0), float(0), float(0))
+  return { shapeFirst = a, shapeSecond = b, shapeThird = c, skinFirst = d, skinSecond = e, skinThird = f, shapeMix = shapeMix, skinMix = skinMix, thirdMix = thirdMix }
+end
+
+function Ped.getHead(p)
+  p = p or PlayerPedId()
+  local head = { headBlend = headBlend(p), faceFeatures = {}, headOverlays = {}, eyeColor = GetPedEyeColor(p) }
+  for i, k in ipairs(Look.FEATURES) do head.faceFeatures[k] = GetPedFaceFeature(p, i - 1) end
+  for i, k in ipairs(Look.OVERLAYS) do
+    local _, style, _, color, second, opacity = GetPedHeadOverlayData(p, i - 1)
+    head.headOverlays[k] = style == 255 and { style = 0, opacity = 0, color = color, secondColor = second } or { style = style, opacity = opacity, color = color, secondColor = second }
+  end
+  local coll, li, tex = Ped.getComp(p, 2)
+  head.hair = { style = GetPedDrawableVariation(p, 2), texture = tex, color = GetPedHairColor(p), highlight = GetPedHairHighlightColor(p), coll = coll, li = li }
+  return Look.clean(head)
+end
+
+local function waitBlend(p)
+  local stop = GetGameTimer() + 500
+  while not HasPedHeadBlendFinished(p) and GetGameTimer() < stop do Wait(0) end
+end
+
+function Ped.setHead(p, head, blendOnly)
+  local hb = head.headBlend
+  SetPedHeadBlendData(p, hb.shapeFirst, hb.shapeSecond, hb.shapeThird, hb.skinFirst, hb.skinSecond, hb.skinThird, hb.shapeMix + 0.0, hb.skinMix + 0.0, hb.thirdMix + 0.0, false)
+  waitBlend(p)
+  if blendOnly then return end
+  for i, k in ipairs(Look.FEATURES) do SetPedFaceFeature(p, i - 1, head.faceFeatures[k] + 0.0) end
+  for i, k in ipairs(Look.OVERLAYS) do
+    local o = head.headOverlays[k]
+    if o.opacity > 0 then
+      SetPedHeadOverlay(p, i - 1, o.style, o.opacity + 0.0)
+      if Look.COLOUR_TYPE[k] then SetPedHeadOverlayColor(p, i - 1, Look.COLOUR_TYPE[k], o.color, o.secondColor) end
+    else
+      SetPedHeadOverlay(p, i - 1, 255, 0.0)
+    end
+  end
+  local h = head.hair
+  if h.coll then Ped.setComp(p, 2, Ped.realColl(p, h.coll), h.li, h.texture)
+  else SetPedComponentVariation(p, 2, h.style, h.texture, 0) end
+  SetPedHairColor(p, h.color, h.highlight)
+  SetPedEyeColor(p, head.eyeColor)
+end
+
+local function rgb(fn, i)
+  local r, g, b = fn(i)
+  return ('#%02x%02x%02x'):format(r, g, b)
+end
+
+function Ped.headChoices(p)
+  local out = { hair = {}, overlays = {}, hairRgb = {}, makeupRgb = {} }
+  for i = 0, GetPedCollectionsCount(p) - 1 do
+    local coll = GetPedCollectionName(p, i) or ''
+    for li = 0, GetNumberOfPedCollectionDrawableVariations(p, 2, coll) - 1 do
+      out.hair[#out.hair + 1] = { coll = coll == '' and 'base' or coll, li = li, textures = GetNumberOfPedCollectionTextureVariations(p, 2, coll, li) }
+    end
+  end
+  for i, k in ipairs(Look.OVERLAYS) do out.overlays[k] = GetPedHeadOverlayNum(i - 1) end
+  for i = 0, Look.COLOURS do
+    out.hairRgb[i + 1] = rgb(GetPedHairRgbColor, i)
+    out.makeupRgb[i + 1] = rgb(GetPedMakeupRgbColor, i)
+  end
+  return out
+end
+
 function Ped.putLook(look, ped)
   local p = ped or PlayerPedId()
   for part, v in pairs(look) do

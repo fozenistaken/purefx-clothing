@@ -1,0 +1,120 @@
+local RES = GetCurrentResourceName()
+local SERVER = 65535
+local PORTRAITS, PORTRAIT_WAIT = 'char_creator_portraits', 3000
+
+Creator = { open = false }
+
+local session, pending, applying
+
+local function apply(head)
+  pending = head
+  if applying then return end
+  applying = true
+  CreateThread(function()
+    while pending do
+      local clean = Look.clean(pending)
+      pending = nil
+      if clean and session then Ped.setHead(PlayerPedId(), clean) end
+    end
+    applying = false
+  end)
+end
+
+local function portraits()
+  RequestStreamedTextureDict(PORTRAITS, false)
+  local stop = GetGameTimer() + PORTRAIT_WAIT
+  while not HasStreamedTextureDictLoaded(PORTRAITS) and GetGameTimer() < stop do Wait(0) end
+  return HasStreamedTextureDictLoaded(PORTRAITS)
+end
+
+function Creator.start(opts)
+  if Creator.open or (Menu and Menu.isOpen()) then return false end
+  local p = PlayerPedId()
+  local g = Ped.gender(p)
+  if not g then return false end
+  local start = Ped.getHead(p)
+  if not start then return false end
+  Creator.open = true
+  session = { start = start, onSave = opts.onSave, onClose = opts.onClose, exit = opts.exit == true, onDraft = opts.onDraft }
+  local draft = opts.draft
+  if draft then Ped.setHead(p, draft.head) end
+  local pictures = portraits()
+  Bridge.ui.clearPrompt()
+  Bridge.ui.screen(true)
+  SetNuiFocus(true, true)
+  Camera.on(false)
+  Camera.preset('face', 0.71)
+  FreezeEntityPosition(p, true)
+  ClearPedTasks(p)
+  SendNUIMessage({ action = 'creator', head = draft and draft.head or start, step = draft and draft.step or nil, choices = Ped.headChoices(p), gender = g, split = opts.split == true, exit = session.exit,
+    name = opts.name or '', portraits = pictures, pictures = Config.Pictures, texts = Texts, lang = Config.Locale })
+  return true
+end
+
+local function finish()
+  local s = session
+  session, pending = nil, nil
+  Creator.open = false
+  SetNuiFocus(false, false)
+  Bridge.ui.screen(false)
+  SendNUIMessage({ action = 'creatorClose' })
+  FreezeEntityPosition(PlayerPedId(), false)
+  Camera.off()
+  SetStreamedTextureDictAsNoLongerNeeded(PORTRAITS)
+  return s
+end
+
+RegisterNUICallback('creatorLook', function(d, cb)
+  cb({})
+  if session and type(d) == 'table' and type(d.head) == 'table' then apply(d.head) end
+end)
+
+RegisterNUICallback('creatorDraft', function(d, cb)
+  cb({})
+  if session and session.onDraft and type(d) == 'table' and type(d.head) == 'table' then session.onDraft(d.head, d.step) end
+end)
+
+RegisterNUICallback('creatorSave', function(d, cb)
+  if not session then cb({ ok = false, why = 'done' }) return end
+  local head = Look.clean(type(d) == 'table' and d.head)
+  if not head then cb({ ok = false, why = 'failed' }) return end
+  local p = PlayerPedId()
+  Ped.setHead(p, head)
+  local worn = Ped.getHead(p)
+  if worn then head.hair.style = worn.hair.style end
+  local ok, why = session.onSave(head)
+  cb({ ok = ok == true, why = why })
+  if ok ~= true then return end
+  local s = finish()
+  if s.onClose then s.onClose(true) end
+end)
+
+RegisterNUICallback('creatorExit', function(_, cb)
+  cb({})
+  if not session or not session.exit then return end
+  local s = finish()
+  Ped.setHead(PlayerPedId(), s.start)
+  if s.onClose then s.onClose(false) end
+end)
+
+function Creator.edit(cancel, onClose)
+  local info = Bridge.ui.call('lookGet')
+  info = type(info) == 'table' and info or {}
+  return Creator.start({
+    split = Bridge.names.framework ~= 'whip', exit = cancel, name = info.name or '',
+    draft = not cancel and type(info.draft) == 'table' and info.draft or nil,
+    onDraft = not cancel and function(head, step) Bridge.ui.call('lookDraft', head, step) end or nil,
+    onSave = function(head) return Bridge.ui.call('lookSave', head) end,
+    onClose = onClose,
+  })
+end
+
+RegisterNetEvent(RES .. ':creatorOpen', function()
+  if source == SERVER then Creator.edit(true) end
+end)
+
+AddEventHandler('onResourceStop', function(r)
+  if r ~= RES or not session then return end
+  local s = finish()
+  Ped.setHead(PlayerPedId(), s.start)
+end)
