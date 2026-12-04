@@ -322,7 +322,7 @@ end)
 
 H.test('WHIP framework client: contract, load, job and busy', function()
   local dead, cuffed, char = false, false, 7
-  local e = world('client', { GetCharId = function() return char end, IsPlayerDead = function() return dead end,
+  local e = world('client', { GetCharId = function() if char then return char end end, IsPlayerDead = function() return dead end,
     GetPlayerJob = function() return { key = 'police', roleLevel = 2, clockedOn = true } end },
     { PlayerPedId = function() return 1 end, IsPedCuffed = function() return cuffed end })
   local b = e.Bridge.build('framework', 'whip', 'client')
