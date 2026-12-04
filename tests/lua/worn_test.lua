@@ -412,6 +412,7 @@ H.test('the wardrobe lists what is worn and what is in the pockets', function()
   H.eq(#w.list, 1)
   H.eq(w.list[1].slot, 2)
   H.eq(w.list[1].key, 'hat')
+  H.plain(w)
 end)
 
 H.test('every piece keeps one number while the player is on, worn or carried', function()
