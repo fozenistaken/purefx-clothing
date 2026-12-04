@@ -221,10 +221,18 @@ namespace ArmFit.Pipe
         /// <summary>Applies the settings to a list of textures in place. Returns how many changed.</summary>
         static int FixList(Texture[] all, TextureSettings s)
         {
-            int changed = 0;
+            var touched = new HashSet<Texture>();
             foreach (var t in all)
             {
                 if (t.Data?.FullData == null || Format(t.Format) == null) continue;
+                // a block texture stored with its whole block row as Stride (many packs' tools do that): CodeWalker reads four
+                // times its data, the real levels first, and would write all of it back when the file is saved
+                if (Block(t.Format) && t.Stride == RowBytes(t.Format, t.Width) && t.Stride != Stride(t.Format, t.Width, t.Height))
+                {
+                    int real = 0; for (int l = 0; l < t.Levels; l++) real += MipBytes(t, l);
+                    if (t.Data.FullData.Length > real) t.Data.FullData = t.Data.FullData[..real];
+                    t.Stride = (ushort)Stride(t.Format, t.Width, t.Height);
+                }
                 // render targets, palettes, emissive / glow and lightmaps stay byte for byte (a script_rt texture given mips
                 // can crash players); textures under 256 px don't need mips
                 if (Protected.IsMatch(t.Name ?? "")) continue;
@@ -257,8 +265,8 @@ namespace ArmFit.Pipe
                     // resize by dropping the largest mip levels: the smaller ones are copied as they are
                     int off = 0; for (int i = 0; i < drop; i++) off += MipBytes(t, i);
                     t.Data.FullData = t.Data.FullData[off..];
-                    t.Width = (ushort)Math.Max(1, t.Width >> drop); t.Height = (ushort)Math.Max(1, t.Height >> drop); t.Levels = (byte)(t.Levels - drop); t.Stride = (ushort)RowBytes(t.Format, t.Width);
-                    changed++; continue;
+                    t.Width = (ushort)Math.Max(1, t.Width >> drop); t.Height = (ushort)Math.Max(1, t.Height >> drop); t.Levels = (byte)(t.Levels - drop); t.Stride = (ushort)Stride(t.Format, t.Width, t.Height);
+                    touched.Add(t); continue;
                 }
                 var px = Pixels(t);
                 if (px == null) continue;
@@ -291,10 +299,10 @@ namespace ArmFit.Pipe
                 if (target == t.Format && drop == 0 && w == t.Width && h == t.Height) full.AddRange(t.Data.FullData.AsSpan(0, MipBytes(t, 0)).ToArray()); else full.AddRange(mips[0]);
                 for (int l = 1; l < mips.Length && l < levels; l++) full.AddRange(mips[l]);
                 t.Format = target; t.Width = (ushort)w; t.Height = (ushort)h; t.Levels = (byte)Math.Min(levels, mips.Length);
-                t.Stride = (ushort)RowBytes(target, w); t.Data.FullData = full.ToArray();
-                changed++;
+                t.Stride = (ushort)Stride(target, w, h); t.Data.FullData = full.ToArray();
+                touched.Add(t);
             }
-            return changed;
+            return touched.Count;
         }
 
         /// <summary>texconv (DirectXTex) next to the engine: encodes BC7 on the GPU in well under a
@@ -394,6 +402,11 @@ namespace ArmFit.Pipe
 
         static bool Block(TextureFormat f) => f is TextureFormat.D3DFMT_DXT1 or TextureFormat.D3DFMT_ATI1 or TextureFormat.D3DFMT_DXT3 or TextureFormat.D3DFMT_DXT5 or TextureFormat.D3DFMT_ATI2 or TextureFormat.D3DFMT_BC7;
 
+        /// <summary>The Stride a GTA V texture stores: the first level's bytes divided by its height, so for block formats a
+        /// quarter of a block row (Rockstar's DXT1 512 x 512: 256; CodeWalker's DDS import does the same). CodeWalker reads
+        /// a texture's data as Stride x Height per level.</summary>
+        public static int Stride(TextureFormat f, int w, int h) => RowBytes(f, w) * (Block(f) ? Math.Max(1, (h + 3) / 4) : h) / Math.Max(1, h);
+
         public static int RowBytes(TextureFormat f, int w) => f switch
         {
             TextureFormat.D3DFMT_DXT1 or TextureFormat.D3DFMT_ATI1 => Math.Max(1, (w + 3) / 4) * 8,
@@ -469,7 +482,7 @@ namespace ArmFit.Pipe
             var mips = Encode(px, w, h, target, fmt, levels);
             var full = new List<byte>(); for (int l = 0; l < mips.Length && l < levels; l++) full.AddRange(mips[l]);
             t.Format = target; t.Width = (ushort)w; t.Height = (ushort)h; t.Levels = (byte)Math.Min(levels, mips.Length);
-            t.Stride = (ushort)RowBytes(target, w); t.Data.FullData = full.ToArray();
+            t.Stride = (ushort)Stride(target, w, h); t.Data.FullData = full.ToArray();
         }
 
         static byte[][] Encode(byte[] px, int w, int h, TextureFormat target, BCnEncoder.Shared.CompressionFormat fmt, int levels)
