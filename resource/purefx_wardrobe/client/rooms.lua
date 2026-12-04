@@ -63,7 +63,7 @@ Bridge.onReady(function()
     spots = {}
     for i, r in ipairs(Live.rooms()) do
       spots[i] = Bridge.ui.spot({
-        id = 'room' .. i, coords = r.coords, radius = r.radius, label = r.label or L('room'),
+        id = 'room' .. i, coords = r.coords, radius = r.radius, label = r.label or L('room'), icon = 'door-open',
         canUse = function()
           local job = Bridge.framework.getJob()
           return not Menu.isOpen() and Menu.ready and job ~= nil and job.name == r.job and not IsPedInAnyVehicle(PlayerPedId(), false)
