@@ -1,6 +1,7 @@
 import ctypes
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -87,6 +88,13 @@ class Resume(unittest.TestCase):
         self.assertGreater(runs, 3)
         self.same_output(self.root / "whole", self.root / "cut")
         self.assertFalse((self.root / "cut" / "_resume").exists())
+
+    def test_optimise_percent_only_goes_up(self):
+        r = run_engine("optimise", self.optimise_job("whole"))
+        self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
+        shown = [int(re.search(r" (\d+)%", x).group(1)) for x in r.stdout.splitlines() if x.startswith("progress:")]
+        self.assertGreater(len(shown), 3)
+        self.assertEqual(shown, sorted(shown), shown)
 
     def test_a_changed_pack_starts_the_optimise_again(self):
         job = self.optimise_job("cut")
