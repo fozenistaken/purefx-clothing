@@ -71,7 +71,7 @@ function W.new(opts)
   t.answer = { prices = { prices = {}, list = {}, default = 100, admin = false } }
   e.Bridge = {
     names = { creator = 'illenium-appearance' },
-    onReady = function(fn) t.ready = t.ready or {} t.ready[#t.ready + 1] = fn end,
+    onReady = function(fn) if t.isReady then fn() else t.ready = t.ready or {} t.ready[#t.ready + 1] = fn end end,
     framework = {
       isLoaded = function() return t.isLoaded ~= false end,
       onLoaded = function(fn) t.loaded[#t.loaded + 1] = fn end,
@@ -121,7 +121,13 @@ function W.new(opts)
     e.load('client/' .. f .. '.lua')
     if f == 'ped' then e.load('client/hair.lua') end
   end
-  for _, fn in ipairs(t.ready or {}) do fn() end
+  function t.go()
+    if t.held then e.Bridge.framework, t.held = t.held, nil end
+    t.isReady = true
+    for _, fn in ipairs(t.ready or {}) do fn() end
+    t.ready = {}
+  end
+  if opts.late then t.held, e.Bridge.framework = e.Bridge.framework, nil else t.go() end
   function t.worn(w) e.fire('purefx_wardrobe:worn', 65535, w) end
   function t.all(list, ...)
     for _, fn in ipairs(list) do e.spawn(fn, ...) end

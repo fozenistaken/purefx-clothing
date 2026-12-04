@@ -102,7 +102,7 @@ end
 
 RegisterNetEvent(RES .. ':worn', function(w)
   if source ~= SERVER or type(w) ~= 'table' then return end
-  Dress.apply(w)
+  Bridge.onReady(function() Dress.apply(w) end)
 end)
 
 Bridge.onReady(function()
