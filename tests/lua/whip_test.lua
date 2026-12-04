@@ -140,6 +140,18 @@ local function inventory()
       end
     end,
     GetItemAt = function(a) return S.slots[key(a)] end,
+    StoreRead = function(a)
+      if S.oldCore then error('No such export StoreRead in resource whip_core') end
+      local items = {}
+      for i = 1, 9 do items[i] = S.slots[a.sub .. ':' .. i] end
+      return { kind = 'player', id = a.id, sub = a.sub, slots = 9, items = items }
+    end,
+    StoreGive = function(a, item, n, meta, why)
+      S.log[#S.log + 1] = { 'give', key(a), item, n, why }
+      if S.slots[key(a)] or S.heavy then return false, 'Too heavy' end
+      S.slots[key(a)] = { item = item, amount = n, metadata = meta }
+      return a.slot
+    end,
     StoreTake = function(a, n, o)
       S.log[#S.log + 1] = { 'take', key(a), n, o.item, o.metadata.uid }
       local x = S.slots[key(a)]
@@ -195,12 +207,38 @@ H.test('WHIP inventory: ready gives up after two minutes and says why', function
   H.ok(run.values[2]:find('did not take the item', 1, true))
 end)
 
-H.test('WHIP inventory: add never drops on the ground', function()
+local function fill(S, ...)
+  for _, i in ipairs({ ... }) do S.slots['player:' .. i] = { item = 'bread', amount = 1, metadata = {} } end
+end
+
+H.test('WHIP inventory: add puts clothes in the first free pocket after the hotbar', function()
   local b, S = inventory()
+  fill(S, 1, 2, 4, 5, 6, 7, 9)
   H.ok(b.add(1, piece('a')))
-  H.eq(S.log[1], { 'add', 1, ITEM, 1, true })
+  H.eq(S.log, { { 'give', 'player:8', ITEM, 1, 'purefx_wardrobe' } })
+  H.eq(S.slots['player:8'].metadata.uid, 'a')
+  H.eq(S.slots['player:3'], nil)
+end)
+
+H.test('WHIP inventory: only the hotbar free, the item goes there through AddItem, never on the ground', function()
+  local b, S = inventory()
+  fill(S, 6, 7, 8, 9)
+  H.ok(b.add(1, piece('a')))
+  H.eq(S.log, { { 'add', 1, ITEM, 1, true } })
+  H.eq(S.slots['player:1'].metadata.uid, 'a')
   S.room = 0
   H.no(b.add(1, piece('b')))
+end)
+
+H.test('WHIP inventory: a refused give or an older whip_core falls back to AddItem', function()
+  local b, S = inventory()
+  S.heavy = true
+  H.ok(b.add(1, piece('a')))
+  H.eq({ S.log[1][1], S.log[2][1], S.log[2][5] }, { 'give', 'add', true })
+  local b2, S2 = inventory()
+  S2.oldCore = true
+  H.ok(b2.add(1, piece('a')))
+  H.eq(S2.log, { { 'add', 1, ITEM, 1, true } })
 end)
 
 H.test('WHIP inventory: list, get, take by an address as text', function()
@@ -208,18 +246,18 @@ H.test('WHIP inventory: list, get, take by an address as text', function()
   b.add(1, piece('a'))
   b.add(1, piece('b'))
   local list = b.list(1)
-  H.eq({ #list, list[2].slot, list[2].piece.uid }, { 2, 'player:2', 'b' })
-  H.eq(b.get(1, 'player:2').uid, 'b')
-  H.eq(b.take(1, 'player:2', 'b').uid, 'b')
-  H.eq(S.slots['player:2'], nil)
+  H.eq({ #list, list[2].slot, list[2].piece.uid }, { 2, 'player:7', 'b' })
+  H.eq(b.get(1, 'player:7').uid, 'b')
+  H.eq(b.take(1, 'player:7', 'b').uid, 'b')
+  H.eq(S.slots['player:7'], nil)
 end)
 
 H.test('WHIP inventory: a wrong address or uid changes nothing', function()
   local b, S = inventory()
   b.add(1, piece('a'))
   for _, slot in ipairs({ 3, 'player', 'player:', 'player:0', 'container:1', 'player:1:2', 'player:x', {} }) do H.eq(b.get(1, slot), nil) end
-  H.eq(b.take(1, 'player:1', 'b'), nil)
-  H.ok(S.slots['player:1'])
+  H.eq(b.take(1, 'player:6', 'b'), nil)
+  H.ok(S.slots['player:6'])
   S.slots['player:2'] = { item = 'bread', amount = 1, metadata = { uid = 'a' } }
   H.eq(b.get(1, 'player:2'), nil)
 end)
