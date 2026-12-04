@@ -3,16 +3,32 @@ using System.Diagnostics;
 namespace ArmFit
 {
     /// Keeps the machine usable. One setting, the load (0.05 .. 1, default 0.7), limits the whole engine:
-    ///  - cores: the process (and every child process it starts) runs on that share of the cores;
-    ///  - duty: after each unit of work it sleeps so CPU and GPU are busy at most that share of the time;
+    ///  - cores: the process (and every child process it starts) runs on that share of the machine's cores;
+    ///  - duty (Pace): work that the core share does not limit, such as GPU rendering, sleeps after each unit so it is
+    ///    busy at most that share of the time;
     ///  - below-normal priority, so the user's own programs always come first.
     /// Set by ARMFIT_LOAD (ARMFIT_DUTY is the older name) or by the pipeline config ("load"); child processes inherit it.
     static class Throttle
     {
         public static double Load { get; private set; } = Parse(Environment.GetEnvironmentVariable("ARMFIT_LOAD") ?? Environment.GetEnvironmentVariable("ARMFIT_DUTY")) ?? 0.7;
         static readonly Stopwatch sw = Stopwatch.StartNew();
+
+        /// The machine's logical cores. A child process starts on its parent's share of the cores only, so ARMFIT_CORES
+        /// passes the machine's count on and every process takes its share of the whole machine.
+        public static readonly int Cores = MachineCores();
+
         /// Worker threads for parallel loops.
-        public static int Workers => Math.Max(1, (int)Math.Floor(Environment.ProcessorCount * Load));
+        public static int Workers => Math.Max(1, (int)Math.Floor(Cores * Load));
+
+        static int MachineCores()
+        {
+            if (!(int.TryParse(Environment.GetEnvironmentVariable("ARMFIT_CORES"), out var n) && n > 0))
+            {
+                n = Environment.ProcessorCount;
+                Environment.SetEnvironmentVariable("ARMFIT_CORES", n.ToString());
+            }
+            return n;
+        }
 
         static double? Parse(string s) => double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? Math.Clamp(d, 0.05, 1) : null;
 
@@ -35,10 +51,11 @@ namespace ArmFit
             ThreadPool.GetMaxThreads(out _, out int io);
             ThreadPool.SetMinThreads(1, 1);
             ThreadPool.SetMaxThreads(Math.Max(2, Workers), Math.Max(2, io));
-            if (print) Console.WriteLine($"throttle: load {Load:P0}, below-normal priority, {Workers} of {Environment.ProcessorCount} cores");
+            if (print) Console.WriteLine($"throttle: load {Load:P0}, below-normal priority, {Workers} of {Cores} cores");
         }
 
-        /// Call between work units: sleeps so that busy time / total time stays at Load.
+        /// Call between units of work the core share does not limit (GPU rendering): sleeps so that busy time / total
+        /// time stays at Load. CPU work needs no call: it already runs on the load's share of the cores.
         public static void Pace()
         {
             double busy = sw.Elapsed.TotalMilliseconds;

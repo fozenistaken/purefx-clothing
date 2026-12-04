@@ -1476,6 +1476,8 @@ switch (args[0])
         var tops = Catalog.Tops(g).ToDictionary(t => t.Key);
         using var jobs = System.Text.Json.JsonDocument.Parse(File.ReadAllText(args[3]));
         Directory.CreateDirectory(args[4]);
+        var C = gp.Render(ctxMesh);
+        bool panel = Environment.GetEnvironmentVariable("TEEFIT_NOTRIM") == "1";
         foreach (var job in jobs.RootElement.EnumerateArray())
         {
             string key = job.GetProperty("topKey").GetString(); if (key[0] != g) continue;
@@ -1488,7 +1490,7 @@ switch (args[0])
             bool seenOnly = Environment.GetEnvironmentVariable("TEEFIT_SEENONLY") == "1";
             var r = seenOnly ? null : GenArm.Make(gp, tee, topM, ctxMesh, rounds: tfRounds, maxPush: tfMax);
             // keep the shirt only where it is seen cleanly (no cloth just behind... i.e. open areas) in some pose, plus 2 rings
-            var fitM = seenOnly ? tee : r.Mesh; var T = gp.Render(topM); var C = gp.Render(ctxMesh); var (S, SId) = gp.RenderWithIds(fitM);
+            var fitM = seenOnly ? tee : r.Mesh; var T = gp.Render(topM); var (S, SId) = gp.RenderWithIds(fitM);
             int TC = fitM.TriCount; var clean = new int[TC]; var pokeN = new int[TC];
             // covered: cloth within 6 cm along the shirt's normal (either side) in the bind pose. Seen in front of the cloth
             // it is a poke, not open shirt, so it never counts as seen.
@@ -1502,17 +1504,22 @@ switch (args[0])
                 if (n.LengthSquared() < 0.5f) return;
                 covV[v] = ShrinkWrap.GridHit(tgrid, p - n * 0.06f, n, 0.12f) >= 0;
             });
-            for (int i = 0; i < S.Length; i++)
+            // pixel counts per triangle, in row bands on the worker threads, added up afterwards
+            int bands = Throttle.Workers * 4, per = (S.Length + bands - 1) / bands;
+            Parallel.For(0, bands, () => (clean: new int[TC], poke: new int[TC]), (band, _, own) =>
             {
-                if (SId[i] == 0 || SId[i] - 1 >= TC || !(S[i] < C[i])) continue;
-                int tri = (int)SId[i] - 1;
-                bool cov = covV[fitM.Tri[tri * 3]] && covV[fitM.Tri[tri * 3 + 1]] && covV[fitM.Tri[tri * 3 + 2]];
-                bool panelMode = Environment.GetEnvironmentVariable("TEEFIT_NOTRIM") == "1";
-                // poke = shirt in front of cloth that covers it (cloth within 6 cm of the shirt in the bind pose). Shirt in front of
-                // cloth that only lies behind it (a jacket's lining or back panel seen through the opening) is the shirt being seen.
-                if (!float.IsInfinity(T[i]) && S[i] < T[i] && (T[i] - S[i] < 0.02f || (cov && !panelMode))) { pokeN[tri]++; continue; }
-                if (float.IsInfinity(T[i]) || T[i] > S[i] + 0.02f || (!cov && S[i] < T[i])) clean[tri]++;   // open, through a hole, or lining just behind
-            }
+                for (int i = band * per, end = Math.Min(S.Length, i + per); i < end; i++)
+                {
+                    if (SId[i] == 0 || SId[i] - 1 >= TC || !(S[i] < C[i])) continue;
+                    int tri = (int)SId[i] - 1;
+                    bool cov = covV[fitM.Tri[tri * 3]] && covV[fitM.Tri[tri * 3 + 1]] && covV[fitM.Tri[tri * 3 + 2]];
+                    // poke = shirt in front of cloth that covers it (cloth within 6 cm of the shirt in the bind pose). Shirt in front of
+                    // cloth that only lies behind it (a jacket's lining or back panel seen through the opening) is the shirt being seen.
+                    if (!float.IsInfinity(T[i]) && S[i] < T[i] && (T[i] - S[i] < 0.02f || (cov && !panel))) { own.poke[tri]++; continue; }
+                    if (float.IsInfinity(T[i]) || T[i] > S[i] + 0.02f || (!cov && S[i] < T[i])) own.clean[tri]++;   // open, through a hole, or lining just behind
+                }
+                return own;
+            }, own => { lock (clean) for (int t2 = 0; t2 < TC; t2++) { clean[t2] += own.clean[t2]; pokeN[t2] += own.poke[t2]; } });
             if (seenOnly)
             {
                 // per triangle two int32: pixels shown cleanly (open, through a hole, past an edge) and pixels poking through
@@ -1524,7 +1531,6 @@ switch (args[0])
                 continue;
             }
             var keep = new bool[TC]; for (int t2 = 0; t2 < TC; t2++) keep[t2] = clean[t2] >= 3 && clean[t2] > pokeN[t2];
-            bool panel = Environment.GetEnvironmentVariable("TEEFIT_NOTRIM") == "1";
             // template panels: keep the whole shirt except pieces that poke through the top more often than they show
             if (panel) for (int t2 = 0; t2 < TC; t2++) keep[t2] = !(pokeN[t2] >= 3 && pokeN[t2] > clean[t2]);
             // cuts decided from fixed cameras show as holes from other angles; keep every triangle, push only
@@ -2853,6 +2859,36 @@ switch (args[0])
             return r;
         }
         var bodyReg = TriRegion(bodyM);
+        long Q(SkinMesh mm, int v) { long x = (long)MathF.Round(mm.P[v * 3] * 2000), y = (long)MathF.Round(mm.P[v * 3 + 1] * 2000), z = (long)MathF.Round(mm.P[v * 3 + 2] * 2000); return (x * 73856093) ^ (y * 19349663) ^ (z * 83492791); }
+        Dictionary<(long, long), int> Edges(SkinMesh mm)
+        {
+            var d = new Dictionary<(long, long), int>();
+            for (int t2 = 0; t2 < mm.TriCount; t2++)
+                for (int k = 0; k < 3; k++)
+                {
+                    long p = Q(mm, mm.Tri[t2 * 3 + k]), q = Q(mm, mm.Tri[t2 * 3 + (k + 1) % 3]);
+                    var e = p < q ? (p, q) : (q, p); d[e] = d.GetValueOrDefault(e) + 1;
+                }
+            return d;
+        }
+        var be = Edges(bodyM);
+        // the arm's render, normals, regions and the triangles owning a cut edge: open edges of this arm that are not open
+        // edges of Rockstar's body (by position). A fixed arm ("file:") is the same for every top and is made once.
+        (SkinMesh armM, float[] A, uint[] AId, SharpDX.Vector3[] nrm, int[] armReg, bool[] cutTri) ArmOf(string file)
+        {
+            var armM = WebExport.LoadMesh(file); var (A, AId) = gp.RenderWithIds(armM);
+            var cutTri = new bool[armM.TriCount]; var ae = Edges(armM);
+            for (int t2 = 0; t2 < armM.TriCount; t2++)
+                for (int k = 0; k < 3; k++)
+                {
+                    long p = Q(armM, armM.Tri[t2 * 3 + k]), q = Q(armM, armM.Tri[t2 * 3 + (k + 1) % 3]);
+                    var e = p < q ? (p, q) : (q, p);
+                    if (ae[e] == 1 && be.GetValueOrDefault(e) != 1) cutTri[t2] = true;
+                }
+            return (armM, A, AId, MeshOps.VertexNormals(armM), TriRegion(armM), cutTri);
+        }
+        bool fixedArm = args[5].StartsWith("file:");
+        (SkinMesh, float[], uint[], SharpDX.Vector3[], int[], bool[])? shared = null;
         var keys = System.Text.Json.JsonDocument.Parse(File.ReadAllText(args[3])).RootElement.EnumerateArray()
             .Where(e => e.GetProperty("gender").GetString() == g.ToString()).Select(e => e.GetProperty("topKey").GetString()).ToList();
         using var w = new StreamWriter(args[6], false);
@@ -2863,11 +2899,11 @@ switch (args[0])
             var tf = Path.Combine(args[4], $"top_{nm}.bin");
             var af = args[5].StartsWith("file:") ? args[5][5..] : Path.Combine(args[4], $"{args[5]}_{nm}.bin");
             if (!File.Exists(tf) || !File.Exists(af)) { Console.WriteLine($"{key}: mesh missing"); continue; }
-            var topM = WebExport.LoadMesh(tf); var armM = WebExport.LoadMesh(af);
-            var T = gp.Render(topM); var (A, AId) = gp.RenderWithIds(armM);
+            var topM = WebExport.LoadMesh(tf);
+            var (armM, A, AId, nrm, armReg, cutTri) = fixedArm ? (shared ??= ArmOf(af)) : ArmOf(af);
+            var T = gp.Render(topM);
             // covered skin: in the bind pose the garment lies within 6 cm along the skin normal (either side). Skin poking
             // through its own cover is counted at any depth (the 2 cm window missed the big patches on tight tops).
-            var nrm = MeshOps.VertexNormals(armM);
             var tv = new SharpDX.Vector3[topM.VertexCount]; for (int v = 0; v < tv.Length; v++) tv[v] = new SharpDX.Vector3(topM.P[v * 3], topM.P[v * 3 + 1], topM.P[v * 3 + 2]);
             var grid = ShrinkWrap.NewGrid(tv, topM.Tri);
             var covV = new bool[armM.VertexCount];
@@ -2879,31 +2915,6 @@ switch (args[0])
             });
             var covT = new bool[armM.TriCount];
             for (int t2 = 0; t2 < covT.Length; t2++) covT[t2] = covV[armM.Tri[t2 * 3]] && covV[armM.Tri[t2 * 3 + 1]] && covV[armM.Tri[t2 * 3 + 2]];
-            var armReg = TriRegion(armM);
-            // triangles owning a cut edge: open edges of this arm that are not open edges of Rockstar's body (by position)
-            var cutTri = new bool[armM.TriCount];
-            {
-                long Q(SkinMesh mm, int v) { long x = (long)MathF.Round(mm.P[v * 3] * 2000), y = (long)MathF.Round(mm.P[v * 3 + 1] * 2000), z = (long)MathF.Round(mm.P[v * 3 + 2] * 2000); return (x * 73856093) ^ (y * 19349663) ^ (z * 83492791); }
-                Dictionary<(long, long), int> Edges(SkinMesh mm)
-                {
-                    var d = new Dictionary<(long, long), int>();
-                    for (int t2 = 0; t2 < mm.TriCount; t2++)
-                        for (int k = 0; k < 3; k++)
-                        {
-                            long p = Q(mm, mm.Tri[t2 * 3 + k]), q = Q(mm, mm.Tri[t2 * 3 + (k + 1) % 3]);
-                            var e = p < q ? (p, q) : (q, p); d[e] = d.GetValueOrDefault(e) + 1;
-                        }
-                    return d;
-                }
-                var be = Edges(bodyM); var ae = Edges(armM);
-                for (int t2 = 0; t2 < armM.TriCount; t2++)
-                    for (int k = 0; k < 3; k++)
-                    {
-                        long p = Q(armM, armM.Tri[t2 * 3 + k]), q = Q(armM, armM.Tri[t2 * 3 + (k + 1) % 3]);
-                        var e = p < q ? (p, q) : (q, p);
-                        if (ae[e] == 1 && be.GetValueOrDefault(e) != 1) cutTri[t2] = true;
-                    }
-            }
             var res = new int[poses.Count * V][]; var reg = new int[poses.Count * V][];
             Parallel.For(0, poses.Count * V, tile =>
             {
@@ -2947,14 +2958,23 @@ switch (args[0])
                 }
                 int RA(int i) => AId[i] > 0 && AId[i] - 1 < armReg.Length ? armReg[AId[i] - 1] : 1;
                 int RB(int i) => BId[i] > 0 && BId[i] - 1 < bodyReg.Length ? bodyReg[BId[i] - 1] : 1;
+                // each test once per pixel of the tile less a 3-pixel border; a pixel counts when it and its 4 neighbours pass
+                int MW = TW - 6, MH = TH - 6;
+                var pokeAt = new bool[MW * MH]; var holeAt = new bool[MW * MH]; var deepAt = new bool[MW * MH];
+                for (int y = 3; y < TH - 3; y++)
+                    for (int x = 3; x < TW - 3; x++)
+                    {
+                        int i = (oy + y) * W + ox + x, m = (y - 3) * MW + x - 3;
+                        pokeAt[m] = Poke(i); holeAt[m] = Hole(i); deepAt[m] = Deep(i);
+                    }
+                bool P4(bool[] at, int m) => at[m] && at[m + 1] && at[m - 1] && at[m + MW] && at[m - MW];
                 for (int y = 4; y < TH - 4; y++)
                     for (int x = 4; x < TW - 4; x++)
                     {
-                        int i = (oy + y) * W + ox + x;
-                        bool P4(Func<int, bool> f) => f(i) && f(i + 1) && f(i - 1) && f(i + W) && f(i - W);
-                        if (P4(Poke)) { poke[y * TW + x] = true; total++; rc[RA(i) * 4]++; }
-                        if (P4(Hole)) { hole[y * TW + x] = true; rc[RB(i) * 4 + 1]++; }
-                        if (P4(Deep)) { deep[y * TW + x] = true; rc[RA(i) * 4 + 2]++; }
+                        int i = (oy + y) * W + ox + x, m = (y - 3) * MW + x - 3;
+                        if (P4(pokeAt, m)) { poke[y * TW + x] = true; total++; rc[RA(i) * 4]++; }
+                        if (P4(holeAt, m)) { hole[y * TW + x] = true; rc[RB(i) * 4 + 1]++; }
+                        if (P4(deepAt, m)) { deep[y * TW + x] = true; rc[RA(i) * 4 + 2]++; }
                         if (Slit(i)) { slit++; rc[RA(i) * 4 + 3]++; }
                         if (CutEdge(i)) cutEdge++;
                     }
