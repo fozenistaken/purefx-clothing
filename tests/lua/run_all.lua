@@ -18,7 +18,9 @@ for _, name in ipairs(FILES) do
 end
 for _, t in ipairs(H.tests) do
   count = count + 1
+  H.nuiBad = {}
   local ok, why = xpcall(t.fn, function(e) return type(e) == 'string' and e or debug.traceback(tostring(e)) end)
+  if ok and #H.nuiBad > 0 then ok, why = false, 'a page callback replied with a table FiveM cannot send: ' .. H.nuiBad[1] end
   if not ok then
     failed = failed + 1
     print(('FAIL %s: %s\n     %s'):format(t.file, t.name, why))

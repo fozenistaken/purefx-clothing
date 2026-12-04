@@ -1,5 +1,5 @@
 local json = require('json')
-local H = { tests = {}, resource = HERE .. '../../resource/purefx_wardrobe/' }
+local H = { tests = {}, nuiBad = {}, nuiSeen = {}, resource = HERE .. '../../resource/purefx_wardrobe/' }
 
 local function readFile(path)
   local f = io.open(path, 'rb')
@@ -141,7 +141,16 @@ function H.new(opts)
   env.TriggerServerEvent = function(n, ...) env.toServer[#env.toServer + 1] = { name = n, args = { ... } } end
   env.RegisterCommand = function(n, fn, restricted) env.commands[n] = { fn = fn, restricted = restricted } end
   env.RegisterKeyMapping = function(n, d, m, k) env.keyMapping = { n, d, m, k } end
-  env.RegisterNUICallback = function(n, fn) env.nui[n] = fn end
+  env.RegisterNUICallback = function(n, fn)
+    env.nui[n] = function(d, cb)
+      return fn(d, function(r, ...)
+        H.nuiSeen[n] = true
+        local ok, why = pcall(H.plain, r, n)
+        if not ok then H.nuiBad[#H.nuiBad + 1] = why end
+        return cb(r, ...)
+      end)
+    end
+  end
   env.SendNUIMessage = function(m) env.nuiMessages[#env.nuiMessages + 1] = m end
   env.SetNuiFocus = function(on) env.nuiFocus = on end
   function env.callNui(n, d)
@@ -178,8 +187,11 @@ function H.plain(v, path)
   path = path or 'reply'
   if type(v) ~= 'table' then return end
   local ints, strs, n = 0, 0, 0
-  for k in pairs(v) do
-    if math.type(k) == 'integer' then ints, n = ints + 1, math.max(n, k) else strs = strs + 1 end
+  for k, x in pairs(v) do
+    if math.type(k) == 'integer' then ints, n = ints + 1, math.max(n, k)
+    elseif type(k) == 'string' then strs = strs + 1
+    else error(path .. ' has a ' .. type(k) .. ' key (NUI cannot convert it)', 2) end
+    if type(x) == 'function' or type(x) == 'thread' then error(path .. '.' .. tostring(k) .. ' is a ' .. type(x), 2) end
   end
   if ints > 0 and strs > 0 then error(path .. ' mixes number and text keys (NUI cannot convert it)', 2) end
   if ints > 0 and n ~= ints then error(path .. ' has gaps in its number keys', 2) end

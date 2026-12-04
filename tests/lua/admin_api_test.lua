@@ -73,6 +73,20 @@ H.test('admin api: every call of the panel exists, and changes are logged with t
   for _, row in ipairs(t.db.audit) do H.eq(row.who, 'Player 1 (A)', row.what) end
 end)
 
+H.test('admin api: every answer of the panel can be sent to its page', function()
+  local t = setup()
+  t.fw.admins[1] = true
+  t.inv.give(2, 1, { uid = 'x', g = 'm', slot = 'top', coll = 'pack_m1', li = 1, tex = 0 })
+  local tables = 0
+  for _, name in ipairs(callNames()) do
+    local a, b, c = argsOf(name)
+    local r = t.call(name, a, b, c)
+    if type(r) == 'table' then tables = tables + 1 end
+    H.plain(r, name)
+  end
+  H.ok(tables >= 10, tables .. ' answers were tables')
+end)
+
 H.test('admin api: an admin who loses the right is refused at the next call', function()
   local t = setup()
   t.fw.admins[1] = true
