@@ -9,7 +9,7 @@ local WHIP_TABS = {
 }
 local MODELS = { [`mp_m_freemode_01`] = 'mp_m_freemode_01', [`mp_f_freemode_01`] = 'mp_f_freemode_01' }
 
-local STEPS = { 'parents', parents = true, face = true, hair = true, details = true, identity = true }
+local STEPS = { 'parents', parents = true, face = true, hair = true, details = true, identity = true, done = true }
 
 local open = {}
 
@@ -82,7 +82,12 @@ end
 
 function Looks.allow(src) open[src] = true end
 
-local function creating(src) return Bridge.names.creator == 'purefx' and Starter.needed(src) end
+local function handedOff(src)
+  local sheet = Bridge.names.framework == 'whip' and Whip.core:GetPlayer(src)
+  return sheet and sheet.metadata and sheet.metadata.creatorPending == true or false
+end
+
+local function creating(src) return Bridge.names.creator == 'purefx' and (handedOff(src) or Starter.needed(src)) end
 
 function Looks.mayEdit(src) return open[src] == true or creating(src) end
 
@@ -122,6 +127,7 @@ function Looks.save(src, head)
   if not Looks.mayEdit(src) then return false, 'done' end
   local clean = Look.clean(head)
   if not clean then return false, 'failed' end
+  if handedOff(src) then return Drafts.keep(src, 'creator', clean, 'done', STEPS) end
   local wasCreating = creating(src)
   local ok, why = Looks.put(src, clean, 'creator')
   if not ok then return false, why end
@@ -135,6 +141,10 @@ AddEventHandler('playerDropped', function() open[source] = nil end)
 Bridge.onReady(function()
   Bridge.ui.register('lookSave', { rate = 1000 }, Looks.save)
   Bridge.ui.register('lookDraft', { rate = 500 }, Looks.keepDraft)
+  Bridge.ui.register('lookDone', { rate = 1000 }, function(src)
+    if Bridge.names.creator ~= 'purefx' then return false, 'done' end
+    return Drafts.drop(src, 'creator')
+  end)
   Bridge.ui.register('lookGet', { rate = 1000 }, function(src)
     return { head = Looks.get(src) or false, draft = creating(src) and Looks.draft(src) or false, name = Bridge.framework.getName(src) }
   end)
