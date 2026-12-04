@@ -106,6 +106,7 @@ namespace ArmFit.Pipe
             foreach (var f in C.Match) ScriptFiles.Match(f, MatchName.Match(Path.GetFileName(f)).Groups[1].Value[0], outDir, Numbers(J));
             var layout = string.IsNullOrEmpty(C.Layout) ? null : WriteLayout(J, outDir);
             if (C.Pictures.Count > 0) WriteItems(J, layout, outDir);
+            if (!string.IsNullOrEmpty(C.Gta)) Tattoos.Write(C.Gta, C.GameBuild, C.Packs, Path.Combine(outDir, "tattoos.json"));
             Save(Path.Combine(outDir, "apply_report.json"), new { version = 1, changes = J.Changes, skipped = J.Skips });
             Save(Path.Combine(outDir, "script_data.json"), new { version = 1, pieces = J.Data });
             prog.Stage("done");

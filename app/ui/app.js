@@ -1427,7 +1427,7 @@ async function exportServer() {
     await call('writeText', { path: join(picsTo, 'index.json'), text: JSON.stringify(idx) });
     // apply's files for the script (gloves, match and the rest, with the exported numbers); the wardrobe resource may
     // bring its own copies with the numbers of another setup, so those are removed first
-    const scriptFiles = ['script_data.json', ...['match', 'gear', 'gloves', 'handless', 'items'].flatMap(n => ['m', 'f'].map(g => `${n}_${g}.json`))];
+    const scriptFiles = ['script_data.json', 'tattoos.json', ...['match', 'gear', 'gloves', 'handless', 'items'].flatMap(n => ['m', 'f'].map(g => `${n}_${g}.json`))];
     for (const f of scriptFiles) await call('removeFile', { path: join(res, 'purefx_wardrobe', 'data', f) });
     for (const f of await existing(scriptFiles.map(f => join(OUT.applied(), f)))) await call('copy', { from: f, to: join(res, 'purefx_wardrobe', 'data', baseName(f)) });
     await call('writeText', { path: join(res, 'purefx_wardrobe', 'data', 'options.json'), text: JSON.stringify(menuOptions(), null, 2) });

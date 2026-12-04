@@ -125,6 +125,19 @@ namespace ArmFit.Pipe
             return bestE == null ? (null, null) : (bestE.File.ExtractFile(bestE), bestE);
         }
 
+        /// <summary>Every file the game can load (mods folder left out), with its load priority and DLC pack.</summary>
+        public IEnumerable<(RpfFileEntry e, double prio, string pack)> AllFiles()
+        {
+            foreach (var f in rpf.AllRpfs)
+            {
+                if (f.AllEntries == null) continue;
+                foreach (var e in f.AllEntries)
+                    if (e is RpfFileEntry fe && PriorityOf(fe.Path) is var p && p >= 0) yield return (fe, p, PackOfPath(fe.Path));
+            }
+        }
+
+        public System.Xml.XmlDocument Xml(RpfFileEntry e) => rpf.GetFileXml(e.Path);
+
         public IEnumerable<string> Folders() => best.Keys.Select(k => k[..k.IndexOf('/')]).Distinct();
 
         public bool Has(string folder, string file) => best.ContainsKey(folder.ToLowerInvariant() + "/" + file.ToLowerInvariant());
