@@ -344,9 +344,22 @@ H.test('the first outfit opens after the creator, cannot be closed, and is sent'
   H.eq(m.store.admin, false)
   nui(t, 'close')
   H.ok(e.nuiFocus)
+  H.eq(t.settled, nil)
   t.answer.starter = true
   H.ok(nui(t, 'starter', { pieces = { {} } }).ok)
   H.no(e.nuiFocus)
+  H.eq(t.settled, 1)
+end)
+
+H.test('with no first outfit due, the creator bridge hears at once that the new character is settled', function()
+  local t, _, e = new()
+  t.answer.starterNeeded = false
+  t.all(t.loaded)
+  e.advance(5000)
+  H.eq(t.settled, nil)
+  t.all(t.done)
+  e.advance(100)
+  H.eq({ t.settled, lastMessage(t, 'open') }, { 1, nil })
 end)
 
 H.test('the first outfit opens once for a save and an answer that comes twice', function()

@@ -107,6 +107,7 @@ function W.new(opts)
       isOpen = function() return t.creatorOpen == true end,
       canReopen = function() return t.canReopen == true end,
       reopen = function() t.reopened = (t.reopened or 0) + 1 end,
+      settled = function() t.settled = (t.settled or 0) + 1 end,
     },
   }
   e.load('config.lua')
