@@ -625,5 +625,10 @@
   "clothes_reading": "Oyunundaki kıyafet numaraları okunuyor",
   "clothes_bad": "Oyunundaki kıyafet numaraları okunamadı",
   "clothes_done": "%s karakter bir sonraki girişinde %s kıyafet eşyası alacak (%s giyili, %s kayıtlı kombinlerden); %s kayıtlı kombin güncellendi, %s patron kombini üniforma olarak eklendi, %s çete kombini atlandı, %s görünüş okunamadı. Eski kombinler %s içinde saklanıyor",
-  "clothes_given": "Eski sistemdeki kıyafetlerin artık eşya: %s parça"
+  "clothes_given": "Eski sistemdeki kıyafetlerin artık eşya: %s parça",
+  "creator_third": "Üçüncü ebeveyn",
+  "creator_third_share": "Üçüncü ebeveynden ne kadar",
+  "creator_choose_third": "Üçüncü ebeveyni seç",
+  "ui_not_fitted": "henüz uyarlanmadı",
+  "ui_bare_arms": "çıplak kollar"
 }

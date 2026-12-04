@@ -27,6 +27,14 @@ local function portraits()
   return HasStreamedTextureDictLoaded(PORTRAITS)
 end
 
+local function stepsOn()
+  local out = {}
+  for _, k in ipairs({ 'parents', 'face', 'hair', 'details' }) do
+    if Config.CreatorOptions.steps[k] ~= false then out[#out + 1] = k end
+  end
+  return out
+end
+
 function Creator.start(opts)
   if Creator.open or (Menu and Menu.isOpen()) then return false end
   local p = PlayerPedId()
@@ -38,7 +46,11 @@ function Creator.start(opts)
   if opts.tattoos then Ped.knowTattoos(p, opts.tattoos) end
   Creator.open = true
   Hair.pause(true)
-  session = { start = start, onSave = opts.onSave, onClose = opts.onClose, exit = opts.exit == true, onDraft = opts.onDraft }
+  local o, fresh = Config.CreatorOptions, not opts.exit and not opts.shop
+  session = { start = start, onSave = opts.onSave, onClose = opts.onClose, exit = opts.exit == true, onDraft = opts.onDraft,
+    bucket = fresh and o.bucket, radar = o.hideRadar and not IsRadarHidden(), safe = o.invincible and not GetPlayerInvincible(PlayerId()) }
+  if session.radar then DisplayRadar(false) end
+  if session.safe then SetPlayerInvincible(PlayerId(), true) end
   if opts.shop then opts.shop.from = start end
   local draft = opts.draft
   if draft then Ped.setHead(p, draft.head) end
@@ -51,7 +63,8 @@ function Creator.start(opts)
   FreezeEntityPosition(p, true)
   ClearPedTasks(p)
   SendNUIMessage({ action = 'creator', head = draft and draft.head or start, step = draft and draft.step or nil, choices = Ped.headChoices(p), gender = g, split = opts.split == true, exit = session.exit, shop = opts.shop, drafts = opts.onDraft ~= nil,
-    name = opts.name or '', portraits = pictures, pictures = Config.Pictures, texts = Texts, lang = Config.Locale })
+    name = opts.name or '', portraits = pictures, pictures = Config.Pictures, texts = Texts, lang = Config.Locale, steps = fresh and stepsOn() or nil })
+  if session.bucket then Bridge.ui.call('lookBucket', true) end
   return true
 end
 
@@ -66,6 +79,8 @@ local function finish()
   Camera.off()
   SetStreamedTextureDictAsNoLongerNeeded(PORTRAITS)
   Hair.pause(false)
+  if s.radar then DisplayRadar(true) end
+  if s.safe then SetPlayerInvincible(PlayerId(), false) end
   return s
 end
 

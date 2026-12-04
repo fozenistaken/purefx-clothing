@@ -14,6 +14,19 @@ Config.Inventory = 'auto'
 -- 'auto' never picks 'purefx'; name it to use it. Example: 'purefx'
 Config.Creator = 'auto'
 
+-- PureFX's own character creator. steps = the steps a new character goes through (false hides one; the check at the end
+-- always shows). bucket = a new character is made in a routing bucket of its own, number bucketFrom + server id
+-- (pick a range no other script uses, e.g. 50000-59999). invincible = no damage while the creator or a shop is open.
+-- hideRadar = the minimap is hidden while it is open.
+-- Example: { steps = { parents = true, face = true, hair = true, details = true }, bucket = true, bucketFrom = 50000, invincible = true, hideRadar = true }
+Config.CreatorOptions = {
+  steps = { parents = true, face = true, hair = true, details = true },
+  bucket = true,
+  bucketFrom = 50000,
+  invincible = true,
+  hideRadar = true,
+}
+
 -- clothes as inventory items: true = always, false = never (clothes are kept in this script's own list),
 -- 'auto' = when a supported inventory is running. Example: 'auto'
 Config.Items = 'auto'

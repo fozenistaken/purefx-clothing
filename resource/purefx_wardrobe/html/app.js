@@ -157,7 +157,7 @@ function shirtPart(key = S.cur) {
   const m = S.match || {}, st = S.state;
   const box = el('div', 'shirt');
   const a = el('div', '', `<div class="h"><b>${T('ui_undershirt')}</b><em></em></div><div class="row2"><div class="seg"><i class="pill"></i><button data-v="auto">${T('ui_auto')}</button><button data-v="tee">${T('ui_tee')}</button><button data-v="bu">${T('ui_shirt')}</button><button data-v="crop">${T('ui_crop')}</button><button data-v="none">${T('ui_none')}</button></div><div class="tone"><button class="tw" data-v="0" title="${T('ui_white')}"></button><button class="tb" data-v="1" title="${T('ui_black')}"></button></div></div>`);
-  txt(a.querySelector('em'), T(m.gear ? 'ui_gear_on' : st.shirt === 'manual' ? 'ui_own_pick' : m.optional ? 'ui_optional' : m.hasShirt ? 'ui_for_top' : 'ui_not_for_top'));
+  txt(a.querySelector('em'), T(m.gear ? 'ui_gear_on' : st.shirt === 'manual' ? 'ui_own_pick' : m.unfitted ? 'ui_not_fitted' : m.optional ? 'ui_optional' : m.hasShirt ? 'ui_for_top' : 'ui_not_for_top'));
   const seg = a.querySelector('.seg');
   seg.querySelectorAll('button').forEach(b => { b.hidden = b.dataset.v === 'crop' && !m.hasCrop; b.disabled = !!m.gear || !hasShirt(m, b.dataset.v); b.onclick = () => shirtMode(b.dataset.v); });
   choose(seg, st.shirt === 'manual' || m.gear ? '' : shirtShown(m, st), 'shirt');
@@ -165,7 +165,7 @@ function shirtPart(key = S.cur) {
   tone.classList.toggle('is-off', !(['tee', 'bu', 'crop'].includes(shirtShown(m, st)) || (st.shirt === 'auto' && m.hasShirt && !m.optional)));
   tone.querySelectorAll('button').forEach(b => { b.classList.toggle('is-active', Number(b.dataset.v) === st.shirtTex); b.onclick = () => shirtTone(Number(b.dataset.v)); });
   const b = el('div', '', `<div class="h"><b>${T('ui_arms')}</b><em></em></div><div class="seg"><i class="pill"></i><button data-v="auto">${T('ui_arms_auto')}</button><button data-v="manual">${T('ui_arms_own')}</button></div>`);
-  txt(b.querySelector('em'), '');
+  txt(b.querySelector('em'), m.unfitted && st.arm === 'auto' ? T('ui_bare_arms') : '');
   const seg2 = b.querySelector('.seg'); seg2.querySelectorAll('button').forEach(x => x.onclick = () => armMode(x.dataset.v));
   choose(seg2, st.arm, 'arm');
   box.append(a, b);
