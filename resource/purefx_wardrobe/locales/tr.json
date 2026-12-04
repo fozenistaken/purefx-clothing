@@ -634,5 +634,14 @@
   "creator_ped": "Ped",
   "creator_my_character": "Kendi karakterim",
   "creator_ped_search": "Ped ara",
-  "creator_ped_on": "Yüz, saç ve detaylar kendi karakterin için"
+  "creator_ped_on": "Yüz, saç ve detaylar kendi karakterin için",
+  "creator_ax_narrow": "Dar",
+  "creator_ax_wide": "Geniş",
+  "creator_ax_up": "Yukarı",
+  "creator_ax_down": "Aşağı",
+  "creator_ax_in": "İçe",
+  "creator_ax_out": "Dışa",
+  "creator_ax_round": "Yuvarlak",
+  "creator_ax_square": "Köşeli",
+  "creator_ax_pointed": "Sivri"
 }

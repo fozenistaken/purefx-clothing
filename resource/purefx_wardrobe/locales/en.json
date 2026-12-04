@@ -634,5 +634,14 @@
   "creator_ped": "Ped",
   "creator_my_character": "My character",
   "creator_ped_search": "Find a ped",
-  "creator_ped_on": "Face, hair and details are for your own character"
+  "creator_ped_on": "Face, hair and details are for your own character",
+  "creator_ax_narrow": "Narrow",
+  "creator_ax_wide": "Wide",
+  "creator_ax_up": "Up",
+  "creator_ax_down": "Down",
+  "creator_ax_in": "In",
+  "creator_ax_out": "Out",
+  "creator_ax_round": "Round",
+  "creator_ax_square": "Square",
+  "creator_ax_pointed": "Pointed"
 }
