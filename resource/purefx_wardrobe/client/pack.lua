@@ -58,7 +58,7 @@ RegisterNUICallback('packOpen', function(_, cb)
     open = true
     if not Menu.isOpen() and not Screen.unfit() and Ped.gender(PlayerPedId()) then show() end
   end
-  cb({ ok = true, ped = shown, layout = Pieces.option('inventory'), slots = Screen.slots(), texts = Texts, lang = Config.Locale, data = data })
+  cb({ ok = true, ped = shown, hair = Hair.on, layout = Pieces.option('inventory'), slots = Screen.slots(), texts = Texts, lang = Config.Locale, data = data })
 end)
 
 RegisterNUICallback('packClose', function(_, cb)
