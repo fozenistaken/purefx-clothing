@@ -128,14 +128,13 @@ const fadeList = () => D.choices.fades || [];
 const fadeIndex = () => S.fade ? fadeList().findIndex(f => tkey(f.c, f.n) === tkey(S.fade.collection, S.fade.name)) + 1 : 0;
 const PAD_IN = .1, padTo = (v, size) => (PAD_IN + (v + 1) / 2 * (1 - 2 * PAD_IN)) * size, padFrom = (px, size) => Math.round((clamp((px / size - PAD_IN) / (1 - 2 * PAD_IN), 0, 1) * 2 - 1) * 100) / 100;
 const padHtml = ([x, l, r, y, t, b]) => `<div class="pad" data-x="${x}" data-y="${y}"><em></em><span class="t">${esc(T('ax_' + t))}</span><span class="b">${esc(T('ax_' + b))}</span><span class="l">${esc(T('ax_' + l))}</span><span class="r">${esc(T('ax_' + r))}</span></div>`;
-const pedPic = n => `<img src="https://docs.fivem.net/peds/${esc(n)}.webp" loading="lazy" alt="" onerror="this.remove()">`;
 const SCREEN = {
   ped() {
     const q = pedQ.trim().toLowerCase(), list = D.peds.filter(n => !q || n.includes(q));
     return `${head()}${steps()}
     <div class="find">${icon('search')}<input data-in="pedq" value="${esc(pedQ)}" placeholder="${esc(T('ped_search'))}" spellcheck="false"></div>
     ${pedNow ? `<span class="why soft">${esc(T('ped_on'))}</span>` : ''}
-    <div class="fill"><div class="grid scroll" style="--n:5"><i class="glide"></i>${card(icon('character'), T('my_character'), !pedNow, 'ped', '', 'fit')}${list.map(n => card(pedPic(n), n, n === pedNow, 'ped', n, 'fit')).join('')}</div></div>
+    <div class="fill"><div class="list peds"><i class="glide"></i>${['', ...list].map(n => `<button class="${n === pedNow ? 'on' : ''}" data-act="ped" data-i="${esc(n)}">${n ? esc(n) : `${icon('character')}${esc(T('my_character'))}`}</button>`).join('')}</div></div>
     ${nav()}`;
   },
   tattoos() {

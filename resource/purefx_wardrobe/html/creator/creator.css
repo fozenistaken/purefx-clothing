@@ -63,6 +63,8 @@ h1 { font-size: 1.625rem; line-height: 2rem; }
 .card .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .card.fit .pic, .card.flash .pic { margin: 6% 8% .25rem; }
 .card.fit .pic img, .card.flash .pic img { object-fit: contain; }
+.list.peds { position: relative; } .list.peds > .glide { border-radius: .75rem; } .list.peds > button { position: relative; justify-content: flex-start; overflow-wrap: anywhere; }
+.list.peds > button.on { background: transparent; color: var(--ink); } .list.peds > button svg { width: 1.125rem; height: 1.125rem; }
 .card.flash .pic img { border-radius: .5rem; }
 .card .nm { margin: .375rem .75rem .5rem; font-size: .875rem; line-height: 1rem; color: var(--muted); overflow-wrap: anywhere; }
 .card .pic > svg { position: absolute; left: 50%; top: 50%; width: 2.25rem; height: 2.25rem; transform: translate(-50%, -50%); color: var(--faint); }
