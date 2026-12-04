@@ -22,6 +22,7 @@ Formats();
 Mods();
 EnhancedRules();
 Torsos();
+Strides();
 Creature();
 foreach (var (name, shape) in new[] { ("hoodie", Shapes.Hoodie()), ("open", Shapes.OpenVest()), ("crop", Shapes.Crop()), ("stiff", Shapes.Stiff(0.55f)), ("gear", Shapes.Stiff(0.3f)) }) Save(Path.Combine(root, "tags", name + ".ydd"), shape.Ydd(name, "cloth"));
 Save(Path.Combine(root, "legs.ydd"), Shapes.Legs().Ydd("legs", "legs"));
@@ -80,6 +81,22 @@ void Creature()
     Meta(men.Creature, $"<Item>{string.Format(Heel, 1)}</Item>", $"<Item>{string.Format(Head, -1, -1)}</Item><Item>{string.Format(Head, 1, 0)}</Item>");
     Meta(women.Creature, $"<Item>{string.Format(Heel, 0)}</Item>", "");
     Meta("mp_creaturemetadata_m_unused", $"<Item>{string.Format(Heel, 0)}</Item>", "");
+}
+
+void Strides()
+{
+    var dir = Path.Combine(root, "stride");
+    Save(Path.Combine(dir, "plain.ytd"), PedModel.Ytd("plain", Colours.Green, 16, 16));
+    var see = (byte[])Colours.Green.Clone(); for (int i = 3; i < see.Length; i += 4) see[i] = 128;
+    Save(Path.Combine(dir, "see.ytd"), PedModel.Ytd("see", see, 16, 16));
+    // "plain" beside a DXT1 16 x 16 with 3 levels stored with its block row (32) as Stride
+    var plain = new CodeWalker.GameFiles.YtdFile(); plain.Load(File.ReadAllBytes(Path.Combine(dir, "plain.ytd")));
+    var data = Enumerable.Range(0, 128 + 32 + 8).Select(i => (byte)(i * 7)).ToArray();
+    var t = new CodeWalker.GameFiles.Texture { Name = "wide", NameHash = CodeWalker.GameFiles.JenkHash.GenHash("wide"), Depth = 1, Usage = CodeWalker.GameFiles.TextureUsage.DIFFUSE,
+        Format = CodeWalker.GameFiles.TextureFormat.D3DFMT_DXT1, Width = 16, Height = 16, Levels = 3, Stride = 32, Data = new CodeWalker.GameFiles.TextureData { FullData = data } };
+    var y = new CodeWalker.GameFiles.YtdFile { TextureDict = new CodeWalker.GameFiles.TextureDictionary() };
+    y.TextureDict.BuildFromTextureList(new List<CodeWalker.GameFiles.Texture> { plain.TextureDict.Textures.data_items[0], t });
+    Save(Path.Combine(dir, "mixed.ytd"), y.Save());
 }
 
 void Torsos()

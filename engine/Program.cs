@@ -3356,8 +3356,8 @@ switch (args[0])
         break;
     }
     case "ytdinfo":
-        // ytdinfo <files.ytd|.ydd...> : every texture's name, format, size and mip levels (for a .ydd the textures
-        // embedded in it), and the file's memory
+        // ytdinfo <files.ytd|.ydd...> : every texture's name, format, size, mip levels, stride and the data bytes CodeWalker
+        // reads for it (for a .ydd the textures embedded in it), and the file's memory
         foreach (var f in args.Skip(1))
         {
             var (d, e) = ArmFit.Pipe.Studio.ReadResource(f);
@@ -3370,7 +3370,7 @@ switch (args[0])
             else { var y = new CodeWalker.GameFiles.YtdFile(); y.Load(d, e); texs = y.TextureDict?.Textures?.data_items ?? Array.Empty<CodeWalker.GameFiles.Texture>(); }
             Console.WriteLine($"{Path.GetFileName(f)}: {ArmFit.Pipe.Rsc.Memory(File.ReadAllBytes(f)) / 1048576.0:F1} MiB");
             foreach (var t in texs)
-                Console.WriteLine($"   {t.Name}: {t.Format} {t.Width}x{t.Height}, {t.Levels} levels");
+                Console.WriteLine($"   {t.Name}: {t.Format} {t.Width}x{t.Height}, {t.Levels} levels, stride {t.Stride}, data {t.Data?.FullData?.Length ?? 0} bytes");
         }
         break;
     case "ytdalpha":
