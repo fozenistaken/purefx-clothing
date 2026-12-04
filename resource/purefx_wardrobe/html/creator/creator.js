@@ -25,6 +25,8 @@ const FEATURES = [
 const FKEYS = FEATURES.flatMap(([, f]) => f);
 const OVERLAYS = ['eyebrows', 'beard', 'chestHair', 'makeUp', 'blush', 'lipstick', 'blemishes', 'ageing', 'complexion', 'sunDamage', 'moleAndFreckles', 'bodyBlemishes'];
 const PALETTE = { eyebrows: 'hair', beard: 'hair', chestHair: 'hair', makeUp: 'makeup', blush: 'makeup', lipstick: 'makeup' };
+const OVERLAY_GROUPS = [['hair', ['eyebrows', 'beard', 'chestHair']], ['makeup', ['makeUp', 'blush', 'lipstick']], ['skin', ['blemishes', 'ageing', 'complexion', 'sunDamage', 'moleAndFreckles', 'bodyBlemishes']]];
+const BODY_OVERLAYS = ['chestHair', 'bodyBlemishes'];
 const EYE_MAX = 31;
 const STEPS = ['parents', 'face', 'hair', 'details', 'identity'];
 const SHOP_STEPS = { barber: ['hair', 'details'], surgeon: ['face'], tattoo: ['tattoos'] };
@@ -42,7 +44,7 @@ const tkey = (c, n) => (c + '|' + n).toLowerCase();
 let S = null, D = null, pics = null;
 let payWith = null, zone = 'ZONE_TORSO', inkBy = new Map();
 let pedNow = '', pedQ = '';
-let step = 'parents', pair = 'shape', edit = 'mother', group = 'nose', overlay = 'eyebrows', hairTab = 'color', modal = null, cam = 'face', saving = false, problem = '';
+let step = 'parents', pair = 'shape', edit = 'mother', group = 'nose', overlay = 'eyebrows', palOpen = '', hairTab = 'color', modal = null, cam = 'face', saving = false, problem = '';
 const hist = [], fut = [];
 const T = (k, ...a) => { let t = (D && D.texts && D.texts['creator_' + k]) || k; a.forEach(v => { t = t.replace('%s', v); }); return t; };
 const snap = () => JSON.stringify(S);
@@ -117,11 +119,13 @@ const nav = () => {
   const list = stepList(), i = list.indexOf(step), prev = list[i - 1], next = list[i + 1];
   return `<div class="foot">${problem ? `<span class="why">${esc(problem)}</span>` : '<div class="grow"></div>'}${prev ? `<button class="btn" data-act="step" data-i="${prev}">${icon('back')}${esc(T(prev))}</button>` : ''}${next ? `<button class="btn pri" data-act="step" data-i="${next}">${esc(T(next))}${icon('next')}</button>` : ''}</div>`;
 };
-function overlayEditor(k) {
-  const o = S.headOverlays[k], max = Math.max(0, (D.choices.overlays[k] || 1) - 1), pal = PALETTE[k];
-  return `<div class="band cols">
-    <div><div class="label"><b>${esc(T('style'))}</b></div>${scrub('ostyle', o.style, 0, max)}</div>${slider(T('opacity'), 'opacity', o.opacity)}
-    ${pal && o.opacity > 0 ? `<div class="wide"><div class="label"><b>${esc(T('colour'))}</b></div>${tone('ocolor', pal, o.color)}</div>` : ''}</div>`;
+// one row per overlay: style, how strong (0 = off) and, for hair and make-up, the colour, whose palette opens under it
+function overlayRow(k) {
+  const o = S.headOverlays[k], max = Math.max(0, (D.choices.overlays[k] || 1) - 1), pal = PALETTE[k], open = pal && palOpen === k && o.opacity > 0;
+  return `<div class="ovl${o.opacity > 0 ? '' : ' off'}" data-o="${k}">
+    <b>${esc(T('o_' + k))}</b>${scrub('ostyle', o.style, 0, max)}${track('opacity', o.opacity)}
+    ${pal ? `<button class="ib sw${open ? ' on' : ''}" data-act="opal" aria-label="${esc(T('colour'))}"${o.opacity > 0 ? '' : ' disabled'}><i style="background:${rgbOf(pal, o.color)}"></i></button>` : '<span></span>'}
+    ${open ? `<div class="pal">${tone('ocolor', pal, o.color)}</div>` : ''}</div>`;
 }
 
 const fadeList = () => D.choices.fades || [];
@@ -185,10 +189,9 @@ const SCREEN = {
     ${nav()}`;
   },
   details() {
+    const have = new Set(overlayList()), groups = OVERLAY_GROUPS.map(([g, ks]) => [g, ks.filter(k => have.has(k))]).filter(([, ks]) => ks.length);
     return `${head()}${steps()}
-    <div class="chips"><i class="glide"></i>${overlayList().map(k => `<button class="${k === overlay ? 'on' : ''}" data-act="overlay" data-i="${k}">${esc(T('o_' + k))}${k !== overlay && S.headOverlays[k].opacity > 0 ? '<i class="dot"></i>' : ''}</button>`).join('')}</div>
-    ${overlayEditor(overlay)}
-    <div class="grow"></div>
+    <div class="fill"><div class="ovls scroll">${groups.map(([g, ks]) => `${groups.length > 1 ? `<div class="label"><b>${esc(T('og_' + g))}</b></div>` : ''}${ks.map(overlayRow).join('')}`).join('')}</div></div>
     ${nav()}`;
   },
   identity() {
@@ -260,6 +263,7 @@ ui.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
   const a = b.dataset.act, i = b.dataset.i, n = +i, hb = S.headBlend;
   problem = '';
+  const row = b.closest('[data-o]'); if (row) aimAt(row.dataset.o);
   switch (a) {
     case 'step': turn(i); break;
     case 'ped': pedNow = i; post('creatorPed', { model: i, head: S }); render(); break;
@@ -279,7 +283,7 @@ ui.addEventListener('click', e => {
     case 'htab': hairTab = i; render(); break;
     case 'hcolor': S.hair.color = n; commit(); break;
     case 'hhigh': S.hair.highlight = n; commit(); break;
-    case 'overlay': overlay = i; render(); break;
+    case 'opal': palOpen = palOpen === overlay ? '' : overlay; render(); break;
     case 'ostyle': S.headOverlays[overlay].style = n; if (!S.headOverlays[overlay].opacity) S.headOverlays[overlay].opacity = .8; commit(); break;
     case 'ocolor': S.headOverlays[overlay].color = n; commit(); break;
     case 'undo': undo(); break;
@@ -311,6 +315,12 @@ function turn(to) {
   side.style.setProperty('--dir', dir + 'rem');
   side.classList.remove('turn'); void side.offsetWidth; side.classList.add('turn');
 }
+// the overlay a row control acts on; chest hair and body blemishes are shown on the torso
+function aimAt(k) {
+  overlay = k;
+  const want = BODY_OVERLAYS.includes(k) ? 'torso' : 'face';
+  if (want !== cam) { cam = want; post('cam', { preset: cam, tx: .71 }); }
+}
 function camFor() {
   const want = step === 'parents' || step === 'identity' ? cam : 'face';
   if (want !== cam) { cam = want; }
@@ -340,6 +350,7 @@ ui.addEventListener('pointerdown', e => {
     pad.onpointerup = () => { pad.onpointermove = null; pad.classList.remove('drag'); commit(); };
   }
   if (t) {
+    const row = t.closest('[data-o]'); if (row) aimAt(row.dataset.o);
     t.setPointerCapture(e.pointerId);
     const set = ev => { const r = t.getBoundingClientRect(), v = clamp((ev.clientX - r.left) / r.width, 0, 1); t.dataset.v = v; paintTracks(); setTrack(t.dataset.k, v); paintPads(); };
     set(e); t.onpointermove = set; t.onpointerup = () => { t.onpointermove = null; commit(); };
