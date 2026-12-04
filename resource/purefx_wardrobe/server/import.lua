@@ -22,7 +22,8 @@ local function decode(s)
 end
 
 local function hasBackup(t)
-  return (tonumber(MySQL.scalar.await('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?', { t.backup })) or 0) > 0
+  local n = MySQL.scalar.await('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?', { t.backup })
+  return (tonumber(n) or 0) > 0
 end
 
 local function scan(t)
