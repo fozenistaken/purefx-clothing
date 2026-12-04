@@ -344,3 +344,15 @@ H.test('a top without fit data never keeps the arms or undershirt of the top bef
   local info = e.Match.auto(ped.id)
   H.eq({ info.known, info.unfitted }, { false, true })
 end)
+
+H.test('clothes sent before the bridge is built go on once it is ready, without an error', function()
+  local t = W.new({ files = { 'ped', 'match', 'motion', 'dress' }, motions = true, late = true })
+  t.e.fire('purefx_wardrobe:worn', 65535, { top = { 'pack_m1', 3, 0, 'auto', 0 } })
+  t.e.fire('purefx_wardrobe:worn', 65535, { top = { 'pack_m1', 2, 1, 'auto', 0 } })
+  t.e.advance(100)
+  H.eq(t.ped.comps[11], nil)
+  t.e.DoesAnimDictExist = function() return false end
+  t.go()
+  t.e.advance(5000)
+  H.eq(t.ped.comps[11], { 'Pack_M1', 2, 1 })
+end)

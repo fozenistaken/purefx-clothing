@@ -60,8 +60,7 @@ local function applySaved()
   Peds.become(m)
 end
 
-RegisterNetEvent(RES .. ':pedMenu', function()
-  if source ~= SERVER then return end
+local function openMenu()
   local now = saved()
   if not Ped.gender(PlayerPedId()) then
     if not LocalPlayer.state[HOME] then
@@ -72,6 +71,10 @@ RegisterNetEvent(RES .. ':pedMenu', function()
     Peds.become(false, type(info) == 'table' and Look.clean(info.head) or nil)
   end
   Creator.edit(true, nil, { peds = Peds.list(), ped = now })
+end
+
+RegisterNetEvent(RES .. ':pedMenu', function()
+  if source == SERVER then Bridge.onReady(openMenu) end
 end)
 
 Bridge.onReady(function()
