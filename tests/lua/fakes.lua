@@ -1,7 +1,7 @@
 local F = {}
 
 function F.db(e)
-  local S = { worn = {}, made = {}, imports = {}, owned = {}, prices = {}, starter = {}, outfits = {}, moves = {}, nextId = 1, fail = {} }
+  local S = { worn = {}, made = {}, imports = {}, owned = {}, prices = {}, starter = {}, outfits = {}, uniforms = {}, moves = {}, nextId = 1, fail = {} }
   local function broken(name)
     local f = S.fail[name]
     if f == nil then return false end
@@ -183,6 +183,20 @@ function F.db(e)
   function DB.outfitUpdate(id, model, pieces) S.outfits[id].model, S.outfits[id].pieces = model, pieces return true end
   function DB.outfitRename(id, name) S.outfits[id].name = name return true end
   function DB.outfitDelete(id) S.outfits[id] = nil return true end
+  function DB.uniforms(job)
+    local out = {}
+    for _, u in pairs(S.uniforms) do if u.job == job then out[#out + 1] = u end end
+    table.sort(out, function(a, b) return a.id < b.id end)
+    return out
+  end
+  function DB.uniform(id) return S.uniforms[id] end
+  function DB.uniformAdd(job, name, model, minGrade, pieces)
+    local id = S.nextId
+    S.nextId = id + 1
+    S.uniforms[id] = { id = id, job = job, name = name, model = model, minGrade = minGrade, pieces = pieces }
+    return id
+  end
+  function DB.uniformDelete(id) S.uniforms[id] = nil return true end
   e.DB = DB
   return S
 end

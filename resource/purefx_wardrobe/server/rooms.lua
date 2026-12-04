@@ -83,6 +83,29 @@ local function action(fn)
   end
 end
 
+local function presetsFor(src, job)
+  local out = {}
+  for _, p in ipairs(Config.RoomPresets[job] or {}) do out[#out + 1] = { name = p.name, model = p.model, pieces = presetLook(p) } end
+  local mine = Bridge.framework.getJob(src)
+  local grade = mine and mine.name == job and mine.grade or 0
+  for _, u in ipairs(DB.uniforms(job)) do
+    if u.minGrade <= grade then out[#out + 1] = { name = u.name, model = u.model, pieces = u.pieces, uniform = true } end
+  end
+  return out
+end
+
+local function boss(fn)
+  return function(src, ...)
+    local job = Bridge.framework.getJob(src)
+    if not job or not Bridge.framework.getCharId(src) then return false, 'failed' end
+    if not job.boss then return false, 'not_boss' end
+    local args = table.pack(...)
+    local res = table.pack(Guard.lock(src, function() return fn(src, job.name, table.unpack(args, 1, args.n)) end))
+    if not res[1] then return false, res[2] end
+    return table.unpack(res, 2, res.n)
+  end
+end
+
 local function own(charId, job, id)
   id = Pieces.whole(id, 1, 2147483647)
   local o = id and DB.outfit(id)
@@ -97,7 +120,7 @@ Bridge.onReady(function()
     for _, o in ipairs(DB.outfits(charId, job)) do
       outfits[#outfits + 1] = { id = o.id, name = o.name, other = o.model ~= g or nil }
     end
-    for _, p in ipairs(Config.RoomPresets[job] or {}) do
+    for _, p in ipairs(presetsFor(src, job)) do
       presets[#presets + 1] = { name = p.name, other = p.model ~= g or nil }
     end
     return { outfits = outfits, max = Config.Outfits.max, presets = presets, groups = Pieces.groupsOf(job) }
@@ -130,10 +153,37 @@ Bridge.onReady(function()
   end))
 
   Bridge.ui.register('roomPreset', { rate = 500 }, action(function(src, _, job, index)
-    local p = (Config.RoomPresets[job] or {})[Pieces.whole(index, 1, 1000) or 0]
+    local p = presetsFor(src, job)[Pieces.whole(index, 1, 1000) or 0]
     if not p then return false, 'room_notfound' end
-    if p.model ~= Worn.genderOf(src) then return false, 'room_model' end
-    return { name = p.name, pieces = presetLook(p) }
+    local g = Worn.genderOf(src)
+    if p.model ~= g then return false, 'room_model' end
+    return { name = p.name, pieces = p.uniform and (cleanLook(g, p.pieces, Pieces.groupsOf(job)) or {}) or p.pieces }
+  end))
+
+  Bridge.ui.register('uniforms', { rate = 500 }, boss(function(_, job)
+    local out = {}
+    for i, u in ipairs(DB.uniforms(job)) do out[i] = { id = u.id, name = u.name, minGrade = u.minGrade, model = u.model } end
+    return out
+  end))
+
+  Bridge.ui.register('uniformSave', { rate = 1000 }, boss(function(src, job, name, minGrade, look)
+    name = cleanName(name)
+    if not name then return false, 'room_name', Config.Outfits.nameLength end
+    local g = Worn.genderOf(src)
+    local pieces = cleanLook(g, look, Pieces.groupsOf(job))
+    if not pieces then return false, 'room_invalid' end
+    local list = DB.uniforms(job)
+    if #list >= Config.Outfits.max then return false, 'room_limit', Config.Outfits.max end
+    local id = DB.uniformAdd(job, name, g, Pieces.whole(minGrade, 0, 1000) or 0, pieces)
+    if id then Audit.add(Audit.admin(src), 'uniformSave', { n = 2, job, name }) end
+    return id or false
+  end))
+
+  Bridge.ui.register('uniformDelete', { rate = 500 }, boss(function(src, job, id)
+    local u = DB.uniform(Pieces.whole(id, 1, 2147483647) or 0)
+    if not u or u.job ~= job then return false, 'room_notfound' end
+    Audit.add(Audit.admin(src), 'uniformDelete', { n = 2, job, u.name })
+    return DB.uniformDelete(u.id)
   end))
 
   Bridge.ui.register('roomRename', { rate = 500 }, action(function(_, charId, job, id, name)

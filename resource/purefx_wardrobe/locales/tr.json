@@ -595,5 +595,15 @@
   "creator_svc_barber_fade": "Geçiş",
   "import_places": "illenium yerleri: %s eklenecek (mağaza %s, berber %s, dövme salonu %s, cerrah %s, soyunma odası %s); %s zaten var, %s bir meslek ya da çeteye kilitli, %s bilinmeyen türde, %s oyuncu kıyafet odası",
   "import_places_done": "%s / %s illenium yeri eklendi",
-  "import_no_illenium": "illenium-appearance kaynak klasöründe yok: okunacak bir ayar yok"
+  "import_no_illenium": "illenium-appearance kaynak klasöründe yok: okunacak bir ayar yok",
+  "boss_title": "Meslek üniformaları",
+  "boss_help": "Soyunma odalarınız için üniformalar",
+  "boss_add": "Giydiğimi üniforma olarak kaydet",
+  "boss_name": "Ad",
+  "boss_grade": "Şu rütbeden itibaren",
+  "boss_saved": "%s üniforması kaydedildi",
+  "boss_line": "Rütbe %s ve üstü, %s",
+  "boss_male": "erkek",
+  "boss_female": "kadın",
+  "not_boss": "Bunu yalnızca bu mesleğin patronu yapabilir"
 }

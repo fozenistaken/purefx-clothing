@@ -225,6 +225,14 @@ Config.Shops = {
   },
 }
 
+-- how players open stores, shops and changing rooms (not on WHIP, which uses its own prompts): 'auto' = an ox_target or
+-- qb-target zone when one of them runs, else the E key; 'key' = always the E key. Example: 'auto'
+Config.Interact = 'auto'
+
+-- with the E key: also show the place in the radial menu (ox_lib, or qb-radialmenu) while the player is in it.
+-- Example: false
+Config.Radial = false
+
 -- with Config.Creator = 'purefx': answer other scripts that call illenium-appearance, fivem-appearance, qb-clothing,
 -- skinchanger or esx_skin (exports and events) while that resource is not running. true or false. Example: true
 Config.Compat = true
@@ -242,6 +250,10 @@ Config.HairHide = {
 -- { collection or '' for the base game, number, colour }; model 'm' or 'f'.
 -- Example: police = { { name = 'Patrol', model = 'm', pieces = { top = { '', 55, 0 }, pants = { '', 25, 0 } } } }
 Config.RoomPresets = {}
+
+-- job bosses (QBCore, Qbox, ESX) keep uniforms for their changing rooms: from the qb-management or qbx_management boss
+-- menu, or this command. Not on WHIP, which manages jobs itself. Example: { command = 'bossuniforms' }
+Config.BossUniforms = { command = 'bossuniforms' }
 
 -- saved job outfits: max per job, 1-50; nameLength = longest name, 5-40. Example: { max = 10, nameLength = 30 }
 Config.Outfits = { max = 10, nameLength = 30 }

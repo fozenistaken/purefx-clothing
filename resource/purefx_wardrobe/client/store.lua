@@ -105,7 +105,7 @@ Bridge.onReady(function()
     spots = {}
     for i, s in ipairs(Live.stores()) do
       local label = s.label or L('store')
-      spots[i] = Bridge.ui.spot({ id = 'store' .. i, coords = s.coords, radius = s.radius, label = label, canUse = canOpen, onUse = function() Menu.open('store') end })
+      spots[i] = Bridge.ui.spot({ id = 'store' .. i, coords = s.coords, radius = s.radius, label = label, icon = 'shirt', canUse = canOpen, onUse = function() Menu.open('store') end })
     end
     marks()
   end
