@@ -363,8 +363,10 @@ local function numberOf(src, uid)
 end
 
 local function wornList(src)
-  local s, out = current(src), wornFor(src)
-  for key, x in pairs(out) do x.id = numberOf(src, s.slots[key].uid) end
+  local s, out = current(src), {}
+  for key, x in pairs(wornFor(src)) do
+    out[key] = { id = numberOf(src, s.slots[key].uid), img = x.img, label = x.label, desc = x.desc }
+  end
   return out
 end
 

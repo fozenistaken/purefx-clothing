@@ -174,6 +174,18 @@ function H.new(opts)
   return env
 end
 
+function H.plain(v, path)
+  path = path or 'reply'
+  if type(v) ~= 'table' then return end
+  local ints, strs, n = 0, 0, 0
+  for k in pairs(v) do
+    if math.type(k) == 'integer' then ints, n = ints + 1, math.max(n, k) else strs = strs + 1 end
+  end
+  if ints > 0 and strs > 0 then error(path .. ' mixes number and text keys (NUI cannot convert it)', 2) end
+  if ints > 0 and n ~= ints then error(path .. ' has gaps in its number keys', 2) end
+  for k, x in pairs(v) do H.plain(x, path .. '.' .. tostring(k)) end
+end
+
 function H.test(name, fn) H.tests[#H.tests + 1] = { file = H.file, name = name, fn = fn } end
 
 local function show(v)
