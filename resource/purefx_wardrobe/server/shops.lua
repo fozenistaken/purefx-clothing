@@ -38,6 +38,12 @@ end
 
 local function bodyOf(src) return GetEntityModel(GetPlayerPed(src)) == `mp_f_freemode_01` and 'f' or 'm' end
 
+function Shops.fadeOk(src, fade)
+  if not fade then return true end
+  local t = tattooList()[Look.tattooKey(fade)]
+  return t ~= nil and Look.isFade(t) and (t.gender == '' or t.gender == bodyOf(src))
+end
+
 local function tattooCost(src, prices, from, to)
   local now, had, list, g, total = {}, {}, tattooList(), bodyOf(src), 0
   if #to.tattoos > Config.Shops.tattoo.max and #to.tattoos > #from.tattoos then return nil, 'tattoo_max' end
@@ -64,6 +70,7 @@ local function quote(src, kind, place, from, to)
     local total, why = tattooCost(src, prices, from, to)
     return list, total, why
   end
+  if not Shops.fadeOk(src, to.fade) then return list, nil, 'fade' end
   local total = 0
   for _, key in ipairs(list) do total = total + prices[key] end
   return list, total

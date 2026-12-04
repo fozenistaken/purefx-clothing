@@ -27,14 +27,14 @@ local function server(opts)
       end
     end }
   end
-  local e = H.new({ files = { ['data/tattoos.json'] = opts.catalog or '{"version":1,"tattoos":[{"collection":"ink_overlays","name":"Ink_M_Arm","zone":"ZONE_LEFT_ARM","type":"tattoo","gender":"m","label":"INK_1","cost":5000},{"collection":"ink_overlays","name":"Ink_F_Back","zone":"ZONE_TORSO","type":"tattoo","gender":"f","label":"INK_2","cost":3000},{"collection":"ink_overlays","name":"Ink_Any","zone":"ZONE_HEAD","type":"tattoo","gender":"","label":"INK_3","cost":1000},{"collection":"ink_overlays","name":"Ink_Award","zone":"ZONE_HEAD","type":"tattoo","gender":"","cost":0},{"collection":"ink_overlays","name":"Ink_Badge","zone":"ZONE_TORSO","type":"badge","gender":"","cost":0}]}' }, globals = {
+  local e = H.new({ files = { ['data/tattoos.json'] = opts.catalog or '{"version":1,"tattoos":[{"collection":"ink_overlays","name":"Ink_M_Arm","zone":"ZONE_LEFT_ARM","type":"tattoo","gender":"m","label":"INK_1","cost":5000},{"collection":"ink_overlays","name":"Ink_F_Back","zone":"ZONE_TORSO","type":"tattoo","gender":"f","label":"INK_2","cost":3000},{"collection":"ink_overlays","name":"Ink_Any","zone":"ZONE_HEAD","type":"tattoo","gender":"","label":"INK_3","cost":1000},{"collection":"ink_overlays","name":"Ink_Award","zone":"ZONE_HEAD","type":"tattoo","gender":"","cost":0},{"collection":"ink_overlays","name":"Ink_Badge","zone":"ZONE_TORSO","type":"badge","gender":"","cost":0},{"collection":"mp_overlays","name":"FM_M_Hair_001_a","zone":"ZONE_HEAD","type":"tattoo","gender":"m","cost":0},{"collection":"mp_overlays","name":"FM_F_Hair_001_a","zone":"ZONE_HEAD","type":"tattoo","gender":"f","cost":0}]}' }, globals = {
     MySQL = { single = q('single'), update = q('update'), insert = q('insert') },
     GetPlayerPed = function(src) return src end,
     GetEntityModel = function() return H.joaat('mp_m_freemode_01') end,
     GetEntityCoords = function() return w.pos end,
   } })
   e.Config = { Locale = 'en', PayWith = { 'cash', 'bank' }, Shops = {
-    barber = { prices = { hair = 40, hairColour = 30, eyebrows = 15, beard = 20, chestHair = 15, makeup = 25 }, places = {} },
+    barber = { prices = { hair = 40, hairColour = 30, fade = 20, eyebrows = 15, beard = 20, chestHair = 15, makeup = 25 }, places = {} },
     surgeon = { prices = { nose = 500, eyebrows = 300, cheeks = 400, eyes_mouth = 400, jaw = 500, chin = 400, neck = 300 }, places = {} },
     tattoo = { prices = { percent = 10, remove = 250 }, max = 3, places = {} },
   } }
@@ -229,10 +229,25 @@ H.test('tattoo client: the parlour lists only shop tattoos of this body with the
   local worn = { { collection = 'c', name = 'Old', zone = 'ZONE_TORSO' } }
   e.Bridge = { onReady = function() end, ui = { call = function(n) if n == 'shopOpen' then return { draft = false, prices = { percent = 10, remove = 250 }, pay = { 'cash' }, tattoos = worn, max = 50 } end end, notify = function() end } }
   e.Menu = { isOpen = function() return false end }
-  e.Ped = { gender = function() return 'm' end }
+  e.Ped = { gender = function() return 'm' end, catalogue = function() return e.json.decode(e.LoadResourceFile('purefx_wardrobe', 'data/tattoos.json')).tattoos end }
   e.Creator = { open = false, start = function(o) started = o return true end }
   e.load('client/shops.lua')
   H.ok(e.Shops.open('tattoo'))
   H.eq({ started.tattoos, started.shop.remove, started.shop.max, started.shop.services }, { worn, 250, 50, nil })
   H.eq(started.shop.catalogue, { { c = 'c', n = 'Ink_M', z = 'ZONE_TORSO', l = 'Skull', p = 500 } })
+end)
+
+H.test('fades: the barber charges for a new fade, and only a hair fade of this body passes, here and in the creator', function()
+  local e, w, call = server()
+  local to = head(e)
+  to.fade = { collection = 'mp_overlays', name = 'FM_M_Hair_001_a' }
+  H.eq({ call('shopPay', 5, 'barber', to, 'cash') }, { true, 20 })
+  H.eq(e.json.decode(w.skin).tattoos.ZONE_HAIR[1].hashMale, 'FM_M_Hair_001_a')
+  for _, bad in ipairs({ { collection = 'ink_overlays', name = 'Ink_M_Arm' }, { collection = 'mp_overlays', name = 'FM_F_Hair_001_a' }, { collection = 'x', name = 'Made_Up' } }) do
+    to.fade = bad
+    H.eq({ call('shopPay', 5, 'barber', to, 'cash') }, { false, 'fade' })
+  end
+  H.eq(#w.charged, 1)
+  e.Starter = { needed = function() return true end }
+  H.eq({ call('lookSave', 5, to) }, { false, 'fade' })
 end)

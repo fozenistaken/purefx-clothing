@@ -590,5 +590,7 @@
   "import_done": "%s looks converted; the originals are kept in %s",
   "import_undone": "Looks put back from %s",
   "import_no_backup": "There is no backup to put back yet",
-  "import_none": "This framework keeps looks itself: nothing to import"
+  "import_none": "This framework keeps looks itself: nothing to import",
+  "creator_fade": "Fade",
+  "creator_svc_barber_fade": "Fade"
 }
