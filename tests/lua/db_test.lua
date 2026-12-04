@@ -56,7 +56,7 @@ H.test('the tables are made once each', function()
     H.ok(l.q:find('CREATE TABLE IF NOT EXISTS `' .. l.name .. '`', 1, true), l.name)
     names[#names + 1] = l.name
   end
-  H.eq(names, { 'purefx_worn', 'purefx_owned', 'purefx_made', 'purefx_outfits', 'purefx_uniforms', 'purefx_prices', 'purefx_starter', 'purefx_moves', 'purefx_backup', 'purefx_live', 'purefx_drafts', 'purefx_audit' })
+  H.eq(names, { 'purefx_worn', 'purefx_owned', 'purefx_made', 'purefx_outfits', 'purefx_uniforms', 'player_outfits', 'player_outfit_codes', 'purefx_prices', 'purefx_starter', 'purefx_moves', 'purefx_backup', 'purefx_live', 'purefx_drafts', 'purefx_audit' })
 end)
 
 H.test('a worn row gives its piece as a table and NULL as nil', function()

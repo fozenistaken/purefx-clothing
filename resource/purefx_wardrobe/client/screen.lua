@@ -105,6 +105,23 @@ RegisterNUICallback('screenCam', function(d, cb)
   if open and type(d) == 'table' then Camera.move({ dy = d.dy, zoom = d.zoom }) end
   cb({})
 end)
+RegisterNUICallback('screenOutfits', function(d, cb)
+  if not open or type(d) ~= 'table' then cb({}) return end
+  local p, res, why, extra = PlayerPedId()
+  if d.act == 'save' then res, why, extra = Bridge.ui.call('outfits', 'save', d.name, Ped.components(p), Ped.props(p), d.overwrite == true)
+  elseif d.act == 'import' then res, why, extra = Bridge.ui.call('outfits', 'import', d.code)
+  else res, why, extra = Bridge.ui.call('outfits', d.act, d.id) end
+  local out = { ok = res ~= false, why = res == false and (why or 'failed') or nil, extra = extra }
+  if type(res) == 'table' then out.missing, out.code, out.outfits = res.missing, res.code, res.outfits end
+  if d.act == 'wear' then out.wardrobe = Bridge.ui.call('wardrobe') end
+  cb(out)
+end)
+
+function Screen.outfits()
+  if not open then Screen.open() end
+  if open then SendNUIMessage({ action = 'screenOutfits' }) end
+end
+
 RegisterNUICallback('screenClose', function(_, cb)
   Screen.close()
   cb({})
@@ -114,6 +131,7 @@ RegisterCommand(Config.Screen.command, function()
   if open then Screen.close() else Screen.open() end
 end, false)
 RegisterKeyMapping(Config.Screen.command, L('screen_help'), 'keyboard', Config.Screen.key)
+RegisterCommand(Config.PersonalOutfits.command, function() Screen.outfits() end, false)
 
 AddEventHandler(RES .. ':used', function()
   if Config.Screen.onUse then CreateThread(Screen.open) end

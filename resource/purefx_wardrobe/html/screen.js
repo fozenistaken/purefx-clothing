@@ -105,6 +105,98 @@ function wHair(cls) {
   return { b, sync };
 }
 
+function wFitsBtn(cls) {
+  const b = el('button', cls, use('pf-folder'));
+  b.appendChild(txt(el('span'), T('screen_outfits')));
+  b.onclick = () => wFits(true);
+  return b;
+}
+
+function wFitsCall(data) {
+  return post('screenOutfits', data).then(r => {
+    if (r && r.wardrobe) { wSet(r.wardrobe); W.known = Array.isArray(r.wardrobe.list) ? r.wardrobe.list : W.known; W.menu.sync(); }
+    if (r && r.outfits) { W.fits = r.outfits; wFitsDraw(); }
+    if (r && r.why) wSay(T(r.why, r.extra));
+    return r || {};
+  });
+}
+
+function wFitsDraw() {
+  const box = $('wFitsList');
+  if (!box) return;
+  const rows = (W.fits || []).map(o => {
+    const r = el('div', 'wfrow' + (o.other ? ' is-other' : ''));
+    r.appendChild(txt(el('b'), o.name));
+    const wear = el('button', 'wfbtn', use('pf-hanger'));
+    wear.setAttribute('aria-label', T('screen_outfit_wear'));
+    wear.disabled = !!o.other;
+    wear.onclick = async () => {
+      const res = await wFitsCall({ act: 'wear', id: o.id });
+      if (res.missing && res.missing.length) wSay(T('screen_outfit_missing', res.missing.map(k => (W.slots.find(s => s.key === k) || {}).label || k).join(', ')), true);
+    };
+    const share = el('button', 'wfbtn', use('pf-copy'));
+    share.setAttribute('aria-label', T('screen_outfit_code'));
+    share.onclick = async () => {
+      const res = await wFitsCall({ act: 'code', id: o.id });
+      if (res.code) { navigator.clipboard && navigator.clipboard.writeText(res.code).catch(() => {}); wSay(T('screen_outfit_code_is', res.code), true); }
+    };
+    const del = el('button', 'wfbtn bad', use('pf-delete'));
+    del.setAttribute('aria-label', T('screen_outfit_delete'));
+    del.onclick = () => {
+      if (!del.classList.contains('is-sure')) { del.classList.add('is-sure'); wSay(T('screen_outfit_sure')); setTimeout(() => del.classList.remove('is-sure'), 3000); return; }
+      W.fits = W.fits.filter(x => x.id !== o.id);
+      wFitsDraw();
+      wFitsCall({ act: 'delete', id: o.id });
+    };
+    r.append(wear, share, del);
+    return r;
+  });
+  box.replaceChildren(...rows);
+  if (!rows.length) box.appendChild(txt(el('p', 'wfempty'), T('screen_outfits_none')));
+}
+
+function wFitsField(hint, label, act) {
+  const row = el('form', 'wfform'), input = el('input');
+  input.placeholder = hint;
+  input.maxLength = 30;
+  const go = txt(el('button', 'wfgo'), label);
+  row.append(input, go);
+  let again = false;
+  row.onsubmit = async e => {
+    e.preventDefault();
+    const v = input.value.trim();
+    if (!v) return;
+    const res = await act(v, again);
+    again = res.why === 'room_exists';
+    if (res.ok !== false && !res.why) input.value = '';
+  };
+  return row;
+}
+
+function wFits(on) {
+  let p = $('wFits');
+  if (!on) { if (p) p.classList.remove('is-open'); return; }
+  if (!p) {
+    p = el('div', 'wfits');
+    p.id = 'wFits';
+    const head = el('div', 'wfhead');
+    const x = el('button', 'wfbtn', use('pf-close'));
+    x.setAttribute('aria-label', T('screen_close'));
+    x.onclick = () => wFits(false);
+    head.append(txt(el('h3'), T('screen_outfits')), x);
+    const list = el('div', 'wflist');
+    list.id = 'wFitsList';
+    p.append(head,
+      wFitsField(T('screen_outfit_name'), T('screen_outfit_save'), (name, again) => wFitsCall({ act: 'save', name, overwrite: again })),
+      list,
+      wFitsField(T('screen_outfit_code_hint'), T('screen_outfit_add'), code => wFitsCall({ act: 'import', code })));
+    $('ws').appendChild(p);
+  }
+  p.classList.add('is-open');
+  wFitsDraw();
+  wFitsCall({ act: 'list' });
+}
+
 function wPlace(e, zone, dx) {
   const p = W.at[zone];
   e.hidden = !p;
@@ -136,7 +228,7 @@ function wMirror() {
   const zones = wZones(), off = wAllOff('woff'), hair = wHair('woff'), acts = el('div', 'wacts');
   let zone = zones.some(z => z[0] === 'body') ? 'body' : zones[0][0];
   const pills = wPills(zones, zone, open), body = wBody(open);
-  acts.append(hair.b, off.b);
+  acts.append(wFitsBtn('woff'), hair.b, off.b);
   head.append(txt(el('h2'), T('screen_title')), acts);
   for (const [z] of zones) {
     page[z] = el('div', 'wpage');
@@ -215,7 +307,9 @@ function wTags() {
     } };
   }
   const last = el('div', 'wtag l');
-  last.append(el('div', 'wline'), hair.b, off.b);
+  const stack = el('div', 'wstack');
+  stack.append(wFitsBtn('wface wall'), hair.b, off.b);
+  last.append(el('div', 'wline'), stack);
   root.appendChild(last);
   function fit() {
     if (!open) return;
@@ -405,5 +499,6 @@ window.addEventListener('message', e => {
     W.at = d.at && !Array.isArray(d.at) ? d.at : {};
     W.metre = d.metre || 0.3;
     if (W.menu) W.menu.place();
-  } else if (d.action === 'screenClose') wShow(false);
+  } else if (d.action === 'screenOutfits') wFits(true);
+  else if (d.action === 'screenClose') { wFits(false); wShow(false); }
 });

@@ -16,6 +16,13 @@ local TABLES = {
   { 'purefx_uniforms', [[CREATE TABLE IF NOT EXISTS `purefx_uniforms` (
     `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY, `job` VARCHAR(64) NOT NULL, `name` VARCHAR(160) NOT NULL, `model` VARCHAR(1) NOT NULL,
     `min_grade` INT NOT NULL DEFAULT 0, `pieces` LONGTEXT NOT NULL, KEY `job` (`job`))]] },
+  { 'player_outfits', [[CREATE TABLE IF NOT EXISTS `player_outfits` (
+    `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY, `citizenid` VARCHAR(50) DEFAULT NULL, `outfitname` VARCHAR(50) NOT NULL,
+    `model` VARCHAR(50) DEFAULT NULL, `props` VARCHAR(1000) DEFAULT NULL, `components` VARCHAR(1500) DEFAULT NULL,
+    UNIQUE KEY `citizenid_outfitname_model` (`citizenid`, `outfitname`, `model`))]] },
+  { 'player_outfit_codes', [[CREATE TABLE IF NOT EXISTS `player_outfit_codes` (
+    `id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY, `outfitid` INT NOT NULL, `code` VARCHAR(50) NOT NULL DEFAULT '',
+    CONSTRAINT `FK_player_outfit_codes_player_outfits` FOREIGN KEY (`outfitid`) REFERENCES `player_outfits` (`id`) ON DELETE CASCADE ON UPDATE CASCADE)]] },
   { 'purefx_prices', [[CREATE TABLE IF NOT EXISTS `purefx_prices` (`key` VARCHAR(120) NOT NULL PRIMARY KEY, `price` INT NOT NULL)]] },
   { 'purefx_starter', [[CREATE TABLE IF NOT EXISTS `purefx_starter` (
     `char_id` VARCHAR(64) NOT NULL PRIMARY KEY, `outfit` LONGTEXT NOT NULL, `given` TINYINT NOT NULL DEFAULT 0)]] },
@@ -285,6 +292,54 @@ end
 function DB.outfitRename(id, name)
   MySQL.update.await('UPDATE `purefx_outfits` SET `name` = ? WHERE `id` = ?', { name, id })
   return true
+end
+
+local function pOutfit(r)
+  return { id = r.id, citizenid = r.citizenid, outfitname = r.outfitname, model = r.model, components = json.decode(r.components or '[]') or {}, props = json.decode(r.props or '[]') or {} }
+end
+
+function DB.pOutfits(cid)
+  local out = {}
+  for _, r in ipairs(MySQL.query.await('SELECT * FROM `player_outfits` WHERE `citizenid` = ? ORDER BY `outfitname`', { cid }) or {}) do out[#out + 1] = pOutfit(r) end
+  return out
+end
+
+function DB.pOutfit(id)
+  local r = MySQL.single.await('SELECT * FROM `player_outfits` WHERE `id` = ?', { id })
+  return r and pOutfit(r) or nil
+end
+
+function DB.pOutfitAdd(cid, name, model, components, props)
+  return MySQL.insert.await('INSERT INTO `player_outfits` (`citizenid`, `outfitname`, `model`, `components`, `props`) VALUES (?, ?, ?, ?, ?)', { cid, name, model, json.encode(components), json.encode(props) })
+end
+
+function DB.pOutfitUpdate(id, components, props)
+  MySQL.update.await('UPDATE `player_outfits` SET `components` = ?, `props` = ? WHERE `id` = ?', { json.encode(components), json.encode(props), id })
+  return true
+end
+
+function DB.pOutfitRename(id, name)
+  MySQL.update.await('UPDATE `player_outfits` SET `outfitname` = ? WHERE `id` = ?', { name, id })
+  return true
+end
+
+function DB.pOutfitDelete(id)
+  MySQL.update.await('DELETE FROM `player_outfits` WHERE `id` = ?', { id })
+  return true
+end
+
+function DB.pOutfitCode(id)
+  local r = MySQL.single.await('SELECT `code` FROM `player_outfit_codes` WHERE `outfitid` = ?', { id })
+  return r and r.code or nil
+end
+
+function DB.pOutfitCodeAdd(id, code)
+  return MySQL.insert.await('INSERT INTO `player_outfit_codes` (`outfitid`, `code`) VALUES (?, ?)', { id, code }) ~= nil
+end
+
+function DB.pOutfitByCode(code)
+  local r = MySQL.single.await('SELECT o.* FROM `player_outfit_codes` c JOIN `player_outfits` o ON o.`id` = c.`outfitid` WHERE c.`code` = ?', { code })
+  return r and pOutfit(r) or nil
 end
 
 local function uniform(r)
