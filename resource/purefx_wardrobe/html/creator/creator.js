@@ -74,7 +74,7 @@ function hairPic(h) {
 const rgbOf = (pal, i) => (pal === 'makeup' ? D.choices.makeupRgb : D.choices.hairRgb)[i] || '#000';
 
 const head = () => D.shop ? `<div class="head"><h1>${esc(T('shop_' + D.shop.kind))}</h1></div>`
-  : `<div class="head"><h1>${esc(D.exit ? T('edit_title') : T('title'))}</h1><button class="chip" data-act="data">${icon('file')}XML · JSON</button></div>`;
+  : `<div class="head"><h1>${esc(D.peds ? T('appearance_title') : D.exit ? T('edit_title') : T('title'))}</h1><button class="chip" data-act="data">${icon('file')}XML · JSON</button></div>`;
 const track = (k, v, mid) => `<div class="track${mid ? ' mid' : ''}" data-k="${k}" data-v="${mid ? (v + 1) / 2 : v}"><i></i><em></em></div>`;
 const slider = (name, k, v, mid) => `<div class="slider"><b>${esc(name)}</b>${track(k, v, mid)}</div>`;
 const tone = (k, pal, on) => `<div class="tone"><i class="glide"></i>${(pal === 'makeup' ? D.choices.makeupRgb : D.choices.hairRgb).map((c, i) => `<button class="${i === on ? 'on' : ''}" style="background:${c}" data-act="${k}" data-i="${i}" aria-label="${i}"></button>`).join('')}</div>`;

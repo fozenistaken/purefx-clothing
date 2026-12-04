@@ -643,5 +643,6 @@
   "creator_ax_out": "Out",
   "creator_ax_round": "Round",
   "creator_ax_square": "Square",
-  "creator_ax_pointed": "Pointed"
+  "creator_ax_pointed": "Pointed",
+  "creator_appearance_title": "Appearance"
 }

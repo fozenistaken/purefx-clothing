@@ -64,7 +64,10 @@ h1 { font-size: 1.625rem; line-height: 2rem; }
 .card.fit .pic, .card.flash .pic { margin: 6% 8% .25rem; }
 .card.fit .pic img, .card.flash .pic img { object-fit: contain; }
 .card.flash .pic img { border-radius: .5rem; }
-.card .nm { margin: .375rem .75rem .5rem; font-size: .875rem; line-height: 1rem; color: var(--muted); }
+.card .nm { margin: .375rem .75rem .5rem; font-size: .875rem; line-height: 1rem; color: var(--muted); overflow-wrap: anywhere; }
+.card .pic > svg { position: absolute; left: 50%; top: 50%; width: 2.25rem; height: 2.25rem; transform: translate(-50%, -50%); color: var(--faint); }
+.card.on .pic > svg { color: rgba(22,24,28,.55); }
+.pills button:disabled { opacity: .35; cursor: default; } .pills button:disabled:hover { color: var(--muted); }
 .card .nm em { display: block; font-style: normal; font-size: .8125rem; color: var(--faint); margin-top: .125rem; }
 .card .pr { position: absolute; right: .5rem; top: .5rem; padding: 0 .5rem; height: 1.375rem; display: grid; place-items: center; border-radius: 999rem; background: var(--bar); color: var(--fg); font-size: .8125rem; font-weight: 600; }
 .card.on { background: var(--paper); }

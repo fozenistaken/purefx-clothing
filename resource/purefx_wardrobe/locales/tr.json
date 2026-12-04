@@ -643,5 +643,6 @@
   "creator_ax_out": "Dışa",
   "creator_ax_round": "Yuvarlak",
   "creator_ax_square": "Köşeli",
-  "creator_ax_pointed": "Sivri"
+  "creator_ax_pointed": "Sivri",
+  "creator_appearance_title": "Görünüş"
 }
