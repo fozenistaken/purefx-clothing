@@ -111,7 +111,7 @@ function Creator.edit(cancel, onClose)
 end
 
 RegisterNetEvent(RES .. ':creatorOpen', function()
-  if source == SERVER then Creator.edit(true) end
+  if source == SERVER then Bridge.onReady(function() Creator.edit(true) end) end
 end)
 
 AddEventHandler('onResourceStop', function(r)
