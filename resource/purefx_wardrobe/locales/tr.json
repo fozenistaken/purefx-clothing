@@ -565,5 +565,7 @@
   "creator_svc_surgeon_chin": "Çene",
   "creator_svc_surgeon_neck": "Boyun",
   "creator_price": "$%s",
-  "creator_nothing": "Değişiklik yok"
+  "creator_nothing": "Değişiklik yok",
+  "screen_hide_hair": "Saçı gizle",
+  "inv_hide_hair": "Saçı gizle"
 }

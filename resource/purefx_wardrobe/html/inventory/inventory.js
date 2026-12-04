@@ -3,7 +3,7 @@ const BASE = window.PFX_BASE || location.href, RES = new URL(BASE).hostname.repl
 const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), GAP = .4375, EASE = 'cubic-bezier(.23,1,.32,1)';
 const st = $('#st');
-const S = { open: false, ped: false, me: null, others: [], at: null, worn: {}, list: {}, slots: [], layout: 'belt', sel: null, amt: 1, all: false, q: '', got: {}, people: [], texts: {}, gives: true, menus: false, name: '', cash: null, bank: null };
+const S = { open: false, ped: false, hair: false, me: null, others: [], at: null, worn: {}, list: {}, slots: [], layout: 'belt', sel: null, amt: 1, all: false, q: '', got: {}, people: [], texts: {}, gives: true, menus: false, name: '', cash: null, bank: null };
 const ON = { hats: [.43, .03], masks: [.47, .088], chains: [.46, .15], decals: [.4, .2], tops: [.27, .24], gear: [.36, .36], bracelets: [.08, .465], legs: [.38, .64], glasses: [.54, .068], ears: [.58, .072], bags: [.68, .19], vests: [.62, .26], watches: [.92, .465], gloves: [.91, .52], shoes: [.76, .95] };
 
 const el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h) e.innerHTML = h; return e; };
@@ -118,7 +118,22 @@ function buildWorn() {
   const off = el('button', 'off', use('pf-hanger'));
   off.append(T('all_off'));
   off.onclick = allOff;
-  $('[data-g=wr]').appendChild(off);
+  const hair = el('button', 'off hair', use('pf-hide-hair'));
+  hair.append(T('hide_hair'));
+  hair.onclick = hideHair;
+  $('[data-g=wr]').append(off, hair);
+}
+function paintHair() {
+  const b = $('.off.hair');
+  if (!b) return;
+  b.classList.toggle('is-on', S.hair);
+  b.setAttribute('aria-pressed', String(S.hair));
+}
+async function hideHair() {
+  S.hair = !S.hair;
+  paintHair();
+  const r = await lua('hairHide', { on: S.hair });
+  if (typeof r.on === 'boolean' && r.on !== S.hair) { S.hair = r.on; paintHair(); }
 }
 
 function art(c, url, icon) {
@@ -586,7 +601,7 @@ function fit(now) {
   const ly = Math.min(f.bd.height, fw / .3616);
   bd.style.setProperty('--ly', ly + 'rem');
   sides.forEach((list, s) => {
-    const all = [...list.map(x => cells.get('w:' + x.key)), ...(s ? [$('.off')] : [])].filter(Boolean), n = all.length, y0 = (f.bd.height - n * c - (n - 1) * GAP) / 2;
+    const all = [...list.map(x => cells.get('w:' + x.key)), ...(s ? $$('[data-g=wr] .off') : [])].filter(Boolean), n = all.length, y0 = (f.bd.height - n * c - (n - 1) * GAP) / 2;
     all.forEach((e, i) => {
       const o = bow * (1 - Math.sin(Math.PI * i / Math.max(1, n - 1))) * (s ? -1 : 1);
       e.style.setProperty('--bow', o.toFixed(3) + 'rem');
@@ -659,6 +674,7 @@ async function open(m) {
   if (!r.ok && !m.must) { hide(); post({ t: 'fail' }); return; }
   if (!r.ok) await alone(r);
   S.ped = !!r.ped;
+  S.hair = r.hair === true;
   S.texts = r.texts || S.texts;
   S.slots = r.slots;
   S.layout = FIT[r.layout] ? r.layout : 'belt';
@@ -668,6 +684,7 @@ async function open(m) {
   words();
   st.classList.toggle('noped', !S.ped);
   if (!ready) reveal();
+  paintHair();
   refit(true);
   waitWorn(mine);
   clearInterval(poll);

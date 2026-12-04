@@ -35,6 +35,7 @@ function Creator.start(opts)
   local start = Ped.getHead(p)
   if not start then return false end
   Creator.open = true
+  Hair.pause(true)
   session = { start = start, onSave = opts.onSave, onClose = opts.onClose, exit = opts.exit == true, onDraft = opts.onDraft }
   if opts.shop then opts.shop.from = start end
   local draft = opts.draft
@@ -62,6 +63,7 @@ local function finish()
   FreezeEntityPosition(PlayerPedId(), false)
   Camera.off()
   SetStreamedTextureDictAsNoLongerNeeded(PORTRAITS)
+  Hair.pause(false)
   return s
 end
 
@@ -93,8 +95,8 @@ end)
 RegisterNUICallback('creatorExit', function(_, cb)
   cb({})
   if not session or not session.exit then return end
+  Ped.setHead(PlayerPedId(), session.start)
   local s = finish()
-  Ped.setHead(PlayerPedId(), s.start)
   if s.onClose then s.onClose(false) end
 end)
 
@@ -116,6 +118,6 @@ end)
 
 AddEventHandler('onResourceStop', function(r)
   if r ~= RES or not session then return end
-  local s = finish()
-  Ped.setHead(PlayerPedId(), s.start)
+  Ped.setHead(PlayerPedId(), session.start)
+  finish()
 end)
