@@ -1,7 +1,7 @@
 local F = {}
 
 function F.db(e)
-  local S = { worn = {}, made = {}, imports = {}, owned = {}, prices = {}, starter = {}, outfits = {}, uniforms = {}, pOutfits = {}, codes = {}, moves = {}, nextId = 1, fail = {} }
+  local S = { worn = {}, made = {}, imports = {}, owned = {}, prices = {}, starter = {}, outfits = {}, uniforms = {}, pOutfits = {}, codes = {}, oldLooks = {}, oldOutfits = {}, oldBosses = {}, grants = {}, moves = {}, nextId = 1, fail = {} }
   local function broken(name)
     local f = S.fail[name]
     if f == nil then return false end
@@ -217,6 +217,43 @@ function F.db(e)
   function DB.pOutfitCode(id) for c, oid in pairs(S.codes) do if oid == id then return c end end end
   function DB.pOutfitCodeAdd(id, c) S.codes[c] = id return true end
   function DB.pOutfitByCode(c) local id = S.codes[c] return id and S.pOutfits[id] and copy(S.pOutfits[id]) end
+  function DB.oldLooks() return copy(S.oldLooks) end
+  function DB.oldOutfits() return copy(S.oldOutfits) end
+  function DB.oldBosses() return copy(S.oldBosses) end
+  function DB.oldOutfitsPut(rows)
+    S.outfitsBackup = S.outfitsBackup or copy(S.oldOutfits)
+    for _, r in ipairs(rows) do
+      for _, o in ipairs(S.oldOutfits) do
+        if o.id == r.id then o.components, o.props = e.json.encode(r.components), e.json.encode(r.props) end
+      end
+    end
+    return 'purefx_backup_player_outfits'
+  end
+  function DB.grantsAdd(rows)
+    local added = 0
+    for _, r in ipairs(rows) do
+      if not S.grants[r.charId] then
+        S.grants[r.charId] = { g = r.g, worn = copy(r.worn), pieces = copy(r.pieces), given = false }
+        added = added + 1
+      end
+    end
+    return added
+  end
+  function DB.grantsGiven()
+    local n = 0
+    for _, r in pairs(S.grants) do if r.given then n = n + 1 end end
+    return n
+  end
+  function DB.grant(charId)
+    local r = S.grants[charId]
+    return r and not r.given and { g = r.g, worn = copy(r.worn), pieces = copy(r.pieces) } or nil
+  end
+  function DB.grantTake(charId)
+    local r = S.grants[charId]
+    if not r or r.given then return false end
+    r.given = true
+    return true
+  end
   e.DB = DB
   return S
 end

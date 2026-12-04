@@ -45,6 +45,7 @@ local function server(framework, rows)
     framework = { isAdmin = function(src) return src == 9 end },
     ui = { command = function(n, o, fn) commands[n] = fn end, notify = function(src, kind, k, ...) db.notes[#db.notes + 1] = { src, k, ... } end } }
   e.Audit = { add = function() end, admin = function() return 'admin' end }
+  e.OldClothes = { MODES = { clothes = function(src) db.notes[#db.notes + 1] = { src, 'clothes' } return true end } }
   e.load('server/import.lua')
   return e, db, function(src, mode) commands.importlooks(src, { mode = mode }) end
 end
@@ -91,4 +92,10 @@ H.test('import: on ox_core the looks are illenium rows in playerskins, keyed by 
   local e, _, run = server('ox_core', rows)
   run(9, 'run')
   H.eq({ rows[1].model, e.json.decode(rows[1].skin).model }, { 'mp_m_freemode_01', 'mp_m_freemode_01' })
+end)
+
+H.test('import: the clothes modes go to the clothing import', function()
+  local _, db, run = server('qbox', {})
+  run(9, 'clothes')
+  H.eq(db.notes[1], { 9, 'clothes' })
 end)

@@ -585,7 +585,7 @@
   "adm_do_settattoo": "Tattoo parlour %s set",
   "adm_do_removetattoo": "Tattoo parlour %s removed",
   "adm_do_resettattoo": "Tattoo parlour %s back to the config",
-  "import_help": "importlooks check | run | undo | places | placesrun: check, convert or put back the stored looks; check or add illenium's places",
+  "import_help": "importlooks check | run | undo | places | placesrun | clothes | clothesrun: check, convert or put back the stored looks; check or add illenium's places; check or turn illenium's clothes into items",
   "import_report": "%s looks: %s ready, %s to convert (qb-clothing %s, esx_skin %s), %s empty or unreadable",
   "import_done": "%s looks converted; the originals are kept in %s",
   "import_undone": "Looks put back from %s",
@@ -619,5 +619,11 @@
   "screen_outfit_code_is": "Code %s, copied",
   "screen_outfit_missing": "You do not own: %s",
   "outfit_big": "This outfit is too large to save",
-  "outfit_code": "No outfit has this code"
+  "outfit_code": "No outfit has this code",
+  "clothes_report": "illenium clothes: %s looks, %s saved outfits and %s boss outfits can become items and uniforms; %s characters were given theirs before. Run importlooks clothesrun in game as an admin",
+  "clothes_ingame": "Run this in game as an admin: it reads the clothing numbers from your game",
+  "clothes_reading": "Reading the clothing numbers of your game",
+  "clothes_bad": "The clothing numbers from your game could not be read",
+  "clothes_done": "%s characters get %s clothing items at their next load (%s worn, %s from saved outfits); %s saved outfits updated, %s boss outfits added as uniforms, %s gang outfits skipped, %s looks unreadable. The old outfits are kept in %s",
+  "clothes_given": "Your clothes from the old system are now items: %s pieces"
 }
