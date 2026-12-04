@@ -18,7 +18,8 @@ local function setup()
   e.load('config.lua')
   e.Config.Stores = { { coords = H.vec(0, 0, 0), radius = 3.0 } }
   e.Config.Rooms = { { job = 'police', coords = H.vec(50, 0, 0), radius = 2.0 } }
-  for _, f in ipairs({ 'locale', 'pieces', 'live' }) do e.load('shared/' .. f .. '.lua') end
+  e.Config.Shops.barber.places = { { coords = H.vec(70, 0, 0), radius = 3.0 } }
+  for _, f in ipairs({ 'locale', 'pieces', 'live', 'look' }) do e.load('shared/' .. f .. '.lua') end
   e.load('server/guard.lua')
   local t = { e = e, db = F.db(e), inv = F.inventory(e), fw = F.framework(e), ui = F.ui(e) }
   e.Bridge = { framework = t.fw.impl, inventory = t.inv.impl, ui = t.ui.impl, names = { framework = 'qbox' }, onReady = function(fn) fn() end }
@@ -39,7 +40,8 @@ local PLACE = { coords = { x = 9, y = 9, z = 9 }, radius = 3, job = 'police' }
 local ARGS = {
   getLog = { nil, 50 }, setSetting = { 'defaultPrice', 5 }, resetSetting = { 'defaultPrice' }, getPiece = { TOP }, setPiece = { TOP, { hidden = true } }, resetPiece = { TOP },
   setPrice = { TOP, 5 }, setPrices = { { 'cat|m|tops' }, 5 }, setSale = { 'all', 10 }, setStore = { nil, PLACE }, removeStore = { 'config:0.0,0.0,0.0' }, resetStore = { 'config:0.0,0.0,0.0' },
-  setRoom = { nil, PLACE }, removeRoom = { 'config:50.0,0.0,0.0' }, resetRoom = { 'config:50.0,0.0,0.0' }, getWorn = { 2 }, getClothes = { 2 }, give = { 2, TOP, false }, take = { 2, 'x' }, takeOffAll = { 2 },
+  setRoom = { nil, PLACE }, removeRoom = { 'config:50.0,0.0,0.0' }, resetRoom = { 'config:50.0,0.0,0.0' },
+  setBarber = { nil, { coords = { x = 9, y = 9, z = 9 }, radius = 3, prices = { hair = 70 } } }, removeBarber = { 'config:70.0,0.0,0.0' }, resetBarber = { 'config:70.0,0.0,0.0' }, setSurgeon = { nil, PLACE }, getWorn = { 2 }, getClothes = { 2 }, give = { 2, TOP, false }, take = { 2, 'x' }, takeOffAll = { 2 },
 }
 
 local function argsOf(name)
@@ -241,4 +243,19 @@ H.test('admin panel: every action on a player sends the character it was meant f
   end
   H.eq(n, 3)
   H.ok(H.readFile(H.resource .. 'html/admin/players.js'):find('const opts = p => ({ char: p.char });', 1, true))
+end)
+
+H.test('admin api: a shop place keeps its own prices, only for its own services and in range', function()
+  local t = setup()
+  t.fw.admins[1] = true
+  local id = t.call('setBarber', nil, { coords = { x = 1, y = 2, z = 3 }, radius = 3, prices = { hair = 70, beard = 0 } })
+  local function find()
+    for _, p in ipairs(t.call('getBarbers', true)) do if p.id == id then return p end end
+  end
+  H.eq(find().prices, { hair = 70, beard = 0 })
+  for _, bad in ipairs({ { nose = 5 }, { hair = -1 }, { hair = 10000001 }, 'x' }) do
+    H.eq({ t.call('setBarber', id, { coords = { x = 1, y = 2, z = 3 }, radius = 3, prices = bad }) }, { false, 'value' })
+  end
+  local svc = t.call('getShopServices')
+  H.eq({ svc.barber.services[1].key, svc.barber.services[1].price, svc.surgeon.blip.sprite }, { 'hair', 40, 61 })
 end)

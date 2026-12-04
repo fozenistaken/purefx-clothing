@@ -12,6 +12,26 @@ Look.BLEND = { 'shapeFirst', 'shapeSecond', 'shapeThird', 'skinFirst', 'skinSeco
 
 Look.PARENTS, Look.COLOURS, Look.EYES = 45, 63, 31
 
+Look.SHOPS = {
+  barber = {
+    { key = 'hair', hair = { 'style', 'texture' }, also = { 'coll', 'li' } },
+    { key = 'hairColour', hair = { 'color', 'highlight' } },
+    { key = 'eyebrows', overlays = { 'eyebrows' } },
+    { key = 'beard', overlays = { 'beard' } },
+    { key = 'chestHair', overlays = { 'chestHair' } },
+    { key = 'makeup', overlays = { 'makeUp', 'blush', 'lipstick' } },
+  },
+  surgeon = {
+    { key = 'nose', features = { 'noseWidth', 'nosePeakHigh', 'nosePeakSize', 'noseBoneHigh', 'nosePeakLowering', 'noseBoneTwist' } },
+    { key = 'eyebrows', features = { 'eyeBrownHigh', 'eyeBrownForward' } },
+    { key = 'cheeks', features = { 'cheeksBoneHigh', 'cheeksBoneWidth', 'cheeksWidth' } },
+    { key = 'eyes_mouth', features = { 'eyesOpening', 'lipsThickness' }, eyes = true },
+    { key = 'jaw', features = { 'jawBoneWidth', 'jawBoneBackSize' } },
+    { key = 'chin', features = { 'chinBoneLowering', 'chinBoneLenght', 'chinBoneSize', 'chinHole' } },
+    { key = 'neck', features = { 'neckThickness' } },
+  },
+}
+
 local WHIP_OVERLAY = { makeUp = 'makeup', moleAndFreckles = 'moles' }
 
 local function num(v, low, high, default)
@@ -92,6 +112,47 @@ function Look.fromWhip(w)
     end
   end
   return Look.clean(head)
+end
+
+local function overlaySame(a, b)
+  if a.opacity == 0 and b.opacity == 0 then return true end
+  return a.style == b.style and a.opacity == b.opacity and a.color == b.color and a.secondColor == b.secondColor
+end
+
+local function serviceSame(s, from, to)
+  for _, k in ipairs(s.hair or {}) do
+    if from.hair[k] ~= to.hair[k] then return false end
+  end
+  for _, k in ipairs(s.overlays or {}) do
+    if not overlaySame(from.headOverlays[k], to.headOverlays[k]) then return false end
+  end
+  for _, k in ipairs(s.features or {}) do
+    if from.faceFeatures[k] ~= to.faceFeatures[k] then return false end
+  end
+  return not s.eyes or from.eyeColor == to.eyeColor
+end
+
+function Look.changed(kind, from, to)
+  local out = {}
+  for _, s in ipairs(Look.SHOPS[kind] or {}) do
+    if not serviceSame(s, from, to) then out[#out + 1] = s.key end
+  end
+  return out
+end
+
+function Look.take(kind, from, to)
+  local out = Look.clean(from)
+  for _, s in ipairs(Look.SHOPS[kind] or {}) do
+    for _, k in ipairs(s.hair or {}) do out.hair[k] = to.hair[k] end
+    for _, k in ipairs(s.also or {}) do out.hair[k] = to.hair[k] end
+    for _, k in ipairs(s.overlays or {}) do
+      local o = to.headOverlays[k]
+      out.headOverlays[k] = { style = o.style, opacity = o.opacity, color = o.color, secondColor = o.secondColor }
+    end
+    for _, k in ipairs(s.features or {}) do out.faceFeatures[k] = to.faceFeatures[k] end
+    if s.eyes then out.eyeColor = to.eyeColor end
+  end
+  return out
 end
 
 function Look.merge(skin, head)

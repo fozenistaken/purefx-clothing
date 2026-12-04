@@ -1,4 +1,4 @@
-local KINDS = { 'piece', 'store', 'room', 'setting', 'sale' }
+local KINDS = { 'piece', 'store', 'room', 'setting', 'sale', 'barber', 'surgeon' }
 
 local function slotList(v)
   if type(v) ~= 'table' or #v > #Config.WornSlots then return false end
@@ -212,3 +212,5 @@ end
 function Live.stores(all) return places(Config.Stores, 'store', all == true) end
 
 function Live.rooms(all) return places(Config.Rooms, 'room', all == true) end
+
+function Live.shops(kind, all) return places(Config.Shops[kind].places, kind, all == true) end

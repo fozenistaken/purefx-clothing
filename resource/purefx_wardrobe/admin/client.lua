@@ -8,6 +8,7 @@ for _, name in ipairs({
   'getStatus', 'getLog', 'getSlots', 'getCategories', 'getSettings', 'setSetting', 'resetSetting',
   'getPiece', 'getChanges', 'getPrices', 'setPiece', 'setPieces', 'resetPiece', 'resetPieces', 'setPrice', 'setPrices', 'getSales', 'setSale',
   'getStores', 'setStore', 'removeStore', 'resetStore', 'getRooms', 'setRoom', 'removeRoom', 'resetRoom',
+  'getBarbers', 'setBarber', 'removeBarber', 'resetBarber', 'getSurgeons', 'setSurgeon', 'removeSurgeon', 'resetSurgeon', 'getShopServices',
   'getPlayers', 'getWorn', 'getClothes', 'give', 'take', 'takeOffAll',
 }) do CALLS[name] = true end
 

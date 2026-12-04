@@ -47,7 +47,7 @@
     box.replaceChildren(left, right);
   }
   A.screen('home', {
-    icon: 'pf-status', title: 'adm_home', kinds: ['piece', 'store', 'room', 'setting', 'sale', 'price'], items: () => [], id: x => x, cell: () => ({}),
+    icon: 'pf-status', title: 'adm_home', kinds: ['piece', 'store', 'room', 'barber', 'surgeon', 'setting', 'sale', 'price'], items: () => [], id: x => x, cell: () => ({}),
     free() { box = box || A.el('div', 'home'); return box; },
     built() { box = null; },
     async load() {

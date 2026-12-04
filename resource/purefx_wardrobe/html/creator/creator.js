@@ -27,8 +27,10 @@ const OVERLAYS = ['eyebrows', 'beard', 'chestHair', 'makeUp', 'blush', 'lipstick
 const PALETTE = { eyebrows: 'hair', beard: 'hair', chestHair: 'hair', makeUp: 'makeup', blush: 'makeup', lipstick: 'makeup' };
 const EYE_MAX = 31;
 const STEPS = ['parents', 'face', 'hair', 'details', 'identity'];
+const SHOP_STEPS = { barber: ['hair', 'details'], surgeon: ['face'] };
 
 let S = null, D = null, pics = null;
+let payWith = null;
 let step = 'parents', pair = 'shape', edit = 'mother', group = 'nose', overlay = 'eyebrows', hairTab = 'color', modal = null, cam = 'face', saving = false, problem = '';
 const hist = [], fut = [];
 const T = (k, ...a) => { let t = (D && D.texts && D.texts['creator_' + k]) || k; a.forEach(v => { t = t.replace('%s', v); }); return t; };
@@ -43,7 +45,7 @@ function send() {
 }
 let draftTimer = 0;
 function keep() {
-  if (D.exit) return;
+  if (!D.drafts) return;
   clearTimeout(draftTimer);
   draftTimer = setTimeout(() => post('creatorDraft', { head: S, step }), 800);
 }
@@ -60,7 +62,8 @@ function hairPic(h) {
 }
 const rgbOf = (pal, i) => (pal === 'makeup' ? D.choices.makeupRgb : D.choices.hairRgb)[i] || '#000';
 
-const head = () => `<div class="head"><h1>${esc(D.exit ? T('edit_title') : T('title'))}</h1><button class="chip" data-act="data">${icon('file')}XML · JSON</button></div>`;
+const head = () => D.shop ? `<div class="head"><h1>${esc(T('shop_' + D.shop.kind))}</h1></div>`
+  : `<div class="head"><h1>${esc(D.exit ? T('edit_title') : T('title'))}</h1><button class="chip" data-act="data">${icon('file')}XML · JSON</button></div>`;
 const track = (k, v, mid) => `<div class="track${mid ? ' mid' : ''}" data-k="${k}" data-v="${mid ? (v + 1) / 2 : v}"><i></i><em></em></div>`;
 const slider = (name, k, v, mid) => `<div class="slider"><b>${esc(name)}</b>${track(k, v, mid)}</div>`;
 const tone = (k, pal, on) => `<div class="tone">${(pal === 'makeup' ? D.choices.makeupRgb : D.choices.hairRgb).map((c, i) => `<button class="${i === on ? 'on' : ''}" style="background:${c}" data-act="${k}" data-i="${i}" aria-label="${i}"></button>`).join('')}</div>`;
@@ -75,8 +78,17 @@ function stepThumb(n) {
   if (n === 'details') return `<span class="thumbs"><i class="dotc" style="background:${rgbOf('hair', S.headOverlays.eyebrows.color)}"></i></span>`;
   return '';
 }
-const stepList = () => D.exit ? STEPS.slice(0, 4) : STEPS;
-const steps = () => `<div class="pills full steps"><i class="glide"></i>${stepList().map((n, i) => {
+const stepList = () => D.shop ? SHOP_STEPS[D.shop.kind] : D.exit ? STEPS.slice(0, 4) : STEPS;
+const overlayList = () => D.shop ? D.shop.services.flatMap(s => s.overlays || []) : OVERLAYS;
+const overlaySame = (a, b) => (!a.opacity && !b.opacity) || (a.style === b.style && a.opacity === b.opacity && a.color === b.color && a.secondColor === b.secondColor);
+function serviceChanged(s, a, b) {
+  for (const k of s.hair || []) if (k === 'style' ? (a.hair.coll || 'base') !== (b.hair.coll || 'base') || a.hair.li !== b.hair.li : a.hair[k] !== b.hair[k]) return true;
+  for (const k of s.overlays || []) if (!overlaySame(a.headOverlays[k], b.headOverlays[k])) return true;
+  for (const k of s.features || []) if (a.faceFeatures[k] !== b.faceFeatures[k]) return true;
+  return !!s.eyes && a.eyeColor !== b.eyeColor;
+}
+const ticket = () => D.shop.services.filter(s => serviceChanged(s, D.shop.from, S));
+const steps = () => stepList().length < 2 ? '' : `<div class="pills full steps"><i class="glide"></i>${stepList().map((n, i) => {
   const done = !D.exit && i < STEPS.indexOf(step);
   return `<button class="${n === step ? 'on' : ''}" data-act="step" data-i="${n}">${done ? stepThumb(n) : ''}${esc(T(n))}</button>`;
 }).join('')}</div>`;
@@ -127,7 +139,7 @@ const SCREEN = {
   },
   details() {
     return `${head()}${steps()}
-    <div class="chips">${OVERLAYS.map(k => `<button class="${k === overlay ? 'on' : ''}" data-act="overlay" data-i="${k}">${esc(T('o_' + k))}${k !== overlay && S.headOverlays[k].opacity > 0 ? '<i class="dot"></i>' : ''}</button>`).join('')}</div>
+    <div class="chips">${overlayList().map(k => `<button class="${k === overlay ? 'on' : ''}" data-act="overlay" data-i="${k}">${esc(T('o_' + k))}${k !== overlay && S.headOverlays[k].opacity > 0 ? '<i class="dot"></i>' : ''}</button>`).join('')}</div>
     ${overlayEditor(overlay)}
     <div class="grow"></div>
     ${nav()}`;
@@ -148,7 +160,14 @@ const SCREEN = {
       <button class="btn pri hold${saving ? ' off' : ''}" data-act="save"><i></i>${icon('check')}<span>${esc(T('hold'))}</span></button></div>`;
   },
 };
-const exitFoot = () => `<div class="foot">${problem ? `<span class="why">${esc(problem)}</span>` : '<div class="grow"></div>'}<button class="btn" data-act="exit">${icon('close')}${esc(T('cancel'))}</button><button class="btn pri hold${saving ? ' off' : ''}" data-act="save"><i></i>${icon('check')}<span>${esc(T('hold_save'))}</span></button></div>`;
+function shopFoot() {
+  const list = ticket(), total = list.reduce((n, s) => n + s.price, 0), pay = D.shop.pay;
+  const label = !list.length ? T('nothing') : total > 0 ? T('hold_pay', total) : T('hold_save');
+  return `${list.length ? `<div class="chg">${list.map(s => `<div><b>${esc(T(`svc_${D.shop.kind}_${s.key}`))}</b><span>${esc(T('price', s.price))}</span></div>`).join('')}</div>` : ''}
+    ${list.length && total > 0 && pay.length > 1 ? pills('pay', pay.map(a => [a, esc(T(a))]), payWith, 'small') : ''}
+    <div class="foot">${problem ? `<span class="why">${esc(problem)}</span>` : '<div class="grow"></div>'}<button class="btn" data-act="exit">${icon('close')}${esc(T('cancel'))}</button><button class="btn pri hold${saving || !list.length ? ' off' : ''}" data-act="save"><i></i>${icon('check')}<span>${esc(label)}</span></button></div>`;
+}
+const exitFoot = () => D.shop ? shopFoot() : `<div class="foot">${problem ? `<span class="why">${esc(problem)}</span>` : '<div class="grow"></div>'}<button class="btn" data-act="exit">${icon('close')}${esc(T('cancel'))}</button><button class="btn pri hold${saving ? ' off' : ''}" data-act="save"><i></i>${icon('check')}<span>${esc(T('hold_save'))}</span></button></div>`;
 
 const tools = () => `<div class="tools"><button class="ib dark" data-act="undo"${hist.length ? '' : ' disabled'} aria-label="Undo">${icon('undo')}</button><button class="ib dark" data-act="redo"${fut.length ? '' : ' disabled'} aria-label="Redo">${icon('redo')}</button>${D.exit ? '' : `<button class="ib dark" data-act="random" aria-label="Random">${icon('random')}</button>`}${pills('cam', [['face', icon('face')], ['full', icon('body')]], cam, 'dark ic')}<span class="turnhint">${icon('drag')}${esc(T('drag'))}</span></div>`;
 
@@ -206,6 +225,7 @@ ui.addEventListener('click', e => {
     case 'undo': undo(); break;
     case 'redo': redo(); break;
     case 'random': random(); break;
+    case 'pay': payWith = i; render(); break;
     case 'cam': cam = i; post('cam', { preset: i, tx: .71 }); render(); break;
     case 'exit': post('creatorExit'); break;
     case 'data': modal = { mode: 'export', fmt: 'json', text: '', found: null }; render(); break;
@@ -248,9 +268,9 @@ ui.addEventListener('pointerdown', e => {
 async function save() {
   clearTimeout(draftTimer);
   saving = true; render();
-  const r = await post('creatorSave', { head: S });
+  const r = await post('creatorSave', { head: S, pay: payWith });
   saving = false;
-  if (!r.ok) { problem = T(r.why === 'done' ? 'not_now' : 'failed'); render(); }
+  if (!r.ok) { problem = T(r.why === 'done' ? 'not_now' : r.why === 'money' || r.why === 'far' ? r.why : 'failed'); render(); }
 }
 
 let drag = null;
@@ -384,7 +404,9 @@ window.addEventListener('message', async e => {
   if (d.pfxCreator === 'open') {
     D = d.data; S = JSON.parse(JSON.stringify(D.head)); S.hair.coll = S.hair.coll || 'base';
     last = snap(); hist.length = 0; fut.length = 0;
-    step = D.exit ? 'face' : (STEPS.includes(D.step) ? D.step : 'parents'); pair = 'shape'; edit = 'mother'; group = 'nose'; overlay = 'eyebrows'; hairTab = 'color'; modal = null; cam = 'face'; problem = ''; saving = false;
+    const list = stepList();
+    step = list.includes(D.step) ? D.step : D.exit ? list[D.shop ? 0 : 1] : 'parents';
+    payWith = D.shop ? D.shop.pay[0] : null; pair = 'shape'; edit = 'mother'; group = 'nose'; overlay = 'eyebrows'; hairTab = 'color'; modal = null; cam = 'face'; problem = ''; saving = false;
     document.documentElement.lang = D.lang || 'en';
     await loadPics();
     document.body.classList.add('on');
