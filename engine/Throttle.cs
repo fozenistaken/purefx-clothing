@@ -60,6 +60,7 @@ namespace ArmFit
         {
             double busy = sw.Elapsed.TotalMilliseconds;
             if (Load < 1) Thread.Sleep((int)Math.Min(5000, busy * (1 - Load) / Load));
+            Pause.Point();
             sw.Restart();
         }
     }

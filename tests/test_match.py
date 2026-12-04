@@ -1,13 +1,14 @@
 import hashlib
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from enginetest import local_config, main, read_json, run_engine, write_json
+from enginetest import engine_exe, local_config, main, read_json, run_engine, write_json
 
 HELP = ("local test: needs tests/fit.local.json with gta, gameBuild, pack, poses, posesCalm, forced, tops (three top keys, "
         "the second one is refitted)")
@@ -148,6 +149,7 @@ class Refit(unittest.TestCase):
 
         first, models, _ = make("gloves1", all_items[:3])
         self.assertEqual(len(first), 3)
+        self.killed_gloves_continue(cfg, tmp, data, shirts, all_items[:3], locked, env)
         locked.write_bytes((tmp / "gloves1" / "layout.json").read_bytes())
         more, more_models, _ = make("gloves2", all_items[::-1])
         self.assertEqual({k: more[k] for k in first}, first)
@@ -160,6 +162,27 @@ class Refit(unittest.TestCase):
 
         self.handless(cfg, tmp, data, tmp / "gloves2" / "purefx_shirts")
         self.own_list(cfg, tmp, data, tmp / "gloves2")
+
+    def killed_gloves_continue(self, cfg, tmp, data, shirts, items, locked, env):
+        cut, pause = tmp / "cut", tmp / "pause"
+        args = ["glovelayer", cfg["gta"], write_json(cut / "list.json", {"items": items}), data / "tex_m" / "template.ymt", shirts, cut / "purefx_shirts", cut / "map.json", "--layout", locked]
+        p = subprocess.Popen([str(engine_exe()), *map(str, args)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf8", env={**env, "ARMFIT_PAUSE": str(pause)})
+        for line in p.stdout:
+            if line.startswith("design 1:"):
+                pause.touch()
+            if line.strip() == "paused":
+                break
+        p.kill(); p.wait(); p.stdout.close(); pause.unlink()
+        built = {f: f.stat().st_birthtime_ns for f in (tmp / "cut" / "purefx_shirts.work").rglob("*^decl_*")}
+        self.assertTrue(built)
+        r = run_engine(*args, env=env)
+        self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
+        self.assertEqual(stream_files(cut / "purefx_shirts"), stream_files(tmp / "gloves1" / "purefx_shirts"))
+        self.assertEqual(read_json(cut / "map.json"), read_json(tmp / "gloves1" / "map.json"))
+        moved = {cut / "purefx_shirts" / f.relative_to(cut / "purefx_shirts.work"): t for f, t in built.items()}
+        self.assertEqual({f: f.stat().st_birthtime_ns for f in moved}, moved)
+        r = run_engine(*args, env=env)
+        self.assertIn("is up to date", r.stdout)
 
     def gloves_female(self, cfg, tmp, data, shirts):
         env = {**os.environ, "ARMFIT_ROCK": str(data / "rock"), "ARMFIT_PARTS": str(data / "parts"), "ARMFIT_POSES_CALM": cfg["poses"], "GLOVE_ARMS": ""}

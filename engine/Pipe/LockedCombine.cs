@@ -136,18 +136,19 @@ namespace ArmFit.Pipe
             return XmlMeta.GetData(doc, MetaFormat.RSC, "");
         }
 
-        public void WriteEmpty(string ped, string name, string stream)
+        public void WriteEmpty(string ped, string name, string stream, bool keep)
         {
             foreach (var (prefix, list) in slots[(ped, name)])
                 for (int i = 0; i < list.Count; i++)
-                    if (list[i] == null) EmptyFiles(Path.Combine(stream, $"{ped}{(prefix.StartsWith("p_") ? "_p" : "")}_{name}^{prefix}"), prefix, i);
+                    if (list[i] == null) EmptyFiles(Path.Combine(stream, $"{ped}{(prefix.StartsWith("p_") ? "_p" : "")}_{name}^{prefix}"), prefix, i, keep);
         }
 
-        internal static void EmptyFiles(string stem, string prefix, int index)
+        internal static void EmptyFiles(string stem, string prefix, int index, bool keep = false)
         {
             bool prop = prefix.StartsWith("p_");
-            SafeFile.WriteAllBytes($"{stem}_{index:000}{(prop ? "" : "_u")}.ydd", EmptyModel.Ydd($"{prefix}_{index:000}"));
-            SafeFile.WriteAllBytes($"{stem}_diff_{index:000}_a{(prop ? "" : "_uni")}.ytd", EmptyModel.Ytd());
+            string ydd = $"{stem}_{index:000}{(prop ? "" : "_u")}.ydd", ytd = $"{stem}_diff_{index:000}_a{(prop ? "" : "_uni")}.ytd";
+            if (!(keep && File.Exists(ydd))) SafeFile.WriteAllBytes(ydd, EmptyModel.Ydd($"{prefix}_{index:000}"));
+            if (!(keep && File.Exists(ytd))) SafeFile.WriteAllBytes(ytd, EmptyModel.Ytd());
         }
     }
 

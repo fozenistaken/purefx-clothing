@@ -122,6 +122,7 @@ namespace ArmFit.Pipe
             Prog.Plan("assets", 1); Prog.Plan("top", n); Prog.Plan("layer", 2 * n); Prog.Plan("seen", 9 * n); Prog.Plan("layer2", 2 * n);
             Prog.Plan("cut", 2 * n); Prog.Plan("merge", 2 * n); Prog.Plan("rockcut", 2 * n); Prog.Plan("score", Cands.Values.Sum(c => c.Length) * n);
             Prog.Plan("export", 2 * n + 5 + n / 2);
+            if (C.ArmCheck != null) Prog.Plan("arm", 8 * n);
             Log($"run: {keys.Count} tops, work {W}, out {C.Out}, load {Throttle.Load:P0} ({Throttle.Workers} of {Throttle.Cores} cores)");
             Prog.Stage("assets"); Prog.Start("assets"); Assets(); Prog.Done("assets"); Log($"assets done ({sw.Elapsed:mm\\:ss})");
             Directory.CreateDirectory(C.Out);
@@ -137,7 +138,7 @@ namespace ArmFit.Pipe
             Prog.Stage("fit"); keys = Fit(keys); Log($"fit done ({sw.Elapsed:mm\\:ss})");
             if (!Body.Women) { VTorsos(keys); Log("button-up V torsos done"); }
             Prog.Stage("torso"); var picks = Torso(keys); Log($"torso done ({sw.Elapsed:mm\\:ss})");
-            var arms = Arms(allTops, picks); Log($"arm check done ({sw.Elapsed:mm\\:ss})");
+            Prog.Stage("arms"); var arms = Arms(allTops, picks); Prog.Finish("arm"); Log($"arm check done ({sw.Elapsed:mm\\:ss})");
             if (Only != null) keys = WithEarlierTops(all, keys, picks, arms);
             SaveState(picks, arms);
             Prog.Stage("export"); Export(keys, picks, arms); Prog.Stage("done"); Log($"export done ({sw.Elapsed:mm\\:ss})");
@@ -253,7 +254,13 @@ namespace ArmFit.Pipe
             using var p = new Process { StartInfo = psi };
             var outp = new System.Text.StringBuilder(); var errp = new System.Text.StringBuilder();
             if (kind != null) Prog.Start(kind);
-            p.OutputDataReceived += (_, e) => { if (e.Data == null) return; lock (outp) outp.AppendLine(e.Data); if (kind != null && e.Data.Length > 2 && e.Data[0] == G && e.Data[1] == ':') Prog.Done(kind); };
+            p.OutputDataReceived += (_, e) =>
+            {
+                if (e.Data == null) return;
+                lock (outp) outp.AppendLine(e.Data);
+                if (e.Data is "paused" or "resumed") Console.WriteLine(e.Data);
+                if (kind != null && e.Data.Length > 2 && e.Data[0] == G && e.Data[1] == ':') Prog.Done(kind);
+            };
             p.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (errp) errp.AppendLine(e.Data); };
             p.Start(); p.BeginOutputReadLine(); p.BeginErrorReadLine(); p.WaitForExit();
             if (kind != null) Prog.Stop(kind);
@@ -937,7 +944,7 @@ namespace ArmFit.Pipe
                     cur[k] = e.TryGetProperty("current", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
                 }
             }
-            Prog.Plan("arm", cur.Count * 8);
+            Prog.Replan("arm", cur.Count * 8);
             var ks = cur.Keys.ToList(); if (ks.Count == 0) return res;
             var arm15 = MeshBin.Load(A("arm15.bin")); var hfu = MeshBin.Load(A("torso_hfu.bin"));
             foreach (var k in ks)
@@ -1009,6 +1016,7 @@ namespace ArmFit.Pipe
                     try { SelfP($"armscore_{name.Replace(':', '_')}", group.bin == null ? null : new Dictionary<string, string> { ["ARMFIT_BODY"] = group.bin }, "arm", "blobscore", G.ToString(), poses, kj, dir, perTop ? c : "file:" + CandFile(c), sf); }
                     catch (Exception e) { Flag("*", "arms", $"scoring arm {c} failed, left out: {e.Message}", skipped: false); return list; }
                 }
+                else Prog.Skip("arm", keysHere.Count);
                 foreach (var line in File.ReadLines(sf))
                 {
                     using var d = JsonDocument.Parse(line); double hole = 0, poke = 0, edge = 0;

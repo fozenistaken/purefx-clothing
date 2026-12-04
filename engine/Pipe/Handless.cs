@@ -99,18 +99,34 @@ namespace ArmFit.Pipe
                 Directory.CreateDirectory(Path.GetDirectoryName(listFile));
                 SafeFile.WriteAllText(listFile, HandlessArms.List(game, who, match, glovesMap, library, folders.Where(Directory.Exists), cut).ToJsonString(Detect.Json));
             }
-            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(listFile));
-            var outDir = args[4]; var stream = Path.Combine(outDir, "stream");
-            if (Directory.Exists(outDir)) Directory.Delete(outDir, true);
+            var listText = File.ReadAllText(listFile);
+            using var doc = System.Text.Json.JsonDocument.Parse(listText);
+            var final = args[4]; string outDir = final.TrimEnd('\\', '/') + ".work", jdir = final.TrimEnd('\\', '/') + ".resume";
+            var jkey = Journal.Key(string.Join("\n", args.Concat(new[] { into, layout, match, glovesMap, library, who.ToString(), listText }).Concat(folders)),
+                folders.Concat(new[] { into, layout, match, glovesMap, library, args[3], Path.Combine(args[1], "GTA5.exe"), Path.Combine(args[1], "update", "update.rpf") }));
+            var j = Journal.Open(jdir, jkey, outDir, final);
+            if (j.Passed("swapped"))
+            {
+                var beside0 = Path.GetDirectoryName(Path.GetFullPath(final).TrimEnd('\\', '/'));
+                if (into == null || File.Exists(Path.Combine(beside0, "list.json"))) { Console.WriteLine($"handless: {final} is up to date"); return 0; }
+                j.Close(); j = Journal.Open(jdir, jkey, outDir, final);
+            }
+            var stream = Path.Combine(outDir, "stream");
             Directory.CreateDirectory(stream);
+            var made = j.Done("arm");
             var arms = doc.RootElement.EnumerateArray().ToList(); FitSlots slots = null; var packed = new Dictionary<FitSlots.Spot, YmtPiece>(); var colls = new Dictionary<string, Collection>(StringComparer.OrdinalIgnoreCase);
             var spots = new List<FitSlots.Spot>();
             if (into != null)
             {
-                foreach (var f in Directory.EnumerateFiles(into, "*", SearchOption.AllDirectories)) { var t = Path.Combine(outDir, Path.GetRelativePath(into, f)); Directory.CreateDirectory(Path.GetDirectoryName(t)); SafeFile.Copy(f, t); }
+                foreach (var f in Directory.EnumerateFiles(into, "*", SearchOption.AllDirectories))
+                {
+                    var t = Path.Combine(outDir, Path.GetRelativePath(into, f));
+                    if (j.Resumed && File.Exists(t) && !f.EndsWith(".ymt", StringComparison.OrdinalIgnoreCase)) continue;
+                    Directory.CreateDirectory(Path.GetDirectoryName(t)); SafeFile.Copy(f, t, true);
+                }
                 colls = Packs.Read(new[] { outDir }, (_, _) => { }).SelectMany(r => r.Collections).Where(c => c.Ymt != null && c.Ped == ped).ToDictionary(c => c.Name, StringComparer.OrdinalIgnoreCase);
                 if (colls.Values.FirstOrDefault(c => c.Drawables.GetValueOrDefault("uppr") > 0) is { } full) return Views.Missing($"{full.Name} already holds arms: give the shirt resource without them");
-                slots = new FitSlots(Layout.Load(layout), who, "handless", 3, Path.GetFileName(outDir.TrimEnd('\\', '/')), _ => throw new Exception("the shirt collections have no room for another arm"), 255, colls.Keys);
+                slots = new FitSlots(Layout.Load(layout), who, "handless", 3, Path.GetFileName(final.TrimEnd('\\', '/')), _ => throw new Exception("the shirt collections have no room for another arm"), 255, colls.Keys);
                 if (slots.Names.FirstOrDefault(n => slots.Size(n) > 0 && !colls.ContainsKey(n)) is string lost) return Views.Missing($"the shirt resource has no collection {lost}, which holds arms of the last export");
                 var ids = arms.Select(e => ArmId(e, who)).ToList();
                 var known = slots.Known(ids);
@@ -127,36 +143,56 @@ namespace ArmFit.Pipe
                     string coll = e.GetProperty("coll").GetString(); int li = e.GetProperty("li").GetInt32();
                     if (slots == null && (counts.Count == 0 || counts[^1].Count == 255)) counts.Add(new());
                     string kcoll = slots != null ? spots[n].Coll : $"kithl_{who}{counts.Count}", full = $"{ped}_{kcoll}"; int idx = slots != null ? spots[n].Index : counts[^1].Count;
-                    string src; var texs = new List<(string letterRace, byte[] bytes)>();
-                    if (!e.TryGetProperty("ydd", out _))
+                    Pause.Point();
+                    var id = $"{n}|{coll}|{li}|{kcoll}|{idx}";
+                    string race; List<string> letters; int dropped, kept;
+                    if (made.TryGetValue(id, out var was))
                     {
-                        var baseF = HandlessArms.Folder(game, ped, coll) ?? throw new Exception($"the game has no arms {coll}");
-                        var files = game.Files(baseF).ToList();
-                        var f = files.FirstOrDefault(x => x.Equals($"uppr_{li:000}_r.ydd", StringComparison.OrdinalIgnoreCase)) ?? files.FirstOrDefault(x => x.Equals($"uppr_{li:000}_u.ydd", StringComparison.OrdinalIgnoreCase));
-                        if (f == null) { Console.WriteLine($"game arm {li}: no model, left out ({string.Join(", ", files.Where(x => x.StartsWith($"uppr_{li:000}", StringComparison.OrdinalIgnoreCase) || x.StartsWith($"uppr_diff_{li:000}", StringComparison.OrdinalIgnoreCase)).Take(6))})"); continue; }
-                        var (d, en) = game.Load(baseF, f); src = Path.Combine(tmp, $"{n}_r.ydd");
-                        SafeFile.WriteAllBytes(src, en is RpfResourceFileEntry re ? ResourceBuilder.AddResourceHeader(re, ResourceBuilder.Compress(d)) : d);
-                        var rx = new System.Text.RegularExpressions.Regex($@"^uppr_diff_{li:000}_([a-z]_\w+)\.ytd$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-                        foreach (var t in files.Where(x => rx.IsMatch(x)))
-                        {
-                            var (td, te) = game.Load(baseF, t);
-                            texs.Add((rx.Match(t).Groups[1].Value.ToLowerInvariant(), te is RpfResourceFileEntry rt ? ResourceBuilder.AddResourceHeader(rt, ResourceBuilder.Compress(td)) : td));
-                        }
+                        if (was.N[2] == 1) { Console.WriteLine(was.Text[0]); continue; }
+                        race = was.Text[0]; letters = was.Text.Skip(1).ToList(); dropped = (int)was.N[0]; kept = (int)was.N[1];
                     }
                     else
                     {
-                        src = e.GetProperty("ydd").GetString();
-                        foreach (var t in e.GetProperty("ytds").EnumerateArray().Select(x => x.GetString()))
+                        string src; var texs = new List<(string letterRace, byte[] bytes)>();
+                        if (!e.TryGetProperty("ydd", out _))
                         {
-                            var m = System.Text.RegularExpressions.Regex.Match(Path.GetFileName(t), @"_diff_\d{3}_([a-z]_\w+)\.ytd$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-                            if (m.Success) texs.Add((m.Groups[1].Value.ToLowerInvariant(), File.ReadAllBytes(t)));
+                            var baseF = HandlessArms.Folder(game, ped, coll) ?? throw new Exception($"the game has no arms {coll}");
+                            var files = game.Files(baseF).ToList();
+                            var f = files.FirstOrDefault(x => x.Equals($"uppr_{li:000}_r.ydd", StringComparison.OrdinalIgnoreCase)) ?? files.FirstOrDefault(x => x.Equals($"uppr_{li:000}_u.ydd", StringComparison.OrdinalIgnoreCase));
+                            if (f == null)
+                            {
+                                var note = $"game arm {li}: no model, left out ({string.Join(", ", files.Where(x => x.StartsWith($"uppr_{li:000}", StringComparison.OrdinalIgnoreCase) || x.StartsWith($"uppr_diff_{li:000}", StringComparison.OrdinalIgnoreCase)).Take(6))})";
+                                j.Record("arm", new Journal.Entry { Id = id, N = new long[] { 0, 0, 1 }, Text = new[] { note } });
+                                Console.WriteLine(note); continue;
+                            }
+                            var (d, en) = game.Load(baseF, f); src = Path.Combine(tmp, $"{n}_r.ydd");
+                            SafeFile.WriteAllBytes(src, en is RpfResourceFileEntry re ? ResourceBuilder.AddResourceHeader(re, ResourceBuilder.Compress(d)) : d);
+                            var rx = new System.Text.RegularExpressions.Regex($@"^uppr_diff_{li:000}_([a-z]_\w+)\.ytd$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                            foreach (var t in files.Where(x => rx.IsMatch(x)))
+                            {
+                                var (td, te) = game.Load(baseF, t);
+                                texs.Add((rx.Match(t).Groups[1].Value.ToLowerInvariant(), te is RpfResourceFileEntry rt ? ResourceBuilder.AddResourceHeader(rt, ResourceBuilder.Compress(td)) : td));
+                            }
                         }
+                        else
+                        {
+                            src = e.GetProperty("ydd").GetString();
+                            foreach (var t in e.GetProperty("ytds").EnumerateArray().Select(x => x.GetString()))
+                            {
+                                var m = System.Text.RegularExpressions.Regex.Match(Path.GetFileName(t), @"_diff_\d{3}_([a-z]_\w+)\.ytd$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                                if (m.Success) texs.Add((m.Groups[1].Value.ToLowerInvariant(), File.ReadAllBytes(t)));
+                            }
+                        }
+                        race = Path.GetFileNameWithoutExtension(src).EndsWith("_u", StringComparison.OrdinalIgnoreCase) ? "u" : "r";
+                        var written = new List<string> { Path.Combine(stream, $"{full}^uppr_{idx:000}_{race}.ydd") };
+                        (dropped, kept) = Make(src, written[0], cut);
+                        foreach (var (lr, bytes) in texs) { written.Add(Path.Combine(stream, $"{full}^uppr_diff_{idx:000}_{lr}.ytd")); SafeFile.WriteAllBytes(written[^1], bytes); }
+                        letters = texs.Select(x => x.letterRace).ToList();
+                        foreach (var w in written) Journal.Durable(w);
+                        j.Record("arm", new Journal.Entry { Id = id, N = new long[] { dropped, kept, 0 }, Text = letters.Prepend(race).ToArray() });
                     }
-                    var race = Path.GetFileNameWithoutExtension(src).EndsWith("_u", StringComparison.OrdinalIgnoreCase) ? "u" : "r";
-                    var (dropped, kept) = Make(src, Path.Combine(stream, $"{full}^uppr_{idx:000}_{race}.ydd"), cut);
-                    foreach (var (lr, bytes) in texs) SafeFile.WriteAllBytes(Path.Combine(stream, $"{full}^uppr_diff_{idx:000}_{lr}.ytd"), bytes);
-                    if (slots != null) packed[spots[n]] = new YmtPiece("uppr", race[0], texs.OrderBy(x => x.letterRace, StringComparer.Ordinal).GroupBy(x => x.letterRace[0]).Select(g => g.First().letterRace[2..]).DefaultIfEmpty("uni").ToList());
-                    else counts[^1].Add(Math.Max(1, texs.Select(x => x.letterRace[0]).Distinct().Count()));
+                    if (slots != null) packed[spots[n]] = new YmtPiece("uppr", race[0], letters.OrderBy(x => x, StringComparer.Ordinal).GroupBy(x => x[0]).Select(g => g.First()[2..]).DefaultIfEmpty("uni").ToList());
+                    else counts[^1].Add(Math.Max(1, letters.Select(x => x[0]).Distinct().Count()));
                     map.Add(new() { ["coll"] = coll, ["li"] = li, ["kcoll"] = kcoll, ["ki"] = idx, ["dropped"] = dropped, ["kept"] = kept });
                 }
             }
@@ -176,7 +212,8 @@ namespace ArmFit.Pipe
                 SafeFile.WriteAllText(Path.Combine(beside, "list.json"), System.Text.Json.JsonSerializer.Serialize(map));
                 var fit = new FitPart(); fit.Take(slots.Part());
                 new Layout { Fit = fit }.Save(Path.Combine(beside, "layout.json"));
-                Console.WriteLine($"handless: {map.Count} arms in {Path.GetFileName(outDir)}");
+                j.Swap(outDir, final);
+                Console.WriteLine($"handless: {map.Count} arms in {Path.GetFileName(final)}");
                 return 0;
             }
             var metas = new List<string>();
@@ -189,6 +226,7 @@ namespace ArmFit.Pipe
             }
             SafeFile.WriteAllText(Path.Combine(outDir, "fxmanifest.lua"), "fx_version 'cerulean'\ngame 'gta5'\nfiles {\n" + string.Concat(metas.Select(m => $"  '{m}',\n")) + "}\n" + string.Concat(metas.Select(m => $"data_file 'SHOP_PED_APPAREL_META_FILE' '{m}'\n")));
             SafeFile.WriteAllText(Path.Combine(outDir, "list.json"), System.Text.Json.JsonSerializer.Serialize(map));
+            j.Swap(outDir, final);
             Console.WriteLine($"handless pack: {map.Count} arms in {counts.Count} collection(s)");
             return 0;
         }
