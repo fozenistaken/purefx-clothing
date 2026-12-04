@@ -95,6 +95,8 @@ namespace ArmFit.Pipe
         public bool[] ArmTri;      // body triangles on the arms and hands (kept below the low cut)
         public bool Body, Cutout, Decal;
         public bool UsesVariant;   // the colour texture goes here (changes per colour)
+        public bool Palette;       // hair: the colour texture holds masks (green = shade, red = highlight) that the game
+                                   // looks up in the player's hair colour palette, so it is not drawn as it is
         public float MeanLum = 1;   // average brightness of the shorts' cloth texture
         public float ClothAbove = float.MaxValue;   // body part drawn as dark grey cloth above this height (the mannequin's shorts)
         public float[] InsetW;     // per vertex share of the body shrink (null = all; the face gets none: shrinking it wrecks the lips and eyelids)
@@ -127,11 +129,19 @@ namespace ArmFit.Pipe
     public static class Studio
     {
         static readonly bool NoAo = Environment.GetEnvironmentVariable("ARMFIT_NOAO") == "1";
-        static readonly uint HDiffuse = JenkHash.GenHash("diffusesampler"), HBump = JenkHash.GenHash("bumpsampler");
+        static readonly uint HDiffuse = JenkHash.GenHash("diffusesampler"), HBump = JenkHash.GenHash("bumpsampler"), HDiffPal = JenkHash.GenHash("texturesamplerdiffpal");
+        // the hair colour the pictures show (linear): the darkest and the lightest shade of a natural mid brown
+        static readonly Vector3 HairDark = new(0.006f, 0.004f, 0.003f), HairLight = new(0.17f, 0.10f, 0.06f);
         static readonly HashSet<uint> CutoutShaders = new[]
         {
             "ped_alpha.sps", "ped_cutout.sps", "ped_decal.sps", "ped_decal_decoration.sps", "ped_decal_nodiff.sps", "ped_decal_expensive.sps",
             "ped_hair_cutout_alpha.sps", "ped_hair_spiked.sps", "ped_fur.sps", "ped_default_cutout.sps", "ped_wrinkle_cutout.sps", "ped_cloth_enveff.sps",
+        }.Select(JenkHash.GenHash).ToHashSet();
+        // the game's hair shaders: they take the hair colour from the palette whether or not a file lists its sampler
+        static readonly HashSet<uint> HairShaders = new[]
+        {
+            "ped_hair_cutout_alpha.sps", "ped_hair_spiked.sps", "ped_hair_spiked_enveff.sps", "ped_hair_spiked_mask.sps",
+            "ped_hair_spiked_noalpha.sps", "ped_hair_cutout_alpha_cloth.sps", "ped_hair_cutout_alpha_expensive.sps", "ped_hair_spiked_expensive.sps",
         }.Select(JenkHash.GenHash).ToHashSet();
         static readonly HashSet<uint> DecalShaders = new[] { "ped_decal.sps", "ped_decal_decoration.sps", "ped_decal_nodiff.sps", "ped_decal_expensive.sps" }.Select(JenkHash.GenHash).ToHashSet();
 
@@ -163,6 +173,7 @@ namespace ArmFit.Pipe
             foreach (var d in y.Drawables ?? Array.Empty<Drawable>())
             {
                 var embedded = d?.ShaderGroup?.TextureDictionary;
+                var colourOf = new List<(Geo geo, uint tex)>();   // each geometry's colour texture (0 = the colour's ytd)
                 foreach (var model in d?.DrawableModels?.High ?? Array.Empty<DrawableModel>())
                 foreach (var g in model?.Geometries ?? Array.Empty<DrawableGeometry>())
                 {
@@ -173,27 +184,34 @@ namespace ArmFit.Pipe
                     geo.Body = body;
                     if (!body)
                     {
-                        Tex own = null;
+                        Tex own = null; uint ownName = 0;
                         var ps = g.Shader?.ParametersList;
                         if (ps?.Parameters != null)
                             for (int i = 0; i < ps.Parameters.Length; i++)
                             {
                                 uint h = (uint)ps.Hashes[i];
+                                if (h == HDiffPal) geo.Palette = true;
                                 if ((h != HDiffuse && h != HBump) || ps.Parameters[i].Data is not TextureBase tb) continue;
                                 // the colour texture slot ("..._diff_...") always takes the colour's ytd in game, even when
                                 // the drawable carries its own copy (often a checker placeholder); other textures are its own
                                 if (h == HDiffuse && variant != null && (tb.Name ?? "").Contains("_diff_", StringComparison.OrdinalIgnoreCase)) continue;
                                 var tx = tb as Texture ?? embedded?.Lookup(tb.NameHash);
                                 if (tx?.Data?.FullData == null) continue;
-                                if (h == HDiffuse) own = Tex.From(tx); else if (geo.Tan != null) geo.Bump = Tex.From(tx);
+                                if (h == HDiffuse) { own = Tex.From(tx); ownName = tb.NameHash; } else if (geo.Tan != null) geo.Bump = Tex.From(tx);
                             }
                         geo.Diffuse = own ?? variant; geo.UsesVariant = own == null;
                         uint fh = g.Shader?.FileName.Hash ?? 0;
+                        if (HairShaders.Contains(fh)) geo.Palette = true;
+                        colourOf.Add((geo, ownName));
                         geo.Decal = DecalShaders.Contains(fh);
                         geo.Cutout = geo.Diffuse != null && geo.Diffuse.HasAlpha && CutoutShaders.Contains(fh);
                     }
                     list.Add(geo);
                 }
+                // a geometry with another shader that uses the same colour texture as hair (a pack's scalp layer) draws
+                // the same masks
+                var masks = colourOf.Where(c => c.geo.Palette && c.tex != 0).Select(c => c.tex).ToHashSet();
+                foreach (var (geo, tex) in colourOf) if (masks.Contains(tex)) geo.Palette = true;
             }
             return list;
         }
@@ -511,8 +529,17 @@ namespace ArmFit.Pipe
                     else
                     {
                         float uu = w0 * g.UV[a * 2] + w1 * g.UV[b * 2] + w2 * g.UV[c * 2], vv = w0 * g.UV[a * 2 + 1] + w1 * g.UV[b * 2 + 1] + w2 * g.UV[c * 2 + 1];
-                        var tx = g.Diffuse?.Sample(uu, vv) ?? new Vector4(0.5f, 0.5f, 0.5f, 1);
-                        alb = new Vector3(tx.X, tx.Y, tx.Z);
+                        if (g.Palette && g.Diffuse != null)
+                        {
+                            var mask = g.Diffuse.SampleRaw(uu, vv);
+                            alb = Vector3.Lerp(HairDark, HairLight, mask.Y);
+                            alb = Vector3.Lerp(alb, HairLight, mask.X * 0.3f);
+                        }
+                        else
+                        {
+                            var tx = g.Diffuse?.Sample(uu, vv) ?? new Vector4(0.5f, 0.5f, 0.5f, 1);
+                            alb = new Vector3(tx.X, tx.Y, tx.Z);
+                        }
                         if (g.Bump != null && g.PT != null && n.LengthSquared() > 1e-8f)
                         {
                             // tangent-space normal map
