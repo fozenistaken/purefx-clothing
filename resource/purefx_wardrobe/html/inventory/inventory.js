@@ -43,7 +43,31 @@ const key = a => a.i + ':' + a.s;
 const cloth = a => S.list[key(a)] || null;
 const itemAt = a => { if (a.i === 'w') { const p = S.worn[a.s]; return p ? { n: '#worn', l: p.label, desc: p.desc, img: p.img, c: 1, w: 0, p: 1 } : null; } const v = inv(a.i); return v && v.items[a.s] || null; };
 const setAt = (a, v) => { const o = inv(a.i); if (!o) return; if (v) o.items[a.s] = v; else delete o.items[a.s]; };
-const nameOf = (a, v) => { const p = cloth(a); return p ? p.label : v.l; };
+// A clothing piece outside the pockets list (another container, the ground, a slot the list has not caught up with):
+// its picture and name come from its own data, asked of Lua once per piece and kept.
+const pics = new Map(), wantPics = new Set();
+let askingPics = false;
+function picOf(v) {
+  const text = v && (v.m || v.k);
+  if (typeof text !== 'string' || !text.includes('"coll"')) return null;
+  if (pics.has(text)) return pics.get(text);
+  wantPics.add(text);
+  if (!askingPics) queueMicrotask(askPics);
+  return null;
+}
+async function askPics() {
+  if (askingPics || !wantPics.size) return;
+  askingPics = true;
+  const list = [...wantPics].slice(0, 60);
+  for (const t of list) wantPics.delete(t);
+  const r = await lua('packPics', { list });
+  const got = Array.isArray(r.pics) ? r.pics : [];
+  list.forEach((t, i) => pics.set(t, got[i] && typeof got[i] === 'object' ? got[i] : null));
+  askingPics = false;
+  if (S.open && S.me) draw();
+  if (wantPics.size) askPics();
+}
+const nameOf = (a, v) => { const p = cloth(a); if (p) return p.label; const q = picOf(v); return q && q.label || v.l; };
 const stacks = (a, b) => a.s && b.s && a.n === b.n && a.k === b.k;
 const wantOf = (n, half) => half ? Math.max(1, Math.floor(n / 2)) : S.all ? n : Math.min(n, Math.max(1, S.amt));
 const amount = (v, half) => half || (!S.all && S.amt > 1) ? wantOf(v.c, half) : v.c;
@@ -121,8 +145,10 @@ function buildWorn() {
   const hair = el('button', 'off hair', use('pf-hide-hair'));
   hair.append(T('hide_hair'));
   hair.onclick = hideHair;
-  $('[data-g=wr]').append(off, hair);
+  const size = [sides[0].length, sides[1].length];
+  for (const b of [off, hair]) { const n = size[0] < size[1] ? 0 : 1; $(n ? '[data-g=wr]' : '[data-g=wl]').append(b); size[n]++; }
 }
+const column = s => [...sides[s].map(x => cells.get('w:' + x.key)), ...$$(`[data-g=${s ? 'wr' : 'wl'}] > .off`)].filter(Boolean);
 function paintHair() {
   const b = $('.off.hair');
   if (!b) return;
@@ -161,9 +187,10 @@ function word(c, cls, text) {
 }
 function drawCell(c, a) {
   const v = itemAt(a), p = cloth(a), w = a.i === 'w', hot = a.i === 'me' && a.s <= S.me.hot;
-  const pic = w ? v && v.img : p ? p.img : v && v.img;
+  const q = !w && !p && v ? picOf(v) : null, own = !!(q && q.img);
+  const pic = w ? v && v.img : p ? p.img : own ? q.img : v && v.img;
   const had = c.dataset.n;
-  art(c, v ? pic : null, v ? (pic ? (w || p ? null : 'pf-item') : w ? 'pf-' + c.dataset.icon : 'pf-item') : w ? 'pf-' + c.dataset.icon : null);
+  art(c, v ? pic : null, v ? (pic ? (w || p || own ? null : 'pf-item') : w ? 'pf-' + c.dataset.icon : 'pf-item') : w ? 'pf-' + c.dataset.icon : null);
   c.dataset.n = v ? v.n + (p ? p.id : '') : '';
   if (v && had !== undefined && had !== c.dataset.n) { const e = $('.art', c); if (e) e.animate([{ transform: 'translate(-50%,-50%) scale(.82)' }, { transform: 'translate(-50%,-50%)' }], { duration: 260, easing: EASE }); }
   word(c, 'nm', v && !w ? nameOf(a, v) : '');
@@ -172,7 +199,7 @@ function drawCell(c, a) {
   let d = $('.du', c);
   if (v && v.d != null) { if (!d) { d = el('span', 'du', '<i></i>'); c.appendChild(d); } d.firstChild.style.transform = `scaleX(${clamp(v.d, 0, 100) / 100})`; d.classList.toggle('low', v.d < 25); } else if (d) d.remove();
   c.classList.toggle('it', !!v);
-  c.classList.toggle('pic', !!v && !!pic && (w || !!p));
+  c.classList.toggle('pic', !!v && !!pic && (w || !!p || own));
   c.classList.toggle('sel', !!v && same(S.sel, a));
   c.classList.toggle('dim', !w && !!S.q && (!v || !nameOf(a, v).toLowerCase().includes(S.q)));
   c.classList.toggle('no', !!v && !!v.lock);
@@ -220,7 +247,7 @@ function draw() {
   for (const c of cells.values()) drawCell(c, addr(c));
   for (const box of [$('[data-g=pk]'), $('[data-g=hot]'), $('[data-g=wl]'), $('[data-g=wr]'), ...gridsOf.values()]) if (!box.hidden) glide(box, $(':scope > .cell.sel', box));
   weight($('.pk .wt'), S.me);
-  if ($('.off')) $('.off').disabled = !Object.keys(S.worn).length;
+  if ($('.off:not(.hair)')) $('.off:not(.hair)').disabled = !Object.keys(S.worn).length;
   people();
   actions();
 }
@@ -597,13 +624,13 @@ function fit(now) {
   place('.pk', pk);
   place('.ot', ot);
   place('.hot', f.hot);
-  const most = Math.max(sides[0].length, sides[1].length + 1);
+  const most = Math.max(column(0).length, column(1).length, 1);
   const bd = place('.bd', f.bd), c = Math.min(f.c, (f.bd.height - (most - 1) * GAP) / most, f.bd.width * .19), bow = l === 'mat' ? Math.min(2.5, f.bd.width * .05) : 0, fw = f.bd.width - 2 * c;
   bd.style.setProperty('--c', c + 'rem');
   const ly = Math.min(f.bd.height, fw / .3616);
   bd.style.setProperty('--ly', ly + 'rem');
   sides.forEach((list, s) => {
-    const all = [...list.map(x => cells.get('w:' + x.key)), ...(s ? $$('[data-g=wr] .off') : [])].filter(Boolean), n = all.length, y0 = (f.bd.height - n * c - (n - 1) * GAP) / 2;
+    const all = column(s), n = all.length, y0 = (f.bd.height - n * c - (n - 1) * GAP) / 2;
     all.forEach((e, i) => {
       const o = bow * (1 - Math.sin(Math.PI * i / Math.max(1, n - 1))) * (s ? -1 : 1);
       e.style.setProperty('--bow', o.toFixed(3) + 'rem');
