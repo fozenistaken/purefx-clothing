@@ -128,6 +128,7 @@ function Looks.save(src, head)
   if not Looks.mayEdit(src) then return false, 'done' end
   local clean = Look.clean(head)
   if not clean then return false, 'failed' end
+  if not Shops.fadeOk(src, clean.fade) then return false, 'fade' end
   if handedOff(src) then return Drafts.keep(src, 'creator', clean, 'done', STEPS) end
   local wasCreating = creating(src)
   local ok, why = Looks.put(src, clean, 'creator')

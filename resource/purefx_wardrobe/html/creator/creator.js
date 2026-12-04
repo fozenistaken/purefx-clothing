@@ -88,6 +88,7 @@ function serviceChanged(s, a, b) {
   for (const k of s.hair || []) if (k === 'style' ? (a.hair.coll || 'base') !== (b.hair.coll || 'base') || a.hair.li !== b.hair.li : a.hair[k] !== b.hair[k]) return true;
   for (const k of s.overlays || []) if (!overlaySame(a.headOverlays[k], b.headOverlays[k])) return true;
   for (const k of s.features || []) if (a.faceFeatures[k] !== b.faceFeatures[k]) return true;
+  if (s.fade && (a.fade ? tkey(a.fade.collection, a.fade.name) : '') !== (b.fade ? tkey(b.fade.collection, b.fade.name) : '')) return true;
   return !!s.eyes && a.eyeColor !== b.eyeColor;
 }
 const ticket = () => D.shop.services.filter(s => serviceChanged(s, D.shop.from, S));
@@ -115,6 +116,8 @@ function overlayEditor(k) {
     ${pal && o.opacity > 0 ? `<div class="wide"><div class="label"><b>${esc(T('colour'))}</b></div>${tone('ocolor', pal, o.color)}</div>` : ''}</div>`;
 }
 
+const fadeList = () => D.choices.fades || [];
+const fadeIndex = () => S.fade ? fadeList().findIndex(f => tkey(f.c, f.n) === tkey(S.fade.collection, S.fade.name)) + 1 : 0;
 const SCREEN = {
   tattoos() {
     const on = new Set(worn().map(t => tkey(t.collection, t.name))), zoneOf = t => t.zone || (inkOf(t) || {}).z;
@@ -152,6 +155,7 @@ const SCREEN = {
     <div class="fill"><div class="grid scroll" style="--n:6">${list.map((x, i) => { const pic = hairPic(x), mark = `#${x.li}`; return card(pic || `<span class="num">${x.li}</span>`, x.coll === 'base' ? (pic ? mark : '') : (pic ? `${x.coll} ${mark}` : x.coll), x === cur, 'hair', i, 'fit'); }).join('')}</div></div>
     <div class="band cols">
       <div><div class="label"><b>${esc(T('texture'))}</b></div>${scrub('htex', h.texture, 0, Math.max(0, (cur ? cur.textures : 1) - 1))}</div>
+      <div><div class="label"><b>${esc(T('fade'))}</b></div>${scrub('fade', fadeIndex(), 0, fadeList().length, v => v ? `${v} / ${fadeList().length}` : T('none'))}</div>
       <div class="wide">${pills('htab', [['color', esc(T('colour'))], ['highlight', esc(T('highlight'))]], hairTab, 'small')}${tone(hairTab === 'color' ? 'hcolor' : 'hhigh', 'hair', h[hairTab])}</div>
     </div>
     ${nav()}`;
@@ -235,6 +239,7 @@ ui.addEventListener('click', e => {
     case 'eye': S.eyeColor = n; commit(); break;
     case 'hair': { const x = D.choices.hair[n]; if (x) { S.hair.coll = x.coll; S.hair.li = x.li; S.hair.texture = 0; commit(); } break; }
     case 'htex': S.hair.texture = n; commit(); break;
+    case 'fade': { const f = fadeList()[n - 1]; S.fade = f ? { collection: f.c, name: f.n } : false; commit(); break; }
     case 'htab': hairTab = i; render(); break;
     case 'hcolor': S.hair.color = n; commit(); break;
     case 'hhigh': S.hair.highlight = n; commit(); break;

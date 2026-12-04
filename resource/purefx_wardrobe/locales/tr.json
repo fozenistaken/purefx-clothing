@@ -590,5 +590,7 @@
   "import_done": "%s görünüm dönüştürüldü; asılları %s içinde duruyor",
   "import_undone": "Görünümler %s içinden geri yüklendi",
   "import_no_backup": "Geri yüklenecek bir yedek henüz yok",
-  "import_none": "Bu çerçeve görünümleri kendisi tutuyor: aktarılacak bir şey yok"
+  "import_none": "Bu çerçeve görünümleri kendisi tutuyor: aktarılacak bir şey yok",
+  "creator_fade": "Geçiş",
+  "creator_svc_barber_fade": "Geçiş"
 }

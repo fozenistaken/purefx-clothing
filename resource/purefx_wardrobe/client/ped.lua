@@ -1,5 +1,8 @@
 Ped = { COMPS = { 1, 3, 4, 5, 6, 7, 8, 9, 10, 11 }, PROPS = { 0, 1, 2, 6, 7 } }
 
+local RES = GetCurrentResourceName()
+local catalogue, fadeBy, currentFade
+
 local spelled = {}
 
 function Ped.realColl(p, coll)
@@ -73,6 +76,7 @@ function Ped.getHead(p)
   local style = GetPedDrawableVariation(p, 2)
   if real then coll, li, tex, style = real.coll, real.li, real.tex, real.style end
   head.hair = { style = style, texture = tex, color = GetPedHairColor(p), highlight = GetPedHairHighlightColor(p), coll = coll, li = li }
+  head.fade = currentFade(p)
   return Look.clean(head)
 end
 
@@ -102,11 +106,58 @@ function Ped.setHead(p, head, blendOnly)
   SetPedHairColor(p, h.color, h.highlight)
   SetPedEyeColor(p, head.eyeColor)
   if head.tattoos then Ped.setTattoos(p, head.tattoos) end
+  if head.fade ~= nil then Ped.setFade(p, head.fade) end
 end
 
 local shown = {}
 
 local function pair(c, o) return ('%d:%d'):format(c & 0xFFFFFFFF, o & 0xFFFFFFFF) end
+
+function Ped.catalogue()
+  if not catalogue then
+    local ok, d = pcall(json.decode, LoadResourceFile(RES, 'data/tattoos.json') or '')
+    catalogue = ok and type(d) == 'table' and type(d.tattoos) == 'table' and d.tattoos or {}
+  end
+  return catalogue
+end
+
+local function fades()
+  if not fadeBy then
+    fadeBy = {}
+    for _, t in ipairs(Ped.catalogue()) do
+      if t.type == 'tattoo' and Look.isFade(t) then fadeBy[pair(joaat(t.collection), joaat(t.name))] = t end
+    end
+  end
+  return fadeBy
+end
+
+function Ped.fades(g)
+  local out = {}
+  for _, t in ipairs(Ped.catalogue()) do
+    if t.type == 'tattoo' and Look.isFade(t) and (t.gender == '' or t.gender == g) then out[#out + 1] = { c = t.collection, n = t.name } end
+  end
+  return out
+end
+
+currentFade = function(p)
+  local all = fades()
+  if p ~= PlayerPedId() or next(all) == nil then return nil end
+  for _, d in ipairs(GetPedDecorations(p) or {}) do
+    local t = all[pair(d[1], d[2])]
+    if t then return { collection = t.collection, name = t.name } end
+  end
+  return false
+end
+
+function Ped.setFade(p, fade)
+  local all, keep = fades(), {}
+  for _, d in ipairs(p == PlayerPedId() and GetPedDecorations(p) or {}) do
+    if not all[pair(d[1], d[2])] then keep[#keep + 1] = d end
+  end
+  ClearPedDecorationsLeaveScars(p)
+  if fade then AddPedDecorationFromHashes(p, joaat(fade.collection), joaat(fade.name)) end
+  for _, d in ipairs(keep) do AddPedDecorationFromHashes(p, d[1], d[2]) end
+end
 
 function Ped.knowTattoos(p, list) shown[p] = list end
 
@@ -130,7 +181,7 @@ local function rgb(fn, i)
 end
 
 function Ped.headChoices(p)
-  local out = { hair = {}, overlays = {}, hairRgb = {}, makeupRgb = {} }
+  local out = { hair = {}, overlays = {}, hairRgb = {}, makeupRgb = {}, fades = Ped.fades(Ped.gender(p)) }
   for i = 0, GetPedCollectionsCount(p) - 1 do
     local coll = GetPedCollectionName(p, i) or ''
     for li = 0, GetNumberOfPedCollectionDrawableVariations(p, 2, coll) - 1 do
