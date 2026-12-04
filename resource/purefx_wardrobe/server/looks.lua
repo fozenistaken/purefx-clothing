@@ -124,6 +124,29 @@ function Looks.keepDraft(src, head, step)
   return Drafts.keep(src, 'creator', head, step, STEPS)
 end
 
+local inside = {}
+
+local function leaveBucket(src)
+  local was = inside[src]
+  if was == nil then return end
+  inside[src] = nil
+  SetPlayerRoutingBucket(src, was)
+end
+
+function Looks.bucket(src, on)
+  if on ~= true then
+    leaveBucket(src)
+    return true
+  end
+  local opt = Config.CreatorOptions or {}
+  if not opt.bucket or Bridge.names.framework == 'whip' or not creating(src) then return false, 'done' end
+  if inside[src] == nil then
+    inside[src] = GetPlayerRoutingBucket(src)
+    SetPlayerRoutingBucket(src, opt.bucketFrom + src)
+  end
+  return true
+end
+
 function Looks.save(src, head)
   if not Looks.mayEdit(src) then return false, 'done' end
   local clean = Look.clean(head)
@@ -134,15 +157,21 @@ function Looks.save(src, head)
   local ok, why = Looks.put(src, clean, 'creator')
   if not ok then return false, why end
   open[src] = nil
+  leaveBucket(src)
   if wasCreating then Drafts.drop(src, 'creator') end
   return true
 end
 
-AddEventHandler('playerDropped', function() open[source] = nil end)
+AddEventHandler('playerDropped', function() open[source], inside[source] = nil, nil end)
+AddEventHandler('onResourceStop', function(r)
+  if r ~= RES then return end
+  for src in pairs(inside) do leaveBucket(src) end
+end)
 
 Bridge.onReady(function()
   Bridge.ui.register('lookSave', { rate = 1000 }, Looks.save)
   Bridge.ui.register('lookDraft', { rate = 500 }, Looks.keepDraft)
+  Bridge.ui.register('lookBucket', { rate = 500, dead = true }, Looks.bucket)
   Bridge.ui.register('lookDone', { rate = 1000 }, function(src)
     if Bridge.names.creator ~= 'purefx' then return false, 'done' end
     return Drafts.drop(src, 'creator')

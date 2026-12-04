@@ -23,8 +23,10 @@ local function server(framework, opts)
     Whip = { core = setmetatable({}, { __index = function(_, n) return function(_, ...) return core[n](...) end end }) },
     GetPlayerPed = function(src) return src end,
     GetEntityModel = function(p) return p == 99 and 1 or MALE end,
+    GetPlayerRoutingBucket = function() return 3 end,
+    SetPlayerRoutingBucket = function(src, b) log[#log + 1] = { 'bucket', src, b } end,
   } })
-  e.Config = { Locale = 'en' }
+  e.Config = { Locale = 'en', CreatorOptions = opts.options or { bucket = true, bucketFrom = 50000 } }
   e.load('shared/locale.lua')
   e.load('shared/look.lua')
   e.Bridge = {
@@ -283,4 +285,75 @@ H.test('whip hand-off: a drop after the face goes straight to the first outfit; 
   info.draft.step = 'hair'
   e.fire('whip_core:appearance:creatorHandoff', '', { resource = 'purefx_wardrobe', appearance = { model = 'mp_m_freemode_01' } })
   H.eq(log, { 'done', 'creator' })
+end)
+
+local function buckets(log)
+  local out = {}
+  for _, l in ipairs(log) do if l[1] == 'bucket' then out[#out + 1] = l[2] .. '>' .. l[3] end end
+  return out
+end
+
+H.test('looks: a new character is made in a bucket of its own and goes back when the look is saved', function()
+  local e, log, reg = server('qbox', { db = { insert = function() return 1 end } })
+  local bucket = reg.lookBucket[2]
+  H.eq({ bucket(1, true) }, { false, 'done' })
+  H.ok(bucket(5, true))
+  H.ok(bucket(5, true))
+  H.ok(bucket(5, false))
+  H.ok(bucket(5, false))
+  H.ok(bucket(5, true))
+  H.eq({ reg.lookSave[2](5, head(e)) }, { true })
+  H.eq(buckets(log), { '5>50005', '5>3', '5>50005', '5>3' })
+end)
+
+H.test('looks: no private bucket when it is turned off, on WHIP, or for a player who left', function()
+  local _, log, reg = server('qbox', { options = { bucket = false, bucketFrom = 50000 } })
+  H.eq({ reg.lookBucket[2](5, true) }, { false, 'done' })
+  local _, log2, reg2 = server('whip')
+  H.eq({ reg2.lookBucket[2](5, true) }, { false, 'done' })
+  local e3, log3, reg3 = server('qbox')
+  H.ok(reg3.lookBucket[2](5, true))
+  e3.fire('playerDropped', 5)
+  H.ok(reg3.lookBucket[2](5, false))
+  H.eq({ buckets(log), buckets(log2), buckets(log3) }, { {}, {}, { '5>50005' } })
+  local e4, log4, reg4 = server('qbox')
+  H.ok(reg4.lookBucket[2](5, true))
+  e4.fire('onResourceStop', '', 'other')
+  e4.fire('onResourceStop', '', 'purefx_wardrobe')
+  H.eq(buckets(log4), { '5>50005', '5>3' })
+end)
+
+local function creatorClient(options, radarHidden, wasSafe)
+  local log = {}
+  local e = H.new({ side = 'client', globals = { PlayerPedId = function() return 1 end, PlayerId = function() return 0 end, FreezeEntityPosition = function() end, ClearPedTasks = function() end,
+    RequestStreamedTextureDict = function() end, HasStreamedTextureDictLoaded = function() return true end, SetStreamedTextureDictAsNoLongerNeeded = function() end,
+    IsRadarHidden = function() return radarHidden end, DisplayRadar = function(on) log[#log + 1] = 'radar ' .. tostring(on) end,
+    GetPlayerInvincible = function() return wasSafe end, SetPlayerInvincible = function(_, on) log[#log + 1] = 'safe ' .. tostring(on) end } })
+  e.Config, e.Texts = { Locale = 'en', CreatorOptions = options }, {}
+  e.load('shared/look.lua')
+  local h = head(e)
+  e.Ped = { gender = function() return 'm' end, getHead = function() return e.Look.clean(h) end, headChoices = function() return {} end, setHead = function() end }
+  e.Menu = { isOpen = function() return false end }
+  e.Bridge = { ui = { clearPrompt = function() end, screen = function() end, call = function(n, on) log[#log + 1] = n .. ' ' .. tostring(on) return true end } }
+  e.Camera = { on = function() end, off = function() end, preset = function() end }
+  e.Hair = { pause = function() end }
+  e.load('client/creator.lua')
+  return e, log
+end
+
+H.test('creator client: a new character gets its bucket and only the steps turned on; radar and damage come back as they were', function()
+  local e, log = creatorClient({ steps = { parents = true, face = false, hair = true }, bucket = true, invincible = true, hideRadar = true }, false, false)
+  H.ok(e.Creator.start({ exit = false, onSave = function() return true end }))
+  local sent = e.nuiMessages[#e.nuiMessages]
+  H.eq(sent.steps, { 'parents', 'hair', 'details' })
+  e.callNui('creatorSave', { head = head(e) })
+  H.eq(log, { 'radar false', 'safe true', 'lookBucket true', 'radar true', 'safe false' })
+end)
+
+H.test('creator client: a shop gets no bucket and no step list; a hidden radar or a god-mode player is left alone', function()
+  local e, log = creatorClient({ steps = {}, bucket = true, invincible = true, hideRadar = true }, true, true)
+  H.ok(e.Creator.start({ exit = true, shop = { kind = 'barber' }, onSave = function() return true end }))
+  H.eq(e.nuiMessages[#e.nuiMessages].steps, nil)
+  e.callNui('creatorExit')
+  H.eq(log, {})
 end)

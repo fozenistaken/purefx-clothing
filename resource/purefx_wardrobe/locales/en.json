@@ -625,5 +625,8 @@
   "clothes_reading": "Reading the clothing numbers of your game",
   "clothes_bad": "The clothing numbers from your game could not be read",
   "clothes_done": "%s characters get %s clothing items at their next load (%s worn, %s from saved outfits); %s saved outfits updated, %s boss outfits added as uniforms, %s gang outfits skipped, %s looks unreadable. The old outfits are kept in %s",
-  "clothes_given": "Your clothes from the old system are now items: %s pieces"
+  "clothes_given": "Your clothes from the old system are now items: %s pieces",
+  "creator_third": "Third parent",
+  "creator_third_share": "How much of the third parent",
+  "creator_choose_third": "Choose a third parent"
 }
