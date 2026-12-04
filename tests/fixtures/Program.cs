@@ -22,6 +22,7 @@ Formats();
 Mods();
 EnhancedRules();
 Torsos();
+Creature();
 foreach (var (name, shape) in new[] { ("hoodie", Shapes.Hoodie()), ("open", Shapes.OpenVest()), ("crop", Shapes.Crop()), ("stiff", Shapes.Stiff(0.55f)), ("gear", Shapes.Stiff(0.3f)) }) Save(Path.Combine(root, "tags", name + ".ydd"), shape.Ydd(name, "cloth"));
 Save(Path.Combine(root, "legs.ydd"), Shapes.Legs().Ydd("legs", "legs"));
 Save(Path.Combine(root, "legs.ytd"), PedModel.Ytd("legs", Colours.Pink, 16, 16));
@@ -49,6 +50,36 @@ void Pack()
     women.Add("jbib", Shapes.Shirt(0.02f), "jbib_diff_000_a_uni", Colours.Pink);
     women.Write();
     Collection.Resource(dir, men, women);
+}
+
+void Creature()
+{
+    var dir = Path.Combine(root, "creaturepack"); var stream = Path.Combine(dir, "stream");
+    Directory.CreateDirectory(stream);
+    var men = new Collection("creature", 'm', stream) { Creature = "mp_creaturemetadata_m_creature" };
+    men.Add("p_head", Shapes.Hat(0.03f), "p_head_diff_000_a", Colours.Grey);
+    men.Add("p_head", Shapes.Hat(0.04f), "p_head_diff_001_a", Colours.Black);
+    men.Add("feet", Shapes.Hat(0.05f), "feet_diff_000_a_uni", Colours.Brown);
+    men.Add("feet", Shapes.Hat(0.06f), "feet_diff_001_a_uni", Colours.Red);
+    men.Expression("p_head", 1, 0, -0.6f);
+    men.Expression("feet", 1, 4, 0.08f);
+    men.Write();
+    var women = new Collection("creature", 'f', stream) { Creature = "mp_creaturemetadata_f_creature" };
+    women.Add("feet", Shapes.Hat(0.07f), "feet_diff_000_a_uni", Colours.Pink);
+    women.Expression("feet", 0, 4, 0.1f);
+    women.Write();
+    Collection.Resource(dir, men, women);
+    const string Head = "<pedPropID value=\"0x0\" /><pedPropVarIndex value=\"0x{0:X}\" /><pedPropExpressionIndex value=\"0x{1:X}\" /><tracks content=\"char_array\">33</tracks><ids content=\"short_array\">13201</ids><types content=\"char_array\">2</types><components content=\"char_array\">1</components>";
+    const string Heel = "<pedCompID value=\"0x6\" /><pedCompVarIndex value=\"0x{0:X}\" /><pedCompExpressionIndex value=\"0x4\" /><tracks content=\"char_array\">33</tracks><ids content=\"short_array\">28462</ids><types content=\"char_array\">2</types><components content=\"char_array\">1</components>";
+    void Meta(string name, string comps, string props)
+    {
+        var doc = new System.Xml.XmlDocument();
+        doc.LoadXml($"<CCreatureMetaData><pedCompExpressions>{comps}</pedCompExpressions><pedPropExpressions>{props}</pedPropExpressions></CCreatureMetaData>");
+        File.WriteAllBytes(Path.Combine(stream, name + ".ymt"), CodeWalker.GameFiles.XmlRbf.GetRbf(doc).Save());
+    }
+    Meta(men.Creature, $"<Item>{string.Format(Heel, 1)}</Item>", $"<Item>{string.Format(Head, -1, -1)}</Item><Item>{string.Format(Head, 1, 0)}</Item>");
+    Meta(women.Creature, $"<Item>{string.Format(Heel, 0)}</Item>", "");
+    Meta("mp_creaturemetadata_m_unused", $"<Item>{string.Format(Heel, 0)}</Item>", "");
 }
 
 void Torsos()
@@ -307,7 +338,9 @@ static class Colours
 sealed class Collection(string name, char gender, string stream)
 {
     readonly List<YmtPiece> pieces = new();
+    readonly List<(string comp, int index, int at, float value)> expressions = new();
     public string Name => name;
+    public string Creature = "";
     public string Ped => gender == 'm' ? "mp_m_freemode_01" : "mp_f_freemode_01";
 
     public void Add(string comp, Shape shape, string texture, params byte[][] colours)
@@ -321,13 +354,35 @@ sealed class Collection(string name, char gender, string stream)
 
     public void List(string comp) => pieces.Add(new YmtPiece(comp, 'u', new() { "uni" }));
 
-    public void Write() => File.WriteAllBytes(Path.Combine(stream, $"{Ped}_{name}.ymt"), YmtAdd.Build(name, pieces));
+    public void Expression(string comp, int index, int at, float value) => expressions.Add((comp, index, at, value));
+
+    public void Write()
+    {
+        var data = YmtAdd.Build(name, pieces);
+        if (expressions.Count > 0)
+        {
+            var ymt = new CodeWalker.GameFiles.YmtFile(); ymt.Load(data);
+            var doc = new System.Xml.XmlDocument(); doc.LoadXml(CodeWalker.GameFiles.MetaXml.GetXml(ymt, out _));
+            foreach (var (comp, index, at, value) in expressions)
+            {
+                bool prop = comp.StartsWith("p_");
+                var item = prop
+                    ? doc.SelectSingleNode($"//aPropMetaData/Item[anchorId/@value='{Packs.AnchorOfProp.Keys.ToList().IndexOf(comp)}' and propId/@value='{index}']/expressionMods")
+                    : doc.SelectSingleNode($"//compInfos/Item[pedXml_compIdx/@value='{Array.IndexOf(Packs.CompPrefix, comp)}' and pedXml_drawblIdx/@value='{index}']/pedXml_expressionMods");
+                var mods = item.InnerText.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+                mods[at] = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                item.InnerText = string.Join(" ", mods);
+            }
+            data = CodeWalker.GameFiles.XmlMeta.GetData(doc, CodeWalker.GameFiles.MetaFormat.RSC, "");
+        }
+        File.WriteAllBytes(Path.Combine(stream, $"{Ped}_{name}.ymt"), data);
+    }
 
     public static void Resource(string dir, params Collection[] colls)
     {
         foreach (var c in colls)
             File.WriteAllText(Path.Combine(dir, $"{c.Ped}_{c.Name}.meta"),
-                $"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ShopPedApparel><pedName>{c.Ped}</pedName><dlcName>{c.Name}</dlcName><fullDlcName>{c.Ped}_{c.Name}</fullDlcName><eCharacter>SCR_CHAR_MULTIPLAYER</eCharacter><creatureMetaData /><pedOutfits /><pedComponents /><pedProps /></ShopPedApparel>\n");
+                $"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ShopPedApparel><pedName>{c.Ped}</pedName><dlcName>{c.Name}</dlcName><fullDlcName>{c.Ped}_{c.Name}</fullDlcName><eCharacter>SCR_CHAR_MULTIPLAYER</eCharacter><creatureMetaData>{c.Creature}</creatureMetaData><pedOutfits /><pedComponents /><pedProps /></ShopPedApparel>\n");
         File.WriteAllText(Path.Combine(dir, "fxmanifest.lua"), "fx_version 'cerulean'\ngame 'gta5'\n" + string.Concat(colls.Select(c => $"data_file 'SHOP_PED_APPAREL_META_FILE' '{c.Ped}_{c.Name}.meta'\n")));
     }
 }

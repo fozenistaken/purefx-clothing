@@ -3236,8 +3236,7 @@ switch (args[0])
     case "ymtxml":
     {
         // ymtxml <in.ymt> <out.xml> : CodeWalker XML of a .ymt (inspection)
-        var y = new CodeWalker.GameFiles.YmtFile(); y.Load(File.ReadAllBytes(args[1]));
-        SafeFile.WriteAllText(args[2], CodeWalker.GameFiles.MetaXml.GetXml(y, out _)); Console.WriteLine($"{args[2]} written");
+        SafeFile.Save(ArmFit.Pipe.Packs.YmtXml(args[1]), args[2]); Console.WriteLine($"{args[2]} written");
         break;
     }
     case "resolve":

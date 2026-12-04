@@ -295,12 +295,12 @@ namespace ArmFit.Pipe
             var have = new Dictionary<string, string>();
             foreach (var i in oldItems) { var print = Classify.Fingerprint(i); have[print] = oldPrints[PieceKey.Of(i).ToString()] = print; }
             var from = new Dictionary<(string ped, string coll), string>(); var held = new List<Held>(); var more = new List<More>();
-            List<Collection> whole = new(); List<Loose> loose;
+            List<Collection> whole = new(); List<Loose> loose; var creatures = new List<string>();
             if (C.Answers != null) (loose, more) = Answered(C, into);
             else
             {
                 var used = new HashSet<string>();
-                whole = Collections(C, files, used, have, from);
+                whole = Collections(C, files, used, have, from, creatures, work);
                 var pieces = LoosePieces(files.Where(f => !used.Contains(f.Path)).ToList(), C.Gender, C.Unclear);
                 loose = pieces.Count == 0 ? pieces : Once(C, pieces, whole, oldItems, from, held, more);
                 foreach (var m in more) models[m.From] = pieces.First(x => x.Model.From == m.From);
@@ -308,7 +308,7 @@ namespace ArmFit.Pipe
             loose.AddRange(AddMore(old, more, m => models[m.From], work, merged));
 
             var fresh = new List<PackResource>();
-            if (whole.Count > 0) fresh.Add(new PackResource { Name = "dropped", Dir = work, Collections = whole });
+            if (whole.Count > 0) fresh.Add(new PackResource { Name = "dropped", Dir = work, Collections = whole, OtherFiles = creatures });
             var looseAt = new Dictionary<(string ped, string coll, string comp, int index), Loose>();
             if (loose.Count > 0) fresh.AddRange(LooseResource(loose, Path.Combine(work, "loose"), looseAt));
             var added = new List<Added>(); var keys = new Dictionary<Loose, string>();
@@ -353,17 +353,18 @@ namespace ArmFit.Pipe
             if (Directory.Exists(old)) Directory.Delete(old, true);
         }
 
-        static List<Collection> Collections(Config C, List<Source> files, HashSet<string> used, Dictionary<string, string> have, Dictionary<(string, string), string> from)
+        static List<Collection> Collections(Config C, List<Source> files, HashSet<string> used, Dictionary<string, string> have, Dictionary<(string, string), string> from, List<string> creatures, string work)
         {
             var list = new List<Collection>(); var lists = new HashSet<string>(); var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var taken = new Dictionary<string, string>();
+            var found = new List<Source>(); var origin = new Dictionary<Collection, (string coll, string release)>();
             var byColl = files.Select(f => (f, b: Bare(f.Path))).Where(x => x.b.Coll != null && x.f.Path.EndsWith(".ydd", StringComparison.OrdinalIgnoreCase) | x.f.Path.EndsWith(".ytd", StringComparison.OrdinalIgnoreCase))
                 .GroupBy(x => (x.b.Gender, x.b.Coll, x.f.Release)).ToDictionary(g => g.Key, g => g.Select(x => x.f).ToList());
             foreach (var f in files.Where(f => f.Path.EndsWith(".ymt", StringComparison.OrdinalIgnoreCase)))
             {
                 used.Add(f.Path);
+                if (Path.GetFileName(f.Path).Contains("creaturemetadata", StringComparison.OrdinalIgnoreCase)) { found.Add(f); continue; }
                 var m = CollectionList.Match(Regex.Replace(Path.GetFileName(f.Path), @"^mp_[mf]_freemode_01[^^]*\^", ""));
                 if (!m.Success) { Skip(f.From, "its name is not <ped>_<collection>.ymt"); continue; }
-                if (m.Groups[2].Value.Contains("creaturemetadata", StringComparison.OrdinalIgnoreCase)) { Skip(f.From, "creature metadata is not carried over"); continue; }
                 char g = char.ToLowerInvariant(m.Groups[1].Value[0]); string coll = m.Groups[2].Value.ToLowerInvariant(), ped = Paths.Ped(g);
                 var mine = byColl.Where(b => b.Key.Gender == g && b.Key.Coll == coll).OrderByDescending(b => b.Key.Release == f.Release).Select(b => b.Value).FirstOrDefault() ?? new();
                 foreach (var x in mine) used.Add(x.Path);
@@ -387,11 +388,43 @@ namespace ArmFit.Pipe
                 if (prints.Count > 0 && prints.All(taken.ContainsKey)) { Skip(f.From, $"every piece of it comes with {taken[prints[0]]} too"); continue; }
                 foreach (var x in prints) taken.TryAdd(x, f.From);
                 from[(ped, c.Name)] = f.From;
+                origin[c] = (coll, f.Release);
                 list.Add(c);
             }
+            Creatures(files, found, list, origin, creatures, work);
             foreach (var x in files.Where(f => !used.Contains(f.Path) && (f.Path.EndsWith(".meta", StringComparison.OrdinalIgnoreCase) || f.Path.EndsWith(".lua", StringComparison.OrdinalIgnoreCase)
                 || f.Path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || f.Path.EndsWith(".json", StringComparison.OrdinalIgnoreCase)))) used.Add(x.Path);
             return list;
+        }
+
+        /// <summary>Creature metadata (hair cuts, heels) goes with the collections whose shop meta names it, copied under a
+        /// name of the collection's own so two mods with the same file name stay apart.</summary>
+        static void Creatures(List<Source> files, List<Source> found, List<Collection> list, Dictionary<Collection, (string coll, string release)> origin, List<string> creatures, string work)
+        {
+            if (found.Count == 0) return;
+            var shops = new List<(string ped, string dlc, string creature, string release)>();
+            foreach (var f in files.Where(f => f.Path.EndsWith(".meta", StringComparison.OrdinalIgnoreCase)))
+            {
+                var d = new XmlDocument();
+                try { d.Load(f.Path); } catch (XmlException) { continue; }
+                var r = d.DocumentElement;
+                if (r?.Name == "ShopPedApparel") shops.Add((r["pedName"]?.InnerText.Trim() ?? "", r["dlcName"]?.InnerText.Trim() ?? "", r["creatureMetaData"]?.InnerText.Trim() ?? "", f.Release));
+            }
+            var carried = new HashSet<Source>();
+            foreach (var c in list)
+            {
+                var (coll, release) = origin[c];
+                var name = shops.Where(s => s.ped.Equals(c.Ped, StringComparison.OrdinalIgnoreCase) && s.dlc.Equals(coll, StringComparison.OrdinalIgnoreCase)).OrderByDescending(s => s.release == release).Select(s => s.creature).FirstOrDefault();
+                var file = string.IsNullOrEmpty(name) ? null : found.Where(x => Path.GetFileName(x.Path).Equals(name + ".ymt", StringComparison.OrdinalIgnoreCase)).OrderByDescending(x => x.Release == release).FirstOrDefault();
+                if (file == null) continue;
+                var own = CreatureMeta.NameOf(c.Ped[3].ToString(), c.Name);
+                var to = Path.Combine(work, "creature", own + ".ymt");
+                Directory.CreateDirectory(Path.GetDirectoryName(to));
+                SafeFile.Copy(file.Path, to);
+                c.Meta.DocumentElement["creatureMetaData"].InnerText = own;
+                creatures.Add(to); carried.Add(file);
+            }
+            foreach (var x in found.Where(x => !carried.Contains(x))) Skip(x.From, "creature metadata (hair cuts, heels) that no added collection names: not carried over");
         }
 
         static List<string> Prints(Collection c, char g)
