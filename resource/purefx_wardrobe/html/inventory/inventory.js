@@ -694,7 +694,6 @@ function reveal() {
   draw();
   st.hidden = false;
   refit(true);
-  $('#shade').classList.add('on');
   st.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
 }
 function hide() {
@@ -707,7 +706,6 @@ function hide() {
   hov = '';
   hover(null);
   st.hidden = true;
-  $('#shade').classList.remove('on');
   lua('packClose');
 }
 addEventListener('message', e => {
