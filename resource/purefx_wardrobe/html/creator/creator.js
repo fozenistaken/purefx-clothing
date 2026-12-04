@@ -27,10 +27,13 @@ const OVERLAYS = ['eyebrows', 'beard', 'chestHair', 'makeUp', 'blush', 'lipstick
 const PALETTE = { eyebrows: 'hair', beard: 'hair', chestHair: 'hair', makeUp: 'makeup', blush: 'makeup', lipstick: 'makeup' };
 const EYE_MAX = 31;
 const STEPS = ['parents', 'face', 'hair', 'details', 'identity'];
-const SHOP_STEPS = { barber: ['hair', 'details'], surgeon: ['face'] };
+const SHOP_STEPS = { barber: ['hair', 'details'], surgeon: ['face'], tattoo: ['tattoos'] };
+const ZONES = ['ZONE_TORSO', 'ZONE_HEAD', 'ZONE_LEFT_ARM', 'ZONE_RIGHT_ARM', 'ZONE_LEFT_LEG', 'ZONE_RIGHT_LEG'];
+const ZONE_CAM = { ZONE_HEAD: 'face', ZONE_TORSO: 'torso', ZONE_LEFT_ARM: 'torso', ZONE_RIGHT_ARM: 'torso', ZONE_LEFT_LEG: 'legs', ZONE_RIGHT_LEG: 'legs' };
+const tkey = (c, n) => (c + '|' + n).toLowerCase();
 
 let S = null, D = null, pics = null;
-let payWith = null;
+let payWith = null, zone = 'ZONE_TORSO', inkBy = new Map();
 let step = 'parents', pair = 'shape', edit = 'mother', group = 'nose', overlay = 'eyebrows', hairTab = 'color', modal = null, cam = 'face', saving = false, problem = '';
 const hist = [], fut = [];
 const T = (k, ...a) => { let t = (D && D.texts && D.texts['creator_' + k]) || k; a.forEach(v => { t = t.replace('%s', v); }); return t; };
@@ -88,6 +91,14 @@ function serviceChanged(s, a, b) {
   return !!s.eyes && a.eyeColor !== b.eyeColor;
 }
 const ticket = () => D.shop.services.filter(s => serviceChanged(s, D.shop.from, S));
+const worn = () => S.tattoos || [];
+const inkOf = t => inkBy.get(tkey(t.collection, t.name));
+function inkLines() {
+  const had = new Set((D.shop.from.tattoos || []).map(t => tkey(t.collection, t.name))), now = new Set(worn().map(t => tkey(t.collection, t.name)));
+  return [...worn().filter(t => !had.has(tkey(t.collection, t.name))).map(t => { const c = inkOf(t); return { label: c ? c.l : t.name, price: c ? c.p : 0 }; }),
+    ...(D.shop.from.tattoos || []).filter(t => !now.has(tkey(t.collection, t.name))).map(t => { const c = inkOf(t); return { label: T('removal', c ? c.l : t.name), price: D.shop.remove }; })];
+}
+const shopLines = () => D.shop.kind === 'tattoo' ? inkLines() : ticket().map(s => ({ label: T(`svc_${D.shop.kind}_${s.key}`), price: s.price }));
 const steps = () => stepList().length < 2 ? '' : `<div class="pills full steps"><i class="glide"></i>${stepList().map((n, i) => {
   const done = !D.exit && i < STEPS.indexOf(step);
   return `<button class="${n === step ? 'on' : ''}" data-act="step" data-i="${n}">${done ? stepThumb(n) : ''}${esc(T(n))}</button>`;
@@ -105,6 +116,14 @@ function overlayEditor(k) {
 }
 
 const SCREEN = {
+  tattoos() {
+    const on = new Set(worn().map(t => tkey(t.collection, t.name))), zoneOf = t => t.zone || (inkOf(t) || {}).z;
+    return `${head()}${steps()}
+    <div class="chips">${ZONES.map(z => `<button class="${z === zone ? 'on' : ''}" data-act="zone" data-i="${z}">${esc(T('z_' + z))}${z !== zone && worn().some(t => zoneOf(t) === z) ? '<i class="dot"></i>' : ''}</button>`).join('')}</div>
+    <div class="fill"><div class="label"><b>${esc(T('tattoos'))}</b><span class="num">${worn().length} / ${D.shop.max}</span></div>
+      <div class="rows scroll">${D.shop.catalogue.filter(t => t.z === zone).map(t => `<button class="row${on.has(tkey(t.c, t.n)) ? ' on' : ''}" data-act="tat" data-i="${esc(tkey(t.c, t.n))}"><b>${esc(t.l)}</b><span>${esc(T('price', t.p))}</span></button>`).join('')}</div></div>
+    ${nav()}`;
+  },
   parents() {
     const hb = S.headBlend, a = pair === 'shape' ? 'shapeFirst' : 'skinFirst', b = pair === 'shape' ? 'shapeSecond' : 'skinSecond', mix = pair === 'shape' ? 'shapeMix' : 'skinMix';
     const ids = edit === 'mother' ? MOMS : DADS, on = hb[edit === 'mother' ? a : b];
@@ -161,9 +180,9 @@ const SCREEN = {
   },
 };
 function shopFoot() {
-  const list = ticket(), total = list.reduce((n, s) => n + s.price, 0), pay = D.shop.pay;
+  const list = shopLines(), total = list.reduce((n, s) => n + s.price, 0), pay = D.shop.pay;
   const label = !list.length ? T('nothing') : total > 0 ? T('hold_pay', total) : T('hold_save');
-  return `${list.length ? `<div class="chg">${list.map(s => `<div><b>${esc(T(`svc_${D.shop.kind}_${s.key}`))}</b><span>${esc(T('price', s.price))}</span></div>`).join('')}</div>` : ''}
+  return `${list.length ? `<div class="chg">${list.map(s => `<div><b>${esc(s.label)}</b><span>${esc(T('price', s.price))}</span></div>`).join('')}</div>` : ''}
     ${list.length && total > 0 && pay.length > 1 ? pills('pay', pay.map(a => [a, esc(T(a))]), payWith, 'small') : ''}
     <div class="foot">${problem ? `<span class="why">${esc(problem)}</span>` : '<div class="grow"></div>'}<button class="btn" data-act="exit">${icon('close')}${esc(T('cancel'))}</button><button class="btn pri hold${saving || !list.length ? ' off' : ''}" data-act="save"><i></i>${icon('check')}<span>${esc(label)}</span></button></div>`;
 }
@@ -226,6 +245,14 @@ ui.addEventListener('click', e => {
     case 'redo': redo(); break;
     case 'random': random(); break;
     case 'pay': payWith = i; render(); break;
+    case 'zone': zone = i; post('cam', { preset: ZONE_CAM[zone], tx: .71 }); render(); break;
+    case 'tat': {
+      const c = inkBy.get(i), list = worn(), at = list.findIndex(t => tkey(t.collection, t.name) === i);
+      if (at >= 0) list.splice(at, 1);
+      else if (list.length >= D.shop.max) { problem = T('tattoo_max'); render(); break; }
+      else if (c) list.push({ collection: c.c, name: c.n, zone: c.z });
+      S.tattoos = list; commit(); break;
+    }
     case 'cam': cam = i; post('cam', { preset: i, tx: .71 }); render(); break;
     case 'exit': post('creatorExit'); break;
     case 'data': modal = { mode: 'export', fmt: 'json', text: '', found: null }; render(); break;
@@ -270,7 +297,7 @@ async function save() {
   saving = true; render();
   const r = await post('creatorSave', { head: S, pay: payWith });
   saving = false;
-  if (!r.ok) { problem = T(r.why === 'done' ? 'not_now' : r.why === 'money' || r.why === 'far' ? r.why : 'failed'); render(); }
+  if (!r.ok) { problem = T(r.why === 'done' ? 'not_now' : ['money', 'far', 'tattoo_max'].includes(r.why) ? r.why : 'failed'); render(); }
 }
 
 let drag = null;
@@ -406,7 +433,9 @@ window.addEventListener('message', async e => {
     last = snap(); hist.length = 0; fut.length = 0;
     const list = stepList();
     step = list.includes(D.step) ? D.step : D.exit ? list[D.shop ? 0 : 1] : 'parents';
-    payWith = D.shop ? D.shop.pay[0] : null; pair = 'shape'; edit = 'mother'; group = 'nose'; overlay = 'eyebrows'; hairTab = 'color'; modal = null; cam = 'face'; problem = ''; saving = false;
+    payWith = D.shop ? D.shop.pay[0] : null;
+    zone = 'ZONE_TORSO';
+    inkBy = new Map(((D.shop && D.shop.catalogue) || []).map(t => [tkey(t.c, t.n), t])); pair = 'shape'; edit = 'mother'; group = 'nose'; overlay = 'eyebrows'; hairTab = 'color'; modal = null; cam = 'face'; problem = ''; saving = false;
     document.documentElement.lang = D.lang || 'en';
     await loadPics();
     document.body.classList.add('on');

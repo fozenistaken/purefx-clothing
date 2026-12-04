@@ -1,6 +1,6 @@
 (() => {
   function screen(kind, Name, icon, title) {
-    const room = kind === 'room', shop = kind === 'barber' || kind === 'surgeon', key = kind + 's', getter = room ? 'getRooms' : shop ? `get${Name}s` : 'getStores';
+    const room = kind === 'room', shop = kind === 'barber' || kind === 'surgeon' || kind === 'tattoo', key = kind + 's', getter = room ? 'getRooms' : shop ? `get${Name}s` : 'getStores';
     let list = [], round = 0, jobs = [], normal = null, services = [];
     const looks = new Map();
     const marked = p => p.blip === false ? false : !!A.mark(p.blip) || (!room && normal !== false);
@@ -149,4 +149,5 @@
   screen('room', 'Room', 'pf-door', 'adm_rooms');
   screen('barber', 'Barber', 'pf-barber', 'adm_barbers');
   screen('surgeon', 'Surgeon', 'pf-surgeon', 'adm_surgeons');
+  screen('tattoo', 'Tattoo', 'pf-tattoo', 'adm_tattoos');
 })();
