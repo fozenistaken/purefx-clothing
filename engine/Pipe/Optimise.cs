@@ -88,8 +88,18 @@ namespace ArmFit.Pipe
 
             // asset checks: oversized files, textures, geometry the game draws only partly
             var files = C.CheckFiles ? colls.SelectMany(c => c.Files.Select(f => (c, f))).ToList() : new();
-            prog.Plan("check", files.Count); prog.Stage("checking files");
+            prog.Plan("check", files.Count);
+            if (!C.Analyse)
+            {
+                var input = colls.SelectMany(c => c.Files).ToList();
+                bool every = C.MaxTexture > 0 || (C.TextureCompression ?? "off") != "off";
+                prog.Plan("texture", every ? input.Count(f => f.EndsWith(".ytd", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".ydd", StringComparison.OrdinalIgnoreCase)) : 0);
+                if (C.FixWeights) prog.Plan("weights", input.Count(f => WeightFile.IsMatch(Path.GetFileName(f))));
+                prog.Plan("recheck", files.Count);
+            }
+            prog.Stage("checking files");
             Checks(j, "check", files, C, prog, Flag);
+            if (C.FixParts) prog.Plan("fix", NeedSplit.Count);
 
             if (C.Analyse)
             {
@@ -172,9 +182,10 @@ namespace ArmFit.Pipe
                 // models too: many packs carry a model's textures inside the .ydd (Fixes.Textures handles both)
                 var ytds = all ? outDirs.SelectMany(d => Directory.GetFiles(d, "*.ytd", SearchOption.AllDirectories).Concat(Directory.GetFiles(d, "*.ydd", SearchOption.AllDirectories))).ToList()
                                : NeedMips.Keys.Where(Combine.Copies.ContainsKey).Select(f => Combine.Copies[f]).ToList();
+                prog.Replan("texture", ytds.Count > 0 && (all || ts.Mips) ? ytds.Count : 0);
                 if (ytds.Count > 0 && (all || ts.Mips))
                 {
-                    prog.Plan("texture", ytds.Count); prog.Stage("textures");
+                    prog.Stage("textures");
                     long before = 0, after = 0, mb = 0, ma = 0; int changed = 0;
                     Each(j, "texture", ytds, C.Out, prog, Flag, (i, staged, flag) =>
                     {
@@ -211,7 +222,7 @@ namespace ArmFit.Pipe
                 foreach (var grp in outColls.GroupBy(c => c.Ped))
                     if (grp.Count() > C.MaxCollections) Flag("*", $"{grp.Key}: {grp.Count()} add-on collections in the output, over the limit of {C.MaxCollections} (more can crash players on load)");
                 var outFiles = C.CheckFiles ? outColls.SelectMany(c => c.Files.Select(f => (c, f))).ToList() : new();
-                prog.Plan("recheck", outFiles.Count); prog.Stage("checking the result");
+                prog.Replan("recheck", outFiles.Count); prog.Stage("checking the result");
                 Checks(j, "recheck", outFiles, C, prog, Flag);
                 Console.WriteLine($"result: {flags.Count} flags ({found.Count} in the input)");
                 // big resources in parts the server starts in time; resources.txt lists them in start order
@@ -294,6 +305,7 @@ namespace ArmFit.Pipe
         }
 
         static readonly ConcurrentDictionary<string, bool> NeedSplit = new(), NeedMips = new();
+        static readonly System.Text.RegularExpressions.Regex WeightFile = new(@"\^(jbib|uppr|accs)_\d{3}_", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         static readonly ConcurrentDictionary<string, bool> Fixed = new(StringComparer.OrdinalIgnoreCase);   // output files changed by a fix
         static ConcurrentDictionary<string, bool> TexturesChanged => Fixed;
 
@@ -301,7 +313,7 @@ namespace ArmFit.Pipe
         /// combined resource; Rockstar arm 15 of each body (from the user's game) is the reference.</summary>
         static void WeightPass(Config C, Journal j, List<string> dirs, Progress prog, Action<string, string> flag)
         {
-            if (string.IsNullOrEmpty(C.Gta)) { flag("*", "far-weight check skipped: no GTA folder given (the reference arm comes from the game)"); return; }
+            if (string.IsNullOrEmpty(C.Gta)) { prog.Replan("weights", 0); flag("*", "far-weight check skipped: no GTA folder given (the reference arm comes from the game)"); return; }
             var game = GameFiles.Open(C.Gta);
             var skins = new Dictionary<char, Dictionary<int, SharpDX.Vector3[]>>();
             foreach (var g in new[] { 'm', 'f' })
@@ -318,9 +330,8 @@ namespace ArmFit.Pipe
                 }
                 finally { try { File.Delete(tmp + ".ydd"); File.Delete(tmp + ".bin"); } catch { } }
             }
-            var files = dirs.SelectMany(d => Directory.GetFiles(d, "*.ydd", SearchOption.AllDirectories))
-                .Where(f => System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(f), @"\^(jbib|uppr|accs)_\d{3}_", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).ToList();
-            prog.Plan("weights", files.Count); prog.Stage("weights");
+            var files = dirs.SelectMany(d => Directory.GetFiles(d, "*.ydd", SearchOption.AllDirectories)).Where(f => WeightFile.IsMatch(Path.GetFileName(f))).ToList();
+            prog.Replan("weights", files.Count); prog.Stage("weights");
             int fixedFiles = 0, verts = 0;
             Each(j, "weights", files, C.Out, prog, flag, (i, staged, fl) =>
             {
@@ -354,8 +365,9 @@ namespace ArmFit.Pipe
             var jobs = (C.FixParts ? NeedSplit.Keys.Select(f => (f, split: true)) : Enumerable.Empty<(string, bool)>())
 
                 .Where(j => Combine.Copies.ContainsKey(j.Item1)).ToList();
+            prog.Replan("fix", jobs.Count);
             if (jobs.Count == 0) return;
-            prog.Plan("fix", jobs.Count); prog.Stage("fixing");
+            prog.Stage("fixing");
             int parts = 0, textures = 0;
             var outs = jobs.Select(x => Combine.Copies[x.Item1]).ToList();
             Each(j, "fix", outs, C.Out, prog, flag, (i, staged, fl) =>
