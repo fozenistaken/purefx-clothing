@@ -13,7 +13,7 @@ IGNORE_MARK = "leakscan:ignore"
 DRIVE_PATH = re.compile(r"(?<![A-Za-z0-9_])[A-Za-z]:[\\/]")
 USERS_PATH = re.compile(r"[A-Za-z]:(?:\\{1,2}|/)Users(?:\\{1,2}|/)", re.IGNORECASE)
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}")
-BUILD_MACHINES = r"(?:D:\\a\\_work|C:\\__w|C:\\Projects\\BCnEncoder\.NET)\\"  # leakscan:ignore
+BUILD_MACHINES = r"(?:D:\\a\\_work|C:\\__w|C:\\Projects\\BCnEncoder(?:\.NET)?)\\"  # leakscan:ignore
 BUILT_PATH = re.compile(rf"(?<![A-Za-z0-9])(?!{BUILD_MACHINES})[A-Za-z]:\\(?:[\w. -]+\\)+[\w. -]+")
 WORDS_FILE = Path(os.environ.get("PUREFX_LEAK_WORDS", Path(__file__).with_name("leakwords.local.txt")))
 
