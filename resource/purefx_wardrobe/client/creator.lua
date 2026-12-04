@@ -36,6 +36,7 @@ function Creator.start(opts)
   if not start then return false end
   Creator.open = true
   session = { start = start, onSave = opts.onSave, onClose = opts.onClose, exit = opts.exit == true, onDraft = opts.onDraft }
+  if opts.shop then opts.shop.from = start end
   local draft = opts.draft
   if draft then Ped.setHead(p, draft.head) end
   local pictures = portraits()
@@ -46,7 +47,7 @@ function Creator.start(opts)
   Camera.preset('face', 0.71)
   FreezeEntityPosition(p, true)
   ClearPedTasks(p)
-  SendNUIMessage({ action = 'creator', head = draft and draft.head or start, step = draft and draft.step or nil, choices = Ped.headChoices(p), gender = g, split = opts.split == true, exit = session.exit,
+  SendNUIMessage({ action = 'creator', head = draft and draft.head or start, step = draft and draft.step or nil, choices = Ped.headChoices(p), gender = g, split = opts.split == true, exit = session.exit, shop = opts.shop, drafts = opts.onDraft ~= nil,
     name = opts.name or '', portraits = pictures, pictures = Config.Pictures, texts = Texts, lang = Config.Locale })
   return true
 end
@@ -82,8 +83,8 @@ RegisterNUICallback('creatorSave', function(d, cb)
   Ped.setHead(p, head)
   local worn = Ped.getHead(p)
   if worn then head.hair.style = worn.hair.style end
-  local ok, why = session.onSave(head)
-  cb({ ok = ok == true, why = why })
+  local ok, why = session.onSave(head, type(d.pay) == 'string' and d.pay or nil)
+  cb({ ok = ok == true, why = ok ~= true and why or nil })
   if ok ~= true then return end
   local s = finish()
   if s.onClose then s.onClose(true) end

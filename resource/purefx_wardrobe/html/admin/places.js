@@ -1,7 +1,7 @@
 (() => {
   function screen(kind, Name, icon, title) {
-    const room = kind === 'room', key = kind + 's';
-    let list = [], round = 0, jobs = [], normal = null;
+    const room = kind === 'room', shop = kind === 'barber' || kind === 'surgeon', key = kind + 's', getter = room ? 'getRooms' : shop ? `get${Name}s` : 'getStores';
+    let list = [], round = 0, jobs = [], normal = null, services = [];
     const looks = new Map();
     const marked = p => p.blip === false ? false : !!A.mark(p.blip) || (!room && normal !== false);
     const here = () => A.page() && A.page().key === key;
@@ -17,6 +17,7 @@
       const out = { coords: { x: p.coords.x, y: p.coords.y, z: p.coords.z }, radius: p.radius };
       if (p.label) out.label = p.label;
       if (room) { out.job = p.job; out.minGrade = p.minGrade || 0; out.onDutyOnly = !!p.onDutyOnly; }
+      if (shop && p.prices) out.prices = p.prices;
       if (A.mark(p.blip)) out.blip = A.mark(p.blip);
       else if (!room && p.blip === false) out.blip = false;
       return out;
@@ -99,7 +100,7 @@
       return box;
     };
 
-    A.finders.push(async q => A.list((await A.call(room ? 'getRooms' : 'getStores')).data).filter(p => p.label && p.label.toLowerCase().includes(q)).map(p => ({ icon, text: p.label, sub: A.T(title), go: () => A.go(key, p.id) })));
+    A.finders.push(async q => A.list((await A.call(getter)).data).filter(p => p.label && p.label.toLowerCase().includes(q)).map(p => ({ icon, text: p.label, sub: A.T(title), go: () => A.go(key, p.id) })));
     A.screen(key, {
       icon, title, detailFirst: true, kinds: [kind, 'setting'],
       built() {
@@ -114,25 +115,38 @@
         if (p.removed) return { nodes };
         const name = A.input({ kind: 'text', max: 40, placeholder: A.T(kind), onSave: v => save(get().id, { label: v || undefined }) });
         nodes.push(A.line(A.T('adm_name'), name));
+        const prices = shop ? services.map(s => {
+          const f = A.input({ kind: 'int', min: 0, max: 10000000, placeholder: String(s.price), onSave: v => {
+            const own = { ...(get().prices || {}) };
+            if (v == null) delete own[s.key]; else own[s.key] = v;
+            save(get().id, { prices: Object.keys(own).length ? own : undefined });
+          } });
+          f.classList.add('num2');
+          nodes.push(A.line(A.T(`creator_svc_${kind}_${s.key}`), f));
+          return [s.key, f];
+        }) : [];
         const size = room ? radius(get) : null;
         if (size) nodes.push(A.line(A.T('adm_radius'), size));
         const marks = A.markFields(() => A.mark(get().blip), () => A.normalMark(normal), v => save(get().id, { blip: !room && normal !== false && A.sameMark(v, A.normalMark(normal)) ? undefined : v })).map(([text, f]) => { const l = A.line(text, f); nodes.push(l); return [l, f]; });
-        return { nodes, sync(x) { name.set(x.label); if (size) size.sync(x); for (const [l, f] of marks) { l.hidden = !marked(x); f.sync(); } } };
+        return { nodes, sync(x) { name.set(x.label); for (const [k, f] of prices) f.set(x.prices && x.prices[k] != null ? x.prices[k] : ''); if (size) size.sync(x); for (const [l, f] of marks) { l.hidden = !marked(x); f.sync(); } } };
       },
       actions: () => [A.btn(A.T('adm_add_here'), 'btn-primary', add)],
       load,
     });
     async function load() {
-      const mineTurn = ++round, [r, s] = await Promise.all([A.call(room ? 'getRooms' : 'getStores', true), A.call('getSettings')]);
+      const mineTurn = ++round, [r, s] = await Promise.all([A.call(getter, true), A.call(shop ? 'getShopServices' : 'getSettings')]);
       if (mineTurn !== round) return;
       if (!r.ok) { A.toast(A.why(r.why), true); return; }
       list = A.list(r.data);
-      if (s.ok) normal = s.data.blip;
-      if (s.ok) jobs = [...new Set([...Object.values(A.map(s.data.jobGroups)).flatMap(A.list), ...list.map(p => p.job)])].filter(Boolean).sort();
+      if (s.ok && shop) { services = A.list(s.data[kind].services); normal = s.data[kind].blip; }
+      else if (s.ok) normal = s.data.blip;
+      if (s.ok && !shop) jobs = [...new Set([...Object.values(A.map(s.data.jobGroups)).flatMap(A.list), ...list.map(p => p.job)])].filter(Boolean).sort();
       await where();
       if (mineTurn === round) paint();
     }
   }
   screen('store', 'Store', 'pf-store', 'adm_stores');
   screen('room', 'Room', 'pf-door', 'adm_rooms');
+  screen('barber', 'Barber', 'pf-barber', 'adm_barbers');
+  screen('surgeon', 'Surgeon', 'pf-surgeon', 'adm_surgeons');
 })();

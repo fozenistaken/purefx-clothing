@@ -69,3 +69,31 @@ H.test('look: merge puts the head on a saved skin and keeps its clothes', functi
   H.eq({ out.model, out.components[1].drawable, out.tattoos ~= nil, out.hair.style, out.hair.fade, out.eyeColor }, { 'mp_m_freemode_01', 5, true, 4, 'x', 6 })
   H.eq(skin.hair.style, 1)
 end)
+
+H.test('look: a shop sees only its own services changed, and a hidden overlay is no change', function()
+  local Look = env()
+  local from = Look.clean(sample(Look))
+  local to = Look.clean(sample(Look))
+  to.hair.color, to.headOverlays.beard.color, to.faceFeatures.noseWidth, to.headBlend.shapeFirst = 5, 7, -0.2, 3
+  to.headOverlays.blush.style = 4
+  H.eq(Look.changed('barber', from, to), { 'hairColour', 'beard' })
+  H.eq(Look.changed('surgeon', from, to), { 'nose' })
+  to.eyeColor = 2
+  H.eq(Look.changed('surgeon', from, to), { 'nose', 'eyes_mouth' })
+  H.eq(Look.changed('barber', from, from), {})
+  H.eq(Look.changed('nowhere', from, to), {})
+end)
+
+H.test('look: a shop takes only its own services from the new look', function()
+  local Look = env()
+  local from = Look.clean(sample(Look))
+  local to = Look.clean(sample(Look))
+  to.hair.style, to.hair.coll, to.hair.li, to.hair.color = 9, 'mp_m_x', 2, 5
+  to.headOverlays.beard.color, to.faceFeatures.noseWidth, to.headBlend.shapeFirst, to.eyeColor = 7, -0.2, 3, 1
+  local out = Look.take('barber', from, to)
+  H.eq({ out.hair.style, out.hair.coll, out.hair.li, out.hair.color, out.headOverlays.beard.color }, { 9, 'mp_m_x', 2, 5, 7 })
+  H.eq({ out.faceFeatures.noseWidth, out.headBlend.shapeFirst, out.eyeColor }, { 0.4, 25, 6 })
+  out = Look.take('surgeon', from, to)
+  H.eq({ out.faceFeatures.noseWidth, out.eyeColor, out.hair.style, out.headOverlays.beard.color }, { -0.2, 1, 4, 2 })
+  H.eq(from.hair.style, 4)
+end)

@@ -2,10 +2,14 @@ local RES = GetCurrentResourceName()
 
 Looks = {}
 
-local WHIP_FACE = { 'heritage', 'features', 'eyes', 'hair', 'eyebrows', 'beard', 'makeup', 'skin', 'chestHair' }
+local WHIP_TABS = {
+  creator = { 'heritage', 'features', 'eyes', 'hair', 'eyebrows', 'beard', 'makeup', 'skin', 'chestHair' },
+  barber = { 'hair', 'eyebrows', 'beard', 'makeup', 'chestHair' },
+  surgeon = { 'features', 'eyes' },
+}
 local MODELS = { [`mp_m_freemode_01`] = 'mp_m_freemode_01', [`mp_f_freemode_01`] = 'mp_f_freemode_01' }
 
-local STEPS = { parents = true, face = true, hair = true, details = true, identity = true }
+local STEPS = { 'parents', parents = true, face = true, hair = true, details = true, identity = true }
 
 local open = {}
 
@@ -26,11 +30,11 @@ local STORE = {
       local saved = sheet and sheet.metadata and sheet.metadata.appearance
       return saved and Look.fromWhip(saved)
     end,
-    put = function(src, head)
+    put = function(src, head, kind)
       local sheet = Whip.core:GetPlayer(src)
       local saved = sheet and sheet.metadata and sheet.metadata.appearance
       if type(saved) ~= 'table' then return false, 'failed' end
-      local ok = Whip.core:SetPlayerAppearance(src, Look.toWhip(head, saved), { only = WHIP_FACE })
+      local ok = Whip.core:SetPlayerAppearance(src, Look.toWhip(head, saved), { only = WHIP_TABS[kind] })
       return ok == true, ok ~= true and 'failed' or nil
     end,
   },
@@ -71,38 +75,58 @@ end
 
 function Looks.get(src) return store().get(src) end
 
+function Looks.put(src, head, kind)
+  if not modelOf(src) then return false, 'failed' end
+  return store().put(src, head, kind)
+end
+
 function Looks.allow(src) open[src] = true end
 
 local function creating(src) return Bridge.names.creator == 'purefx' and Starter.needed(src) end
 
 function Looks.mayEdit(src) return open[src] == true or creating(src) end
 
-function Looks.draft(src)
+Drafts = {}
+
+local function stepOf(steps, step) return type(step) == 'string' and steps[step] == true and step or steps[1] end
+
+function Drafts.get(src, kind, steps)
   local cid = Bridge.framework.getCharId(src)
-  local r = cid and MySQL.single.await('SELECT `data` FROM `purefx_drafts` WHERE `char_id` = ? AND `kind` = ?', { cid, 'creator' })
+  local r = cid and MySQL.single.await('SELECT `data` FROM `purefx_drafts` WHERE `char_id` = ? AND `kind` = ?', { cid, kind })
   local d = r and decode(r.data)
   local head = d and Look.clean(d.head)
-  return head and { head = head, step = STEPS[d.step] and d.step or 'parents' } or nil
+  return head and { head = head, step = stepOf(steps, d.step) } or nil
 end
+
+function Drafts.keep(src, kind, head, step, steps)
+  local cid, clean = Bridge.framework.getCharId(src), Look.clean(head)
+  if not cid or not clean then return false, 'failed' end
+  local data = json.encode({ head = clean, step = stepOf(steps, step) })
+  MySQL.update.await('INSERT INTO `purefx_drafts` (`char_id`, `kind`, `data`) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE `data` = VALUES(`data`)', { cid, kind, data })
+  return true
+end
+
+function Drafts.drop(src, kind)
+  local cid = Bridge.framework.getCharId(src)
+  return cid ~= nil and MySQL.update.await('DELETE FROM `purefx_drafts` WHERE `char_id` = ? AND `kind` = ?', { cid, kind }) ~= nil
+end
+
+function Looks.draft(src) return Drafts.get(src, 'creator', STEPS) end
 
 function Looks.keepDraft(src, head, step)
   if not creating(src) then return false, 'done' end
-  local cid, clean = Bridge.framework.getCharId(src), Look.clean(head)
-  if not cid or not clean then return false, 'failed' end
-  local data = json.encode({ head = clean, step = STEPS[step] and step or 'parents' })
-  MySQL.update.await('INSERT INTO `purefx_drafts` (`char_id`, `kind`, `data`) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE `data` = VALUES(`data`)', { cid, 'creator', data })
-  return true
+  return Drafts.keep(src, 'creator', head, step, STEPS)
 end
 
 function Looks.save(src, head)
   if not Looks.mayEdit(src) then return false, 'done' end
   local clean = Look.clean(head)
-  if not clean or not modelOf(src) then return false, 'failed' end
+  if not clean then return false, 'failed' end
   local wasCreating = creating(src)
-  local ok, why = store().put(src, clean)
+  local ok, why = Looks.put(src, clean, 'creator')
   if not ok then return false, why end
   open[src] = nil
-  if wasCreating then MySQL.update.await('DELETE FROM `purefx_drafts` WHERE `char_id` = ? AND `kind` = ?', { Bridge.framework.getCharId(src), 'creator' }) end
+  if wasCreating then Drafts.drop(src, 'creator') end
   return true
 end
 

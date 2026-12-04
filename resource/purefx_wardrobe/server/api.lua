@@ -1,6 +1,6 @@
 local RES = GetCurrentResourceName()
 local VERSION = 1
-local MAX_COORD, MAX_HOURS, MAX_MINUTES, LOG_PAGE, MAX_PIECES = 20000.0, 24 * 90, 240, 200, 500
+local MAX_COORD, MAX_HOURS, MAX_MINUTES, LOG_PAGE, MAX_PIECES, MAX_PRICE = 20000.0, 24 * 90, 240, 200, 500, 10000000
 local EVERY_JOB = setmetatable({}, { __index = function() return true end })
 
 local PLAYER = { wear = true, takeOff = true, takeOffAll = true, give = true, take = true, openStore = true, openRoom = true, openScreen = true, openInventory = true }
@@ -361,8 +361,39 @@ define('registerKnown', 2, 'act', function(viewer, target) return Names.set(GetI
 
 define('unregisterKnown', 2, 'act', function(viewer, target) return Names.set(GetInvokingResource() or RES, viewer, target, false) end)
 
+local function cleanShop(kind)
+  return function(d)
+    local out = cleanStore(d)
+    if not out or d.prices == nil then return out end
+    if type(d.prices) ~= 'table' then return nil end
+    local known = {}
+    for _, s in ipairs(Look.SHOPS[kind]) do known[s.key] = true end
+    out.prices = {}
+    for key, v in pairs(d.prices) do
+      out.prices[key] = known[key] and Pieces.whole(v, 0, MAX_PRICE) or nil
+      if out.prices[key] == nil then return nil end
+    end
+    return out
+  end
+end
+
 definePlace('store', 'Store', cleanStore, Live.stores)
 definePlace('room', 'Room', cleanRoom, Live.rooms)
+for _, kind in ipairs({ 'barber', 'surgeon' }) do
+  local name = kind:sub(1, 1):upper() .. kind:sub(2)
+  local function list(all) return Live.shops(kind, all) end
+  define('get' .. name .. 's', 1, 'read', list)
+  definePlace(kind, name, cleanShop(kind), list)
+end
+
+define('getShopServices', 0, 'read', function()
+  local out = {}
+  for kind, list in pairs(Look.SHOPS) do
+    out[kind] = { services = {}, blip = Config.Shops[kind].blip }
+    for i, s in ipairs(list) do out[kind].services[i] = { key = s.key, price = Config.Shops[kind].prices[s.key] or 0 } end
+  end
+  return out
+end)
 
 define('setSetting', 2, 'change', function(name, value)
   local s = type(name) == 'string' and Live.setting(name)

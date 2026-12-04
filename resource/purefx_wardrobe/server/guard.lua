@@ -17,6 +17,15 @@ function Guard.lock(src, fn)
   return true, table.unpack(res, 2, res.n)
 end
 
+function Guard.locked(fn)
+  return function(src, ...)
+    local args = table.pack(...)
+    local ok, done, what = Guard.lock(src, function() return fn(src, table.unpack(args, 1, args.n)) end)
+    if not ok then return false, done end
+    return done, what
+  end
+end
+
 function Guard.rate(src, key, ms)
   local mine = last[src] or {}
   last[src] = mine

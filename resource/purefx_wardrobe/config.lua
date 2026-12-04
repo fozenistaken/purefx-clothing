@@ -199,6 +199,23 @@ Config.JobGroups = {
 -- Example: { job = 'police', minGrade = 0, onDutyOnly = false, coords = vector3(454.91, -990.89, 30.69), radius = 2.0 }
 Config.Rooms = {}
 
+-- barbers and plastic surgeons. prices = price per service when a place sets none ($, 0-10000000); each place can set
+-- its own in the admin panel. blip = map marker (sprite, colour 0-85, scale 0.3-2.0) or false. places = { coords,
+-- radius 1-10, label }; add them here or in game with the admin panel.
+-- Example place: { label = 'Downtown', coords = vector3(100.0, -200.0, 30.0), radius = 3.0 }
+Config.Shops = {
+  barber = {
+    prices = { hair = 40, hairColour = 30, eyebrows = 15, beard = 20, chestHair = 15, makeup = 25 },
+    blip = { sprite = 71, colour = 0, scale = 0.7 },
+    places = {},
+  },
+  surgeon = {
+    prices = { nose = 500, eyebrows = 300, cheeks = 400, eyes_mouth = 400, jaw = 500, chin = 400, neck = 300 },
+    blip = { sprite = 61, colour = 0, scale = 0.7 },
+    places = {},
+  },
+}
+
 -- ready uniforms per job, offered in its changing rooms. pieces: worn slot (or 'undershirt', 'arms') =
 -- { collection or '' for the base game, number, colour }; model 'm' or 'f'.
 -- Example: police = { { name = 'Patrol', model = 'm', pieces = { top = { '', 55, 0 }, pants = { '', 25, 0 } } } }
