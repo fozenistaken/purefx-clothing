@@ -121,7 +121,7 @@ end)
 
 H.test('ESX: job, grade, duty and admin; an older ESX without duty counts as on duty', function()
   local b = server({ [1] = data(1, 'A'), [2] = data(2, 'B', { job = { name = 'police', grade = 0, onDuty = false } }), [3] = data(3, 'C', { job = { name = 'police', grade = 1 } }) })
-  H.eq(b.getJob(1), { name = 'police', grade = 2, onDuty = true })
+  H.eq(b.getJob(1), { name = 'police', grade = 2, onDuty = true, boss = false })
   H.ok(b.hasJob(1, 'police', 2, true))
   H.no(b.hasJob(1, 'police', 3, false))
   H.no(b.hasJob(2, 'police', 0, true))
@@ -166,7 +166,7 @@ H.test('ESX client: contract, load, job and busy', function()
   H.ok(b.isLoaded())
   loaded = nil
   H.no(b.isLoaded())
-  H.eq(b.getJob(), { name = 'police', grade = 2, onDuty = true })
+  H.eq(b.getJob(), { name = 'police', grade = 2, onDuty = true, boss = false })
   H.no(b.isBusy())
   d.dead = true
   H.ok(b.isBusy())

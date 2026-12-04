@@ -90,7 +90,7 @@ end)
 
 H.test('Qbox: job, grade, duty and admin', function()
   local b = server({ [1] = player(1, 'AAA'), [2] = player(2, 'BBB', { job = { name = 'police', grade = { level = 0 }, onduty = false } }) })
-  H.eq(b.getJob(1), { name = 'police', grade = 2, onDuty = true })
+  H.eq(b.getJob(1), { name = 'police', grade = 2, onDuty = true, boss = false })
   H.ok(b.hasJob(1, 'police', 2, true))
   H.no(b.hasJob(1, 'police', 3, false))
   H.no(b.hasJob(2, 'police', 0, true))
@@ -155,7 +155,7 @@ H.test('Qbox client: contract, load, job and busy', function()
   e.fire('QBCore:Client:OnJobUpdate', '', { name = 'ems', grade = { level = 1 }, onduty = false })
   e.fire('QBCore:Client:OnPlayerUnload', '')
   H.eq(got, { 'in', 'emsfalse', 'out' })
-  H.eq(b.getJob(), { name = 'police', grade = 2, onDuty = true })
+  H.eq(b.getJob(), { name = 'police', grade = 2, onDuty = true, boss = false })
   H.no(b.isBusy())
   for _, k in ipairs({ 'isdead', 'inlaststand', 'ishandcuffed' }) do
     data.metadata = { [k] = true }
