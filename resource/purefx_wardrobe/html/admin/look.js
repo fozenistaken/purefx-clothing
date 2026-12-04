@@ -39,8 +39,8 @@
       b.onmousedown = () => { move = setInterval(() => A.post('adminCam', { turn: by }), 33); };
       return b;
     };
-    const full = A.icon('i-body', A.T('ui_cam_full'), () => { whole = !whole; full.classList.toggle('is-on', whole); sent = ''; tell(); });
-    bar.append(turn('i-rot-l', 'ui_turn_left', 4), full, turn('i-rot-r', 'ui_turn_right', -4));
+    const full = A.icon('pf-body', A.T('ui_cam_full'), () => { whole = !whole; full.classList.toggle('is-on', whole); sent = ''; tell(); });
+    bar.append(turn('pf-turn-left', 'ui_turn_left', 4), full, turn('pf-turn-right', 'ui_turn_right', -4));
     A.$('stage').appendChild(bar);
   };
   A.lookAgain = () => { sent = ''; if (A.isOpen) A.preview(want); };

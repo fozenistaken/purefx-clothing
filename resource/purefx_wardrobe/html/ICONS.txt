@@ -1,5 +1,5 @@
-Icons, all MIT License, taken from the Iconify packages @iconify-json/<set>:
-Phosphor Icons (https://phosphoricons.com): arrow-clockwise, arrow-counter-clockwise, backpack, baseball-cap, belt, caret-left-bold, caret-right-bold, check, coat-hanger, mask-happy, minus-bold, pants, pencil-simple, person, plus-bold, prohibit, shield-star, smiley, sneaker, sunglasses, t-shirt, tag, watch, x
+Icons, all MIT License, taken through Iconify (https://iconify.design):
+Phosphor Icons (https://phosphoricons.com): arrow-clockwise, arrow-counter-clockwise, arrow-left, arrow-right, arrow-square-out, arrow-u-up-left, arrow-u-up-right, arrows-counter-clockwise, backpack, bank, baseball-cap, belt, browsers, caret-down, caret-left, caret-right, caret-up, check, coat-hanger, copy, crosshair, discord-logo, door, dots-six-vertical, download-simple, drop, export, eye, eye-closed, file-code, first-aid, flag, folder, gauge, gear, git-merge, globe, hand-grabbing, heart, heart-fill, identification-card, image, info, list, list-checks, magnifying-glass, map-pin, mask-happy, minus, money, needle, package, paint-brush, pants, pause, pencil-simple, percent, person, play, plus, prohibit, pulse, ruler, scan, scissors, shield-star, shopping-bag, shuffle, sliders, smiley, sneaker, sort-ascending, split-horizontal, square, squares-four, storefront, sunglasses, syringe, t-shirt, tag, trash, user-circle, users, users-three, watch, x
 Hugeicons free (https://hugeicons.com): bulletproof-vest, glove
 IconOven (https://iconoven.com): bracelet, earring, necklace
-Changed: stroke attributes removed, each drawing centred in its box.
+Changed: Phosphor drawings get stroke="none"; the heart gets a fill that the page sets with --heart.

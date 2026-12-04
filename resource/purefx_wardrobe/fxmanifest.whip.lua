@@ -68,7 +68,7 @@ files {
   'html/index.html',
   'html/style.css',
   'html/screen.css',
-  'html/icons.js',
+  'html/pf-icons.js',
   'html/store/index.html',
   'html/store/store.css',
   'html/store/store.js',

@@ -25,7 +25,7 @@ window.armfit = {
 };
 window.pfxWin = max => {
   document.documentElement.classList.toggle('max', max);
-  const b = $('btnMax'); b.innerHTML = ic(max ? 'restore' : 'maximise'); b.setAttribute('aria-label', max ? 'Restore' : 'Maximise');
+  const b = $('btnMax'); b.innerHTML = ic(max ? 'windows' : 'window'); b.setAttribute('aria-label', max ? 'Restore' : 'Maximise');
 };
 // in a plain browser (design work) the shell is missing: answer with sample values
 function mock(cmd, a) {
@@ -45,34 +45,8 @@ const fileUrl = p => location.origin + '/file/' + encodeURIComponent(p);
 const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 const rem = px => (px / remPx()) + 'rem';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const ICON = {
-  merge: '<path d="M6 3v8a4 4 0 0 0 4 4h8"/><path d="m15 12 3 3-3 3"/><path d="M6 21v-3"/>',
-  project: '<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z"/>',
-  analyse: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M8.5 11h5M11 8.5v5"/>',
-  optimise: '<path d="M4 7h10M4 12h16M4 17h7"/><circle cx="17" cy="7" r="2"/><circle cx="14" cy="17" r="2"/>',
-  fit: '<path d="M8 4 4 6.5 5.5 11 7.5 10V20h9V10l2 1L20 6.5 16 4a4 4 0 0 1-8 0Z"/>',
-  gloves: '<path d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11m0-5.5a1.5 1.5 0 0 1 3 0V11m0-4a1.5 1.5 0 0 1 3 0v6.5A6.5 6.5 0 0 1 10.5 20 5 5 0 0 1 6 17.2l-2.3-4a1.4 1.4 0 0 1 2.3-1.6L8 13.5"/>',
-  pictures: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>',
-  items: '<path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z"/><path d="M4 8.5 12 13l8-4.5M12 13v7"/>',
-  export: '<path d="M12 4v11m0-11-4 4m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
-  flags: '<path d="M5 21V4m0 0h11l-2 4 2 4H5"/>',
-  library: '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
-  problems: '<path d="M10 6h10M10 12h10M10 18h10M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
-  about: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
-  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
-  folder: '<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z"/>',
-  up: '<path d="m6 14 6-6 6 6"/>', down: '<path d="m6 10 6 6 6-6"/>', left: '<path d="m14 6-6 6 6 6"/>', right: '<path d="m10 6 6 6-6 6"/>',
-  x: '<path d="M6 6l12 12M18 6 6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>',
-  play: '<path d="M7 5v14l11-7z"/>', pause: '<path d="M8 5v14M16 5v14"/>', open: '<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
-  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>', undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
-  done: '<path d="m5 12 5 5 9-10"/>', grip: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/>',
-  maximise: '<path d="M6 6h12v12H6z"/>', restore: '<path d="M8 8h11v11H8z"/><path d="M5 16V5h11"/>',
-  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
-  // simple-icons 16.39.0, CC0
-  discord: '<path class="fill" d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/>',
-  web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
-};
-const ic = (k, c = 'ic') => `<svg class="${c}" viewBox="0 0 24 24">${ICON[k] || ''}</svg>`;
+const ic = (k, c = 'ic') => `<svg class="${c}"><use href="#pf-${k}"/></svg>`;
+const PAGE_ICON = { project: 'folder', items: 'item', flags: 'flag', library: 'grid' };
 const LINK = { discord: ['https://discord.purefx.dev', 'Discord', 'discord.purefx.dev'], web: ['https://purefx.dev', 'Website', 'purefx.dev'], codewalker: ['https://github.com/dexyfex/CodeWalker', 'CodeWalker', 'github.com/dexyfex/CodeWalker'] };
 const openLink = k => call('openUrl', { url: LINK[k][0] }).catch(e => toast('Could not open the link: ' + e.message, true));
 function linkBtn(k, label = LINK[k][1], cls = '') { const b = btn(label, k, () => openLink(k), cls); b.title = LINK[k][2]; return b; }
@@ -115,7 +89,7 @@ function communityHint() {
   const r = el('div', 'hint'); r.appendChild(txt(el('span'), 'Your server folder is ready. Help and updates are on the Discord.'));
   const done = () => { S.communityHint = true; save(); r.remove(); };
   for (const k of ['discord', 'web']) { const b = linkBtn(k); b.onclick = () => { openLink(k); done(); }; r.appendChild(b); }
-  const x = el('button', 'btn icon', ic('x')); x.title = 'Hide'; x.setAttribute('aria-label', 'Hide'); x.onclick = done; r.appendChild(x);
+  const x = el('button', 'btn icon', ic('close')); x.title = 'Hide'; x.setAttribute('aria-label', 'Hide'); x.onclick = done; r.appendChild(x);
   return r;
 }
 // a failed step's reason, with the way to get help
@@ -421,7 +395,7 @@ function rail() {
   groups.end.appendChild(social);
   let n = 0;
   for (const [k, l, g] of PAGES) {
-    const lead = g === 'step' ? `<span class="no num">${++n}</span>` : ic(k);
+    const lead = g === 'step' ? `<span class="no num">${++n}</span>` : ic(PAGE_ICON[k] || k);
     const end = k === 'problems' ? `<span class="bd num" id="badge"></span>` : g === 'step' ? `<i class="st ${stepState(k)}"></i>` : '';
     const b = el('button', 'ri' + (k === page ? ' is-active' : ''), `${lead}<span>${esc(l)}</span>${end}`);
     b.dataset.page = k;
@@ -482,7 +456,7 @@ function packRows(list, onChange, opts = {}) {
       r.ondragover = e => { e.preventDefault(); };
       r.ondrop = e => { e.preventDefault(); if (from == null || from === i) return; const [m] = list.splice(from, 1); list.splice(i, 0, m); from = null; onChange(); };
     }
-    mk('x', 'Remove from the list', () => { list.splice(i, 1); });
+    mk('close', 'Remove from the list', () => { list.splice(i, 1); });
     l.appendChild(r);
   });
   return l;

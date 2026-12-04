@@ -342,7 +342,7 @@ async function openShaper(p) {
     if (ed && ed.changed() && cancel.dataset.sure !== '1') { cancel.dataset.sure = '1'; txt(cancel.lastChild, 'Discard changes'); cancel.classList.add('danger'); setTimeout(() => { cancel.dataset.sure = ''; txt(cancel.lastChild, 'Cancel'); cancel.classList.remove('danger'); }, 3000); return; }
     close();
   });
-  const save = btn('Save', 'done', async () => {
+  const save = btn('Save', 'check', async () => {
     if (!ed || saving) return;
     saving = true; const t = setTimeout(() => save.classList.add('busy'), 300);
     try {
@@ -412,7 +412,7 @@ async function reportProblem(key, box) {
     ? `This file is ${mb.toFixed(1)} MB, over Discord's ${DISCORD_FREE_MB} MB limit without Nitro. Ask in the PureFX Discord support channel how to send it.`
     : 'Send this file in the PureFX Discord support channel.'));
   r.appendChild(linkBtn('discord'));
-  const x = el('button', 'btn icon', ic('x')); x.title = 'Hide'; x.setAttribute('aria-label', 'Hide'); x.onclick = () => r.remove(); r.appendChild(x);
+  const x = el('button', 'btn icon', ic('close')); x.title = 'Hide'; x.setAttribute('aria-label', 'Hide'); x.onclick = () => r.remove(); r.appendChild(x);
   box.querySelectorAll(':scope > .hint').forEach(h => h.remove());
   box.prepend(r);
 }
@@ -550,7 +550,7 @@ function tileHTML(p) {
   return `<button class="tile${d.hidden ? ' hid' : ''}${d.removed ? ' gone' : ''}${L.open === p.uid ? ' sel' : ''}${L.picked.has(p.uid) ? ' picked' : ''}" data-uid="${esc(p.uid)}">` +
     `<span class="art">${picHTML(p, shownTex(p))}${isTop(p) ? `<span class="shirt${d.shirt ? ' set' : ''}" data-shirt="${esc(p.uid)}" title="Undershirt">${esc(SHIRT_TAG[d.shirt] || 'Undershirt')}</span>` : ''}</span><span class="tn">${esc(nameOf(p))}</span><span class="tm">${esc(d.label ? `${p.pack} · ${p.global}` : p.pack)}</span>` +
     (tags.length ? `<span class="tags">${tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</span>` : '') +
-    (openFinds(p).length ? '<i class="fl" title="Needs a check"></i>' : '') + `<i class="pick">${ic('done')}</i></button>`;
+    (openFinds(p).length ? '<i class="fl" title="Needs a check"></i>' : '') + `<i class="pick">${ic('check')}</i></button>`;
 }
 // the first colour's picture of every piece Item pictures made, so tiles show them without a new Analyse
 async function attachPictures(dir) {
@@ -663,7 +663,7 @@ function renderLibrary(p) {
   if (!L.sample && !L.pieces.length) {
     const c = card('No clothing yet');
     c.appendChild(note('Pick your GTA V folder and your clothing packs under Project, then run Analyse. Your clothing shows here after that. You can also drop clothing files on this window.'));
-    c.appendChild(btn('Go to Project', 'project', () => go('project'), 'primary'));
+    c.appendChild(btn('Go to Project', 'folder', () => go('project'), 'primary'));
     body.appendChild(c);
     return;
   }
@@ -774,7 +774,7 @@ function drawBulk() {
   pi.oninput = () => { pi.value = pi.value.replace(/[^0-9]/g, ''); };
   pi.onchange = () => { if (pi.value) { const v = +pi.value; edit(ps(), x => { x.price = v; }, `${L.picked.size} pieces priced at $${v.toLocaleString()}`); } };
   const md = dropdown(SLOTS.map(([k, l]) => [k, l]), null, k => moveTo(ps(), k), '_'); txt(md.querySelector('.dd-btn span'), 'Move to'); b.appendChild(md);
-  b.appendChild(btn('Remove', 'trash', () => setRemoved(ps(), true), 'small danger'));
+  b.appendChild(btn('Remove', 'delete', () => setRemoved(ps(), true), 'small danger'));
   b.appendChild(Object.assign(el('span'), { style: 'flex:1' }));
   b.appendChild(btn('Clear', null, () => { L.picked.clear(); redrawGrid(); }, 'small'));
 }
@@ -852,7 +852,7 @@ function drawPanel() {
   t.appendChild(nm); t.appendChild(txt(el('span', 'key mono'), p.key + (d.label ? ` · ${p.global}` : '')));
   if (p.tags.length) t.appendChild(txt(el('span', 'key'), p.tags.map(typeName).join(' · ')));
   const nav = el('div', 'pnav'); head.appendChild(nav);
-  for (const [k, lb, fn] of [['left', 'Previous piece', () => stepPanel(-1)], ['right', 'Next piece', () => stepPanel(1)], ['x', 'Close', () => closePanel()]]) { const b = el('button', 'btn icon', ic(k)); b.setAttribute('aria-label', lb); b.title = lb; b.onclick = fn; nav.appendChild(b); }
+  for (const [k, lb, fn] of [['left', 'Previous piece', () => stepPanel(-1)], ['right', 'Next piece', () => stepPanel(1)], ['close', 'Close', () => closePanel()]]) { const b = el('button', 'btn icon', ic(k)); b.setAttribute('aria-label', lb); b.title = lb; b.onclick = fn; nav.appendChild(b); }
   const body = el('div', 'pb'); pn.appendChild(body);
   const open = openFinds(p);
   for (const f of open) {
@@ -957,7 +957,7 @@ function drawPanel() {
     m.appendChild(toggle('Each colour is its own item', '', { on: it.perColour ?? !!S.items.perColour }, v => setItem('perColour', v === !!S.items.perColour ? undefined : v)));
   }, 'Inventory item'));
   const acts = el('div', 'row'); body.appendChild(acts);
-  acts.appendChild(btn(d.removed ? 'Bring back' : 'Remove', d.removed ? 'undo' : 'trash', () => setRemoved([p], !d.removed), d.removed ? '' : 'danger'));
+  acts.appendChild(btn(d.removed ? 'Bring back' : 'Remove', d.removed ? 'undo' : 'delete', () => setRemoved([p], !d.removed), d.removed ? '' : 'danger'));
   acts.appendChild(reportButton(p.key, () => body));
   glideAll(pn);
 }
@@ -981,7 +981,7 @@ function unclearBar() {
   r.appendChild(txt(el('span'), `${n} piece${n === 1 ? ' does' : 's do'} not say male or female.`));
   const answer = g => { if (!CMP.rows.length) L.unclear = null; addClothing(sources, g); };
   r.append(btn('Male', null, () => answer('m'), 'small'), btn('Female', null, () => answer('f'), 'small'));
-  const x = el('button', 'btn icon', ic('x')); x.title = 'Hide'; x.setAttribute('aria-label', 'Hide'); x.onclick = () => { L.unclear = null; r.remove(); }; r.appendChild(x);
+  const x = el('button', 'btn icon', ic('close')); x.title = 'Hide'; x.setAttribute('aria-label', 'Hide'); x.onclick = () => { L.unclear = null; r.remove(); }; r.appendChild(x);
   return r;
 }
 function importNotes(text) {

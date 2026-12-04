@@ -42,7 +42,7 @@ function wPills(items, value, pick) {
 }
 
 function wPic(src, icon) {
-  const p = el('span', 'wp', use('c-' + icon));
+  const p = el('span', 'wp', use('pf-' + icon));
   if (!src) return p;
   const img = new Image();
   img.alt = '';
@@ -86,7 +86,7 @@ function wGrid(slot) {
 }
 
 function wAllOff(cls) {
-  const b = el('button', cls, use('i-hanger'));
+  const b = el('button', cls, use('pf-hanger'));
   b.appendChild(txt(el('span'), T('screen_all_off')));
   b.onclick = wStripAll;
   return { b, sync: () => { b.disabled = !Object.keys(W.worn).length; } };
@@ -164,7 +164,7 @@ function wTags() {
     const slots = wSlotsOf(z), page = {}, grid = {}, cells = [], pages = el('div', 'wpages'), empty = txt(el('div', 'wempty'), T('ui_nothing'));
     let slot = slots[0].key;
     for (const s of slots) {
-      const i = el('i', '', use('c-' + s.icon)), pics = new Map();
+      const i = el('i', '', use('pf-' + s.icon)), pics = new Map();
       face.appendChild(i);
       cells.push(() => {
         const on = W.worn[s.key], list = wPiecesOf(s.key);
@@ -250,7 +250,7 @@ function wTags() {
 function wBuild() {
   const box = $('ws');
   W.menu = W.view === 'tags' ? wTags() : wMirror();
-  const close = el('button', 'wclose', use('i-x'));
+  const close = el('button', 'wclose', use('pf-close'));
   close.setAttribute('aria-label', T('screen_close'));
   close.onclick = () => post('screenClose', {});
   const say = el('div', 'wsay');

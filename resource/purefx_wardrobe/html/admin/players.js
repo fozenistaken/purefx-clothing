@@ -76,9 +76,9 @@
     if (here()) A.paint();
   }
 
-  A.finders.push(async q => A.list((await A.call('getPlayers')).data).filter(p => `${p.name} ${p.char}`.toLowerCase().includes(q)).map(p => ({ icon: 'a-users', text: p.name, sub: `${A.T('adm_players')} · ${p.src}`, go: () => { people = people.some(x => idOf(x) === idOf(p)) ? people : [...people, p]; query = ''; tools = null; A.go('players', idOf(p)); } })));
+  A.finders.push(async q => A.list((await A.call('getPlayers')).data).filter(p => `${p.name} ${p.char}`.toLowerCase().includes(q)).map(p => ({ icon: 'pf-people', text: p.name, sub: `${A.T('adm_players')} · ${p.src}`, go: () => { people = people.some(x => idOf(x) === idOf(p)) ? people : [...people, p]; query = ''; tools = null; A.go('players', idOf(p)); } })));
   A.screen('players', {
-    icon: 'a-users', title: 'adm_players', detail,
+    icon: 'pf-people', title: 'adm_players', detail,
     built() {
       const text = (w, label, f) => ({ label, width: w, make: () => { const s = A.el('span', 'note'); s.sync = p => A.txt(s, f(p)); return s; } });
       this.cols = A.layout === 'sides' ? [] : [text('9rem', A.T('adm_character'), p => p.char), text('6rem', A.T('ui_model'), p => A.T(p.g === 'f' ? 'adm_female' : 'adm_male')), text('4rem', A.T('adm_id'), p => p.src)];
@@ -87,7 +87,7 @@
     },
     items: () => people.filter(p => !query || `${p.name} ${p.char} ${p.src}`.toLowerCase().includes(query)),
     id: idOf,
-    cell: p => ({ title: p.name, sub: A.layout === 'sides' ? `${p.char} · ${A.T(p.g === 'f' ? 'adm_female' : 'adm_male')}` : '', about: p.char, icon: 'a-users', quick: p.src }),
+    cell: p => ({ title: p.name, sub: A.layout === 'sides' ? `${p.char} · ${A.T(p.g === 'f' ? 'adm_female' : 'adm_male')}` : '', about: p.char, icon: 'pf-people', quick: p.src }),
     tools() {
       if (!tools) {
         tools = A.search(q => { query = q; A.paint(); });
