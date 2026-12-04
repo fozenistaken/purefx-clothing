@@ -88,7 +88,7 @@ every top:
 
 - **The right torso, picked for you.** For each top, PureFX tries the game's own torsos and the custom torsos already
   in your packs, checks each one in many poses, and picks the one where the least skin pokes through. Custom torsos are
-  found automatically for women's tops; men's tops get this in the next update.
+  found automatically, for men's and women's tops.
 - **New torsos made where none fits.** If no torso fits a top, PureFX makes one for it.
 - **Women's tops fitted on their own body.** Many women's tops are made for a different body than the game's. PureFX
   finds that body and fits the top on it.
