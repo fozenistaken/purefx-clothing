@@ -85,7 +85,7 @@ A call that reads answers the data, or `nil`. What it answers is a copy; changin
 | `getPrice(piece)` | price of that colour, with sales |
 | `getPrices()` | the prices set in game, `{ [price key] = price }`, without sales |
 | `getSlots()`, `getCategories()` | the worn slots and the categories |
-| `getStores(all)`, `getRooms(all)`, `getBarbers(all)`, `getSurgeons(all)` | lists with `id, coords, radius, label` (rooms also `job, minGrade, onDutyOnly`, barbers and surgeons also their own `prices`); `changed` on places changed or made in game. With `all = true` also the removed ones from `config.lua`, with `removed` |
+| `getStores(all)`, `getRooms(all)`, `getBarbers(all)`, `getSurgeons(all)`, `getTattoos(all)` | lists with `id, coords, radius, label` (rooms also `job, minGrade, onDutyOnly`; barbers, surgeons and tattoo parlours also their own `prices`); `changed` on places changed or made in game. With `all = true` also the removed ones from `config.lua`, with `removed` |
 | `getChanges()` | all live changes of pieces, by key |
 | `getSales()` | `{ [category or 'all'] = { percent, ends } }`; `ends` is a Unix time, or missing |
 | `getSettings()` | the settings below with their values |
@@ -165,10 +165,10 @@ loads models only then.
 | `removeStore(id, opts)` | also for stores from `config.lua`. **Logged** |
 | `resetStore(id, opts)` | a store from `config.lua` as the file has it. **Logged** |
 | `setRoom`, `removeRoom`, `resetRoom` | the same for changing rooms. **Logged** |
-| `setBarber`, `removeBarber`, `resetBarber`, `setSurgeon`, `removeSurgeon`, `resetSurgeon` | the same for barbers and surgeons. `data.prices` = `{ [service] = price }` (0 to 10000000) for this place; a service left out costs what `config.lua` says. **Logged** |
+| `setBarber`, `removeBarber`, `resetBarber`, `setSurgeon`, `removeSurgeon`, `resetSurgeon`, `setTattoo`, `removeTattoo`, `resetTattoo` | the same for barbers, surgeons and tattoo parlours (prices `percent`, the share of the game price, and `remove`). `data.prices` = `{ [service] = price }` (0 to 10000000) for this place; a service left out costs what `config.lua` says. **Logged** |
 | `registerStore(name, data)`, `unregisterStore(name)` | a store of your script. It is not saved and goes when your script stops. Start it again when `purefx_wardrobe` restarts. |
 | `registerRoom(name, data)`, `unregisterRoom(name)` | the same for changing rooms |
-| `registerBarber`, `unregisterBarber`, `registerSurgeon`, `unregisterSurgeon` | the same for barbers and surgeons |
+| `registerBarber`, `unregisterBarber`, `registerSurgeon`, `unregisterSurgeon`, `registerTattoo`, `unregisterTattoo` | the same for barbers, surgeons and tattoo parlours |
 | `registerKnown(viewer, target)`, `unregisterKnown(viewer, target)` | `viewer` sees the name of `target` in the give list, also when the list shows only server ids. See below |
 | `setSetting(name, value, opts)`, `resetSetting(name, opts)` | see below. **Logged** |
 
@@ -220,7 +220,7 @@ Use `AddEventHandler`, **never `RegisterNetEvent`**: with it, clients could send
 | `purefx_wardrobe:before:takeOff` | `src, item` (also when another piece would take its place) |
 | `purefx_wardrobe:before:buy` | `src, { pieces, total, account, wearNow, gift }` |
 | `purefx_wardrobe:before:give` | `src, piece` (the call `give`) |
-| `purefx_wardrobe:before:shop` | `src, { kind, services, total, account }`: a barber or surgeon visit about to be paid |
+| `purefx_wardrobe:before:shop` | `src, { kind, services, total, account }`: a barber, surgeon or tattoo visit about to be paid |
 
 **After** (it has happened):
 

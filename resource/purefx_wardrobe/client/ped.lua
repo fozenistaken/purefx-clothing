@@ -101,6 +101,12 @@ function Ped.setHead(p, head, blendOnly)
   else SetPedComponentVariation(p, 2, h.style, h.texture, 0) end
   SetPedHairColor(p, h.color, h.highlight)
   SetPedEyeColor(p, head.eyeColor)
+  if head.tattoos then Ped.setTattoos(p, head.tattoos) end
+end
+
+function Ped.setTattoos(p, list)
+  ClearPedDecorationsLeaveScars(p)
+  for _, t in ipairs(list) do AddPedDecorationFromHashes(p, joaat(t.collection), joaat(t.name)) end
 end
 
 local function rgb(fn, i)

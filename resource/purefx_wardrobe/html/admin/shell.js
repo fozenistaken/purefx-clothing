@@ -1,6 +1,6 @@
 (() => {
   const ROW = 3.75, AHEAD = 5, HITS = 6;
-  const GROUPS = [['home'], ['adm_g_clothes', 'pieces', 'prices', 'sales'], ['adm_g_places', 'stores', 'rooms', 'barbers', 'surgeons'], ['adm_g_people', 'players', 'jobs', 'uniforms'], ['adm_g_server', 'rules', 'categories', 'log']];
+  const GROUPS = [['home'], ['adm_g_clothes', 'pieces', 'prices', 'sales'], ['adm_g_places', 'stores', 'rooms', 'barbers', 'surgeons', 'tattoos'], ['adm_g_people', 'players', 'jobs', 'uniforms'], ['adm_g_server', 'rules', 'categories', 'log']];
   const defs = {}, order = [];
   let cur = null, openId = null, wanted = null, chosen = new Set(), rows = new Map(), shown = [], detail = null, ui = null, hoverId = null;
 

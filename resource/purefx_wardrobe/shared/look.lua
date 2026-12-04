@@ -30,9 +30,58 @@ Look.SHOPS = {
     { key = 'chin', features = { 'chinBoneLowering', 'chinBoneLenght', 'chinBoneSize', 'chinHole' } },
     { key = 'neck', features = { 'neckThickness' } },
   },
+  tattoo = {
+    { key = 'tattoos', tattoos = true },
+  },
 }
 
+Look.PRICES = { tattoo = { 'percent', 'remove' } }
+
+function Look.priceKeys(kind)
+  if Look.PRICES[kind] then return Look.PRICES[kind] end
+  local out = {}
+  for i, s in ipairs(Look.SHOPS[kind]) do out[i] = s.key end
+  return out
+end
+
+Look.ZONES = { 'ZONE_TORSO', 'ZONE_HEAD', 'ZONE_LEFT_ARM', 'ZONE_RIGHT_ARM', 'ZONE_LEFT_LEG', 'ZONE_RIGHT_LEG' }
+Look.MAX_TATTOOS = 200
+
+local ZONE = {}
+for _, z in ipairs(Look.ZONES) do ZONE[z] = true end
+
 local WHIP_OVERLAY = { makeUp = 'makeup', moleAndFreckles = 'moles' }
+
+local function validId(v) return type(v) == 'string' and #v <= 64 and v:match('^[%w_]+$') ~= nil end
+
+function Look.tattooKey(t) return (t.collection .. '|' .. t.name):lower() end
+
+local function fromZones(t, model)
+  local list, female = {}, model == 'mp_f_freemode_01'
+  for _, z in ipairs(Look.ZONES) do
+    for _, x in ipairs(type(t[z]) == 'table' and t[z] or {}) do
+      if type(x) == 'table' then list[#list + 1] = { collection = x.collection, name = female and x.hashFemale or x.hashMale, zone = z } end
+    end
+  end
+  return list
+end
+
+local function tattoosOf(t, model)
+  if type(t) ~= 'table' then return nil end
+  local list = (t[1] == nil and next(t) ~= nil) and fromZones(t, model) or t
+  local out, seen = {}, {}
+  for _, x in ipairs(list) do
+    if #out >= Look.MAX_TATTOOS then break end
+    if type(x) == 'table' and validId(x.collection) and validId(x.name) then
+      local key = Look.tattooKey(x)
+      if not seen[key] then
+        seen[key] = true
+        out[#out + 1] = { collection = x.collection, name = x.name, zone = ZONE[x.zone] and x.zone or '' }
+      end
+    end
+  end
+  return out
+end
 
 local function num(v, low, high, default)
   if type(v) ~= 'number' or v ~= v then return default end
@@ -74,6 +123,7 @@ function Look.clean(head)
     out.hair.li = whole(hair.li, 0, 4095, 0)
   end
   out.eyeColor = whole(head.eyeColor, 0, Look.EYES, 0)
+  out.tattoos = tattoosOf(head.tattoos, head.model)
   return out
 end
 
@@ -93,6 +143,10 @@ function Look.toWhip(head, saved)
   end
   w.hair = { style = head.hair.style, texture = head.hair.texture, color = head.hair.color, highlight = head.hair.highlight }
   w.eyeColor = head.eyeColor
+  if head.tattoos then
+    w.tattoos = {}
+    for i, t in ipairs(head.tattoos) do w.tattoos[i] = { collection = t.collection, overlay = t.name } end
+  end
   return w
 end
 
@@ -104,6 +158,10 @@ function Look.fromWhip(w)
       shapeMix = hb.faceWeight or 0.5, skinMix = hb.skinWeight or 0.5, thirdMix = hb.thirdWeight or 0.0 },
     faceFeatures = {}, headOverlays = {}, hair = w.hair or {}, eyeColor = w.eyeColor,
   }
+  if type(w.tattoos) == 'table' then
+    head.tattoos = {}
+    for i, t in ipairs(w.tattoos) do head.tattoos[i] = type(t) == 'table' and { collection = t.collection, name = t.overlay } or false end
+  end
   for i, k in ipairs(Look.FEATURES) do head.faceFeatures[k] = ff[i] end
   for _, k in ipairs(Look.OVERLAYS) do
     local o = ov[WHIP_OVERLAY[k] or k]
@@ -119,7 +177,19 @@ local function overlaySame(a, b)
   return a.style == b.style and a.opacity == b.opacity and a.color == b.color and a.secondColor == b.secondColor
 end
 
+local function sameTattoos(a, b)
+  a, b = a or {}, b or {}
+  if #a ~= #b then return false end
+  local had = {}
+  for _, t in ipairs(a) do had[Look.tattooKey(t)] = true end
+  for _, t in ipairs(b) do
+    if not had[Look.tattooKey(t)] then return false end
+  end
+  return true
+end
+
 local function serviceSame(s, from, to)
+  if s.tattoos and not sameTattoos(from.tattoos, to.tattoos) then return false end
   for _, k in ipairs(s.hair or {}) do
     if from.hair[k] ~= to.hair[k] then return false end
   end
@@ -151,6 +221,7 @@ function Look.take(kind, from, to)
     end
     for _, k in ipairs(s.features or {}) do out.faceFeatures[k] = to.faceFeatures[k] end
     if s.eyes then out.eyeColor = to.eyeColor end
+    if s.tattoos then out.tattoos = Look.clean(to).tattoos or {} end
   end
   return out
 end
@@ -163,5 +234,15 @@ function Look.merge(skin, head)
   for k, v in pairs(type(out.hair) == 'table' and out.hair or {}) do hair[k] = v end
   for k, v in pairs(head.hair) do hair[k] = v end
   out.hair = hair
+  if head.tattoos then
+    local old = type(out.tattoos) == 'table' and out.tattoos or {}
+    local zones = { ZONE_HAIR = old.ZONE_HAIR }
+    for _, t in ipairs(head.tattoos) do
+      local z = t.zone ~= '' and t.zone or 'ZONE_TORSO'
+      zones[z] = zones[z] or {}
+      table.insert(zones[z], { collection = t.collection, name = t.name, label = t.name, hashMale = t.name, hashFemale = t.name, zone = z, opacity = 0.1 })
+    end
+    out.tattoos = zones
+  end
   return out
 end

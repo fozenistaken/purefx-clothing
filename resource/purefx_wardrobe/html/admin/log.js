@@ -1,6 +1,6 @@
 (() => {
   const PAGE = 50;
-  const KINDS = { prices: /^set(Price|Prices|Sale)$/, pieces: /^(set|reset)Pieces?$/, places: /(Store|Room|Barber|Surgeon)$/, people: /^(give|take|takeOff|takeOffAll|wear|open[A-Z]\w*|[a-z]+)$/, settings: /Setting$/ };
+  const KINDS = { prices: /^set(Price|Prices|Sale)$/, pieces: /^(set|reset)Pieces?$/, places: /(Store|Room|Barber|Surgeon|Tattoo)$/, people: /^(give|take|takeOff|takeOffAll|wear|open[A-Z]\w*|[a-z]+)$/, settings: /Setting$/ };
   let rows = [], query = '', kind = '*', end = true, tools = null, round = 0;
 
   const detail = row => {
@@ -37,6 +37,9 @@
     setSurgeon: d => [place(d[1], d[2])],
     removeSurgeon: d => [d[1]],
     resetSurgeon: d => [d[1]],
+    setTattoo: d => [place(d[1], d[2])],
+    removeTattoo: d => [d[1]],
+    resetTattoo: d => [d[1]],
     setSetting: d => [A.T('adm_s_' + d[1].toLowerCase()), value(d[2])],
     resetSetting: d => [A.T('adm_s_' + d[1].toLowerCase())],
     give: d => [piece(d, d[2]), target(d)],
@@ -67,7 +70,7 @@
     if (A.page().key === 'log') A.paint();
   }
   A.screen('log', {
-    icon: 'pf-log', title: 'adm_log', kinds: ['piece', 'store', 'room', 'barber', 'surgeon', 'setting', 'sale', 'price'], flat: 'always', empty: 'adm_log_empty', nameHead: 'adm_what',
+    icon: 'pf-log', title: 'adm_log', kinds: ['piece', 'store', 'room', 'barber', 'surgeon', 'tattoo', 'setting', 'sale', 'price'], flat: 'always', empty: 'adm_log_empty', nameHead: 'adm_what',
     built() {
       const col = (w, label, f) => ({ label, width: w, make: () => { const s = A.el('span', 'note num'); s.sync = r => A.txt(s, f(r)); return s; } });
       this.cols = [col('12rem', A.T('adm_who'), r => r.who), col('9rem', A.T('adm_when'), r => A.when(r.at))];

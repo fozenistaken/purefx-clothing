@@ -97,3 +97,45 @@ H.test('look: a shop takes only its own services from the new look', function()
   H.eq({ out.faceFeatures.noseWidth, out.eyeColor, out.hair.style, out.headOverlays.beard.color }, { -0.2, 1, 4, 2 })
   H.eq(from.hair.style, 4)
 end)
+
+H.test('look: tattoos are kept in order, bad and repeated ones are dropped, and a look may have none', function()
+  local Look = env()
+  local head = sample(Look)
+  head.tattoos = { { collection = 'mpbeach_overlays', name = 'MP_Bea_M_Back_000', zone = 'ZONE_TORSO' }, { collection = 'bad name', name = 'x' },
+    { collection = 'mpbeach_overlays', name = 'mp_bea_m_back_000', zone = 'ZONE_TORSO' }, { collection = 'a', name = 'B', zone = 'ZONE_NOPE' }, 'x' }
+  H.eq(Look.clean(head).tattoos, { { collection = 'mpbeach_overlays', name = 'MP_Bea_M_Back_000', zone = 'ZONE_TORSO' }, { collection = 'a', name = 'B', zone = '' } })
+  head.tattoos = nil
+  H.eq(Look.clean(head).tattoos, nil)
+end)
+
+H.test('look: illenium tattoos are read by body, and written back beside its own hair fades', function()
+  local Look = env()
+  local skin = sample(Look)
+  skin.model = 'mp_f_freemode_01'
+  skin.tattoos = { ZONE_TORSO = { { collection = 'mpbeach_overlays', hashMale = 'MP_M', hashFemale = 'MP_F', name = 'x', opacity = 0.5 } }, ZONE_HAIR = { { collection = 'c', hashMale = 'H', hashFemale = 'H' } } }
+  H.eq(Look.clean(skin).tattoos, { { collection = 'mpbeach_overlays', name = 'MP_F', zone = 'ZONE_TORSO' } })
+  local head = Look.clean(sample(Look))
+  local kept = Look.merge(skin, head)
+  H.eq(kept.tattoos, skin.tattoos)
+  head.tattoos = { { collection = 'mpbiker_overlays', name = 'MP_MP_Biker_Tat_000_F', zone = 'ZONE_LEFT_ARM' } }
+  local out = Look.merge(skin, head)
+  H.eq(out.tattoos.ZONE_HAIR, skin.tattoos.ZONE_HAIR)
+  H.eq(out.tattoos.ZONE_TORSO, nil)
+  H.eq(out.tattoos.ZONE_LEFT_ARM, { { collection = 'mpbiker_overlays', name = 'MP_MP_Biker_Tat_000_F', label = 'MP_MP_Biker_Tat_000_F', hashMale = 'MP_MP_Biker_Tat_000_F', hashFemale = 'MP_MP_Biker_Tat_000_F', zone = 'ZONE_LEFT_ARM', opacity = 0.1 } })
+end)
+
+H.test('look: WHIP tattoos go both ways, and the tattoo shop changes and takes only tattoos', function()
+  local Look = env()
+  local head = Look.clean(sample(Look))
+  head.tattoos = { { collection = 'mpbeach_overlays', name = 'MP_Bea_M_Back_000', zone = 'ZONE_TORSO' } }
+  local w = Look.toWhip(head, { model = 'mp_m_freemode_01', hairFade = { collection = 'c', overlay = 'f' } })
+  H.eq({ w.tattoos, w.hairFade.overlay }, { { { collection = 'mpbeach_overlays', overlay = 'MP_Bea_M_Back_000' } }, 'f' })
+  H.eq(Look.fromWhip(w).tattoos, { { collection = 'mpbeach_overlays', name = 'MP_Bea_M_Back_000', zone = '' } })
+  local from, to = Look.clean(sample(Look)), Look.clean(sample(Look))
+  from.tattoos, to.tattoos = {}, head.tattoos
+  to.hair.color = 9
+  H.eq(Look.changed('tattoo', from, to), { 'tattoos' })
+  H.eq(Look.changed('tattoo', to, to), {})
+  local out = Look.take('tattoo', from, to)
+  H.eq({ out.tattoos, out.hair.color }, { head.tattoos, from.hair.color })
+end)
