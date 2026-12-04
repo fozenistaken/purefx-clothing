@@ -13,7 +13,7 @@ local function answerAll(what)
 end
 
 local function wardrobe()
-  local data = Bridge.ui.call('wardrobe')
+  local data = Dress.wardrobe()
   return type(data) == 'table' and data or nil
 end
 

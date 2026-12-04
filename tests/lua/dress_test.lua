@@ -356,3 +356,16 @@ H.test('clothes sent before the bridge is built go on once it is ready, without 
   t.e.advance(5000)
   H.eq(t.ped.comps[11], { 'Pack_M1', 2, 1 })
 end)
+
+H.test('a burst of wardrobe requests is merged: one at a time, 250 ms apart, nobody gets data from before their own request', function()
+  local t, _, e = new()
+  local n, starts = 0, {}
+  t.callWait = 50
+  t.answer.wardrobe = function() n = n + 1 starts[n] = e.now return { n = n } end
+  local got = {}
+  for i = 1, 3 do e.spawn(function() got[i] = e.Dress.wardrobe().n end) e.advance(10) end
+  e.advance(2000)
+  H.eq(n, 2)
+  H.eq(got, { 1, 2, 2 })
+  H.ok(starts[2] - starts[1] >= 250)
+end)

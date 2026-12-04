@@ -61,6 +61,26 @@ function Dress.again()
   end
 end
 
+local WARDROBE_GAP = 250
+local lastStart, gotAt, got, asking = -WARDROBE_GAP, -1, nil, false
+
+function Dress.wardrobe()
+  local need = GetGameTimer()
+  while asking or gotAt < need do
+    if not asking then
+      asking = true
+      local gap = lastStart + WARDROBE_GAP - GetGameTimer()
+      if gap > 0 then Wait(gap) end
+      local start = GetGameTimer()
+      lastStart = start
+      got, gotAt, asking = Bridge.ui.call('wardrobe'), start, false
+    else
+      Wait(0)
+    end
+  end
+  return got
+end
+
 function Dress.worn() return worn end
 
 function Dress.uniform(look)

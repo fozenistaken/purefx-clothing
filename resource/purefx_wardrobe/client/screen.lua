@@ -78,7 +78,7 @@ function Screen.open()
     Bridge.ui.notify('error', 'not_now')
     return
   end
-  local data = Bridge.ui.call('wardrobe')
+  local data = Dress.wardrobe()
   if type(data) ~= 'table' or open or Menu.isOpen() or Screen.unfit() then return end
   local p, view = PlayerPedId(), Pieces.option('clothing')
   if TryOn then TryOn.stop() end
@@ -97,7 +97,7 @@ local function answer(fn)
   return function(d, cb)
     if not open or type(d) ~= 'table' then cb({ ok = false }) return end
     local ok = fn(d)
-    local data = Bridge.ui.call('wardrobe')
+    local data = Dress.wardrobe()
     cb({ ok = ok == true, data = type(data) == 'table' and data or nil })
   end
 end
@@ -117,7 +117,7 @@ RegisterNUICallback('screenOutfits', function(d, cb)
   else res, why, extra = Bridge.ui.call('outfits', d.act, d.id) end
   local out = { ok = res ~= false, why = res == false and (why or 'failed') or nil, extra = extra }
   if type(res) == 'table' then out.missing, out.code, out.outfits = res.missing, res.code, res.outfits end
-  if d.act == 'wear' then out.wardrobe = Bridge.ui.call('wardrobe') end
+  if d.act == 'wear' then out.wardrobe = Dress.wardrobe() end
   cb(out)
 end)
 
