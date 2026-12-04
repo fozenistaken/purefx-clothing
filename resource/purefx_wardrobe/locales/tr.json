@@ -584,5 +584,11 @@
   "tattoo": "Dövme salonu",
   "adm_do_settattoo": "%s dövme salonu ayarlandı",
   "adm_do_removetattoo": "%s dövme salonu kaldırıldı",
-  "adm_do_resettattoo": "%s dövme salonu ayar dosyasına döndü"
+  "adm_do_resettattoo": "%s dövme salonu ayar dosyasına döndü",
+  "import_help": "importlooks check | run | undo: kayıtlı görünümleri denetle, qb-clothing ve eski esx_skin görünümlerini dönüştür ya da geri al",
+  "import_report": "%s görünüm: %s hazır, %s dönüştürülecek (qb-clothing %s, esx_skin %s), %s boş ya da okunamadı",
+  "import_done": "%s görünüm dönüştürüldü; asılları %s içinde duruyor",
+  "import_undone": "Görünümler %s içinden geri yüklendi",
+  "import_no_backup": "Geri yüklenecek bir yedek henüz yok",
+  "import_none": "Bu çerçeve görünümleri kendisi tutuyor: aktarılacak bir şey yok"
 }

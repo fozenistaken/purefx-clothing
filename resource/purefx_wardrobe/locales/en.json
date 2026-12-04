@@ -584,5 +584,11 @@
   "tattoo": "Tattoo parlour",
   "adm_do_settattoo": "Tattoo parlour %s set",
   "adm_do_removetattoo": "Tattoo parlour %s removed",
-  "adm_do_resettattoo": "Tattoo parlour %s back to the config"
+  "adm_do_resettattoo": "Tattoo parlour %s back to the config",
+  "import_help": "importlooks check | run | undo: check the stored looks, convert qb-clothing and old esx_skin looks, or put them back",
+  "import_report": "%s looks: %s ready, %s to convert (qb-clothing %s, esx_skin %s), %s empty or unreadable",
+  "import_done": "%s looks converted; the originals are kept in %s",
+  "import_undone": "Looks put back from %s",
+  "import_no_backup": "There is no backup to put back yet",
+  "import_none": "This framework keeps looks itself: nothing to import"
 }
