@@ -35,6 +35,7 @@ function Creator.start(opts)
   local start = Ped.getHead(p)
   if not start then return false end
   start.tattoos = opts.tattoos
+  if opts.tattoos then Ped.knowTattoos(p, opts.tattoos) end
   Creator.open = true
   Hair.pause(true)
   session = { start = start, onSave = opts.onSave, onClose = opts.onClose, exit = opts.exit == true, onDraft = opts.onDraft }
