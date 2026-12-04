@@ -148,9 +148,9 @@ local MODES = {
 }
 
 Bridge.onReady(function()
-  Bridge.ui.command('importlooks', { help = L('import_help'), params = { { name = 'mode', type = 'string', help = 'check, run, undo, places or placesrun' } } }, function(src, args)
+  Bridge.ui.command('importlooks', { help = L('import_help'), params = { { name = 'mode', type = 'string', help = 'check, run, undo, places, placesrun, clothes or clothesrun' } } }, function(src, args)
     if src > 0 and not Bridge.framework.isAdmin(src) then return end
-    local mode, t = PLACES[args.mode], nil
+    local mode, t = PLACES[args.mode] or OldClothes.MODES[args.mode], nil
     if not mode then
       mode, t = MODES[args.mode], TABLES[FRAMEWORK[Bridge.names.framework]]
       if not mode then return tell(src, 'error', 'import_help') end

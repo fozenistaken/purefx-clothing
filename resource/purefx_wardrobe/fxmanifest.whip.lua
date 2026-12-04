@@ -44,6 +44,7 @@ client_scripts {
   'client/tryon.lua',
   'client/live.lua',
   'client/api.lua',
+  'client/oldnumbers.lua',
   'admin/client.lua',
   'client/main.lua',
 }
@@ -58,6 +59,7 @@ server_scripts {
   'server/prices.lua',
   'server/store.lua',
   'server/admin.lua',
+  'server/oldclothes.lua',
   'server/starter.lua',
   'server/looks.lua',
   'server/shops.lua',
