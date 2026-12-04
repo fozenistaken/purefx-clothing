@@ -115,9 +115,16 @@ const BUILDS = [[0, 'The installed game, as it is'], [1604, 'Arena War'], [2060,
   [3095, 'The Chop Shop'], [3258, 'Bottom Dollar Bounties'], [3407, 'Agents of Sabotage'], [3570, 'Money Fronts'], [3751, 'A Safehouse in the Hills'], [3889, 'The Kortz Center Heist']];
 const NEWEST_BUILD = BUILDS[BUILDS.length - 1][0];
 const enhancedTarget = () => S.export.target === 'enhanced' || S.export.target === 'both';
-const FRAMEWORKS = [['qbox', 'Qbox', 'ox_core style, ox_inventory'], ['qbcore', 'QBCore', ''], ['esx', 'ESX', ''], ['ox', 'ox_core', ''], ['standalone', 'Standalone', 'no framework']];
-const INVENTORIES = [['ox_inventory', 'ox_inventory', 'Qbox, ox_core, ESX'], ['qb-inventory', 'qb-inventory', 'QBCore'], ['ps-inventory', 'ps-inventory', 'QBCore'], ['qs-inventory', 'qs-inventory', 'Quasar'], ['esx', 'ESX database items', 'items table'], ['none', 'No items', 'pictures only']];
-const CREATORS = [['illenium', 'illenium-appearance', ''], ['none', 'None', 'the wardrobe only']];
+const FRAMEWORKS = [['qbox', 'Qbox', 'ox_core style, ox_inventory'], ['qbcore', 'QBCore', ''], ['esx', 'ESX', ''], ['ox', 'ox_core', ''], ['whip', 'WHIP', ''], ['standalone', 'Standalone', 'no framework']];
+const INVENTORIES = [['ox_inventory', 'ox_inventory', 'Qbox, ox_core, ESX'], ['qb-inventory', 'qb-inventory', 'QBCore'], ['ps-inventory', 'ps-inventory', 'QBCore'], ['qs-inventory', 'qs-inventory', 'Quasar'], ['esx', 'ESX database items', 'items table'], ['whip', 'WHIP', 'the script adds the item'], ['none', 'No items', 'pictures only']];
+const CREATORS = [['illenium', 'illenium-appearance', ''], ['whip', 'WHIP', ''], ['none', 'None', 'the wardrobe only']];
+function frameworkPicked(v) {
+  if (v === 'qbcore' && S.items.inventory === 'ox_inventory') set('items.inventory', 'qb-inventory');
+  if (v === 'esx' && S.items.inventory === 'qb-inventory') set('items.inventory', 'ox_inventory');
+  if (v === 'whip') { set('items.inventory', 'whip'); set('export.creator', 'whip'); }
+  else if (S.items.inventory === 'whip') set('items.inventory', 'ox_inventory');
+  render();
+}
 const KINDS = [['jbib', 'Tops'], ['lowr', 'Pants'], ['feet', 'Shoes'], ['accs', 'Undershirts'], ['teef', 'Chains and ties'], ['berd', 'Masks'], ['hair', 'Hair'], ['hand', 'Bags'],
   ['task', 'Vests'], ['decl', 'Decals'], ['p_head', 'Hats'], ['p_eyes', 'Glasses'], ['p_ears', 'Earrings'], ['p_lwrist', 'Watches'], ['p_rwrist', 'Bracelets'], ['uppr', 'Arms']];
 
@@ -675,7 +682,7 @@ const RENDER = {
       status: 'items',
       options: c => {
         const g = el('div', 'grid2');
-        g.appendChild(field('Framework', dropdown(FRAMEWORKS, 'items.framework', v => { if (v === 'qbcore' && S.items.inventory === 'ox_inventory') set('items.inventory', 'qb-inventory'); if (v === 'esx' && S.items.inventory === 'qb-inventory') set('items.inventory', 'ox_inventory'); render(); })));
+        g.appendChild(field('Framework', dropdown(FRAMEWORKS, 'items.framework', frameworkPicked)));
         g.appendChild(field('Inventory', dropdown(INVENTORIES, 'items.inventory')));
         c.appendChild(g);
       },
@@ -982,7 +989,7 @@ async function guideTo(i) {
   } else {
     h('Your server');
     const g = el('div', 'grid2');
-    g.appendChild(field('Framework', dropdown(FRAMEWORKS, 'items.framework')));
+    g.appendChild(field('Framework', dropdown(FRAMEWORKS, 'items.framework', frameworkPicked)));
     g.appendChild(field('Inventory', dropdown(INVENTORIES, 'items.inventory')));
     g.appendChild(field('Character creator', dropdown(CREATORS, 'export.creator')));
     body.appendChild(g);
@@ -1225,8 +1232,8 @@ const STEPS = {
       const code = await checkExport(); if (code !== 0) return code;
       if (exportCheck.needsYes) return WAIT;
     }
-    // items after apply, so a moved piece gets one item, at its new place
-    if (S.items.inventory !== 'none') {
+    // items after apply, so a moved piece gets one item, at its new place; on WHIP the script adds its item itself
+    if (!['none', 'whip'].includes(S.items.inventory)) {
       const list = await existing(genders().map(g => join(OUT.applied(), `items_${g}.json`)));
       if (list.length) await writeItems(); else log('-- export: no item pictures yet, so no items were written (run Item pictures first)');
     }
@@ -1386,7 +1393,7 @@ async function checkExport() {
 }
 
 async function exportServer() {
-  const res = join(OUT.server(), 'resources', S.export.folder || '[purefx]');
+  const res = join(OUT.server(), 'resources', S.export.folder || '[purefx]'), whip = S.items.framework === 'whip';
   const ensure = [];
   const copyRes = async (from, name) => { const [ok] = await call('exists', { paths: [join(from, 'fxmanifest.lua')] }); if (!ok) return false; txt($('jobPhase'), 'Copying ' + name); const n = await call('copy', { from, to: join(res, name) }); log(`-- export: ${name} (${n} files)`); ensure.push(name); return true; };
   // clothing: the packs with the Library's edits, in the locked order
@@ -1424,6 +1431,12 @@ async function exportServer() {
     for (const f of scriptFiles) await call('removeFile', { path: join(res, 'purefx_wardrobe', 'data', f) });
     for (const f of await existing(scriptFiles.map(f => join(OUT.applied(), f)))) await call('copy', { from: f, to: join(res, 'purefx_wardrobe', 'data', baseName(f)) });
     await call('writeText', { path: join(res, 'purefx_wardrobe', 'data', 'options.json'), text: JSON.stringify(menuOptions(), null, 2) });
+    if (whip) {
+      const dir = join(res, 'purefx_wardrobe');
+      await call('removeFile', { path: join(dir, 'fxmanifest.lua') });
+      await call('copy', { from: join(dir, 'fxmanifest.whip.lua'), to: join(dir, 'fxmanifest.lua') });
+      log('-- export: purefx_wardrobe uses its WHIP manifest');
+    }
   }
   const mig = exportCheck.diff.migration;
   if (mig) await call('copy', { from: mig, to: join(OUT.migrations(), baseName(mig)) });
@@ -1432,16 +1445,17 @@ async function exportServer() {
   else if (mig) log('-- export: pieces moved, but the wardrobe resource is not exported, so nothing moves players\' saved clothing');
   // items: the inventory's files next to the resources, and the item list into the wardrobe (it puts items on)
   const inv = S.items.inventory;
-  if (inv !== 'none') {
+  if (!['none', 'whip'].includes(inv)) {
     const [ok] = await call('exists', { paths: [join(OUT.items(), inv)] });
     if (ok) {
       await call('copy', { from: join(OUT.items(), inv), to: join(OUT.server(), 'items', inv) });
       if (ensure.includes('purefx_wardrobe')) await call('copy', { from: join(OUT.items(), inv, 'items.json'), to: join(res, 'purefx_wardrobe', 'data', 'items.json') }).catch(() => 0);
     }
   }
-  const cfg = `# PureFX: add these lines to server.cfg, after your framework and inventory, in this order\n# (the clothing order decides the drawable numbers players see; keep it, and add new packs only at the end)\n` + ensure.map(n => `ensure ${n}`).join('\n') + '\n';
+  const cfg = `# PureFX: add these lines to server.cfg, after your framework and inventory, in this order\n# (the clothing order decides the drawable numbers players see; keep it, and add new packs only at the end)\n` + ensure.map(n => `ensure ${n}`).join('\n') + '\n'
+    + (whip && ensure.includes('purefx_wardrobe') ? '# WHIP shows the PureFX inventory screen\nsetr whip_inventory_renderer purefx_wardrobe\n' : '');
   await call('writeText', { path: join(OUT.server(), 'server.cfg.txt'), text: cfg });
-  await call('writeText', { path: join(OUT.server(), 'README.txt'), text: `PureFX Clothing System server folder (${new Date().toLocaleString()})\n\n1. Copy resources\\${S.export.folder || '[purefx]'} into your server's resources folder, on the same drive as the server's cache folder.\n2. Add the lines in server.cfg.txt to server.cfg.\n3. Items: see items\\<inventory>\\HOW-TO.txt.\n4. Restart the server. Players open the wardrobe with /wardrobe (F3).\n\nKeep the clothing lines in server.cfg in the order written, with new packs at the end. The order decides the numbers every piece of clothing has in the game: change it and players' saved clothes and outfits (in PureFX and in other scripts) point at different clothes.\n` });
+  await call('writeText', { path: join(OUT.server(), 'README.txt'), text: `PureFX Clothing System server folder (${new Date().toLocaleString()})\n\n1. Copy resources\\${S.export.folder || '[purefx]'} into your server's resources folder, on the same drive as the server's cache folder.\n2. Add the lines in server.cfg.txt to server.cfg.\n3. Items: ${whip ? 'the script adds its clothing item to WHIP itself.' : 'see items\\<inventory>\\HOW-TO.txt.'}\n4. Restart the server. Players open the wardrobe with /wardrobe (F3).\n\nKeep the clothing lines in server.cfg in the order written, with new packs at the end. The order decides the numbers every piece of clothing has in the game: change it and players' saved clothes and outfits (in PureFX and in other scripts) point at different clothes.\n` });
   // the export is live now: the next one keeps every piece where this one put it
   await call('copy', { from: join(OUT.applied(), 'layout.json'), to: OUT.layout() });
   log(`-- export: ${ensure.length} resources in ${res} (${clothing} clothing, in the locked order)`);
