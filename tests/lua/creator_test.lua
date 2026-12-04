@@ -194,7 +194,7 @@ H.test('creator bridge: a draft reopens the creator at login, even over a saved 
   e.load('shared/look.lua')
   e.load('bridge/framework/common.lua')
   local loaded
-  e.Bridge.names = { framework = 'whip' }
+  e.Bridge.names = { framework = 'qbox' }
   e.Bridge.framework = { onLoaded = function(fn) loaded = fn end }
   e.Bridge.onReady = function(fn) fn() end
   e.Bridge.ui = { call = function() return { head = head(e), draft = { head = head(e), step = 'face' }, name = 'Dee' } end }
@@ -205,8 +205,81 @@ H.test('creator bridge: a draft reopens the creator at login, even over a saved 
   local log = {}
   b.onDone(function() log[#log + 1] = 'done' end)
   e.spawn(loaded)
-  H.eq(opened, 1)
-  e.fire('whip_core:player:spawned', '', {})
-  e.fire('whip_core:player:spawned', '', {})
-  H.eq(log, {})
+  H.eq({ opened, log }, { 1, {} })
+end)
+
+H.test('whip hand-off: while creatorPending the face is a finished draft, WHIP gets nothing until the end', function()
+  local rows, set = {}, 0
+  local pending = true
+  local core = {
+    GetPlayer = function() return { metadata = { creatorPending = pending or nil } } end,
+    SetPlayerAppearance = function() set = set + 1 return true end,
+  }
+  local e, _, reg = server('whip', { core = core, db = draftDb(rows) })
+  H.ok(reg.lookDraft[2](7, head(e), 'hair'))
+  H.eq({ reg.lookSave[2](7, head(e)) }, { true })
+  H.eq({ set, reg.lookGet[2](7).draft.step }, { 0, 'done' })
+  H.ok(reg.lookDraft[2](7, head(e), 'face'))
+  H.eq(reg.lookGet[2](7).draft.step, 'face')
+  pending = false
+  H.eq(reg.lookGet[2](7).draft, false)
+  H.eq({ reg.lookDraft[2](7, head(e), 'face') }, { false, 'done' })
+  H.ok(reg.lookDone[2](7))
+  H.eq(rows['C7|creator'], nil)
+end)
+
+local function handoff(info)
+  local log, calls, whip = {}, {}, {}
+  local e = H.new({ side = 'client', globals = { PlayerPedId = function() return 1 end, GetCurrentResourceName = function() return 'purefx_wardrobe' end } })
+  e.Config = { Locale = 'en' }
+  e.load('shared/bridge.lua')
+  e.load('shared/look.lua')
+  e.load('bridge/framework/common.lua')
+  local loaded
+  e.Bridge.names = { framework = 'whip' }
+  e.Bridge.framework = { onLoaded = function(fn) loaded = fn end }
+  e.Bridge.onReady = function(fn) fn() end
+  e.Bridge.ui = { call = function(n, ...) calls[#calls + 1] = { n, ... } return n == 'lookGet' and info or true end }
+  e.Whip = { core = setmetatable({}, { __index = function(_, n) return function(_, ...) whip[#whip + 1] = { n, ... } if n == 'FinishNewCharacter' then return true end end end }) }
+  e.Creator = { open = false, edit = function(cancel, onClose) log[#log + 1] = 'creator' e.closeIt = onClose return true end }
+  e.Ped = { setHead = function() end }
+  e.load('bridge/creator/purefx.lua')
+  local b = e.Bridge.build('creator', 'purefx', 'client')
+  b.onDone(function() log[#log + 1] = 'done' end)
+  return e, b, log, calls, whip, loaded
+end
+
+H.test('whip hand-off: our creator opens behind the black screen of WHIP, then the first outfit, then WHIP finishes', function()
+  local info = { head = false, draft = false, name = 'Dee' }
+  local e, b, log, calls, whip, loaded = handoff(info)
+  local appearance = { model = 'mp_f_freemode_01', components = { ['11'] = { drawable = 2 } }, headBlend = { mom = 21 } }
+  e.fire('whip_core:appearance:creatorHandoff', '', { resource = 'other_res', appearance = appearance, gender = 'female' })
+  H.eq({ log, #whip }, { {}, 0 })
+  b.settled()
+  H.eq(#whip, 0)
+  e.fire('whip_core:appearance:creatorHandoff', '', { resource = 'purefx_wardrobe', appearance = appearance, gender = 'female' })
+  H.eq({ log, whip[1] }, { { 'creator' }, { 'SetScreenOpen', true, 'purefx_creator' } })
+  e.spawn(loaded)
+  H.eq(log, { 'creator' })
+  e.closeIt(true)
+  H.eq(log, { 'creator', 'done' })
+  info.draft = { head = head(e), step = 'done' }
+  info.draft.head.faceFeatures.noseWidth = 0.4
+  b.settled()
+  H.eq(whip[2], { 'SetScreenOpen', false, 'purefx_creator' })
+  H.eq({ whip[3][1], whip[3][2].model, whip[3][2].components['11'].drawable, whip[3][2].headBlend.mom, whip[3][2].faceFeatures[1] }, { 'FinishNewCharacter', 'mp_f_freemode_01', 2, 25, 0.4 })
+  H.eq(calls[#calls][1], 'lookDone')
+  b.settled()
+  H.eq(#whip, 3)
+end)
+
+H.test('whip hand-off: a drop after the face goes straight to the first outfit; one mid-face opens the creator again', function()
+  local info = { head = false, draft = { head = false, step = 'done' }, name = 'Dee' }
+  local e, b, log = handoff(info)
+  info.draft.head = head(e)
+  e.fire('whip_core:appearance:creatorHandoff', '', { resource = 'purefx_wardrobe', appearance = { model = 'mp_m_freemode_01' } })
+  H.eq(log, { 'done' })
+  info.draft.step = 'hair'
+  e.fire('whip_core:appearance:creatorHandoff', '', { resource = 'purefx_wardrobe', appearance = { model = 'mp_m_freemode_01' } })
+  H.eq(log, { 'done', 'creator' })
 end)

@@ -19,6 +19,10 @@ local function requiredCategories()
   return out
 end
 
+local function settled()
+  if Bridge.creator.settled then Bridge.creator.settled() end
+end
+
 local function screenTaken()
   return IsNuiFocused() or IsScreenFadedOut() or IsPlayerSwitchInProgress() or Bridge.creator.isOpen()
 end
@@ -35,6 +39,8 @@ local function openStarter(fromCreator)
       quiet = screenTaken() and 0 or quiet + 1
     end
     Menu.open('starter', { fromView = hurry, required = requiredCategories(), keep = keep, back = Bridge.creator.canReopen() })
+  elseif fromCreator then
+    settled()
   end
   starting, hurry = false, false
 end
@@ -54,6 +60,7 @@ RegisterNUICallback('starter', function(d, cb)
   if ok == true or why == 'done' then
     keep = nil
     Menu.close()
+    settled()
   end
 end)
 
