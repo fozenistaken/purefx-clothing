@@ -71,7 +71,7 @@ end
 Bridge.onReady(function()
   Bridge.ui.register('live', { rate = 500, dead = true }, function()
     local out = {}
-    for _, kind in ipairs({ 'piece', 'store', 'room', 'setting', 'barber', 'surgeon' }) do out[kind] = Live.all(kind) end
+    for _, kind in ipairs({ 'piece', 'store', 'room', 'setting', 'barber', 'surgeon', 'tattoo' }) do out[kind] = Live.all(kind) end
     return out
   end)
 end)

@@ -1,4 +1,7 @@
-local KINDS = { 'barber', 'surgeon' }
+local RES = GetCurrentResourceName()
+local KINDS = { 'barber', 'surgeon', 'tattoo' }
+local ZONE = {}
+for _, z in ipairs(Look.ZONES) do ZONE[z] = true end
 
 Shops = {}
 
@@ -10,6 +13,23 @@ local function services(kind, prices)
   return out
 end
 
+local catalogue
+
+local function tattoos(g, prices)
+  if not catalogue then
+    local ok, d = pcall(json.decode, LoadResourceFile(RES, 'data/tattoos.json') or '')
+    catalogue = ok and type(d) == 'table' and type(d.tattoos) == 'table' and d.tattoos or {}
+  end
+  local out = {}
+  for _, t in ipairs(catalogue) do
+    if t.type == 'tattoo' and type(t.label) == 'string' and (t.gender == '' or t.gender == g) and ZONE[t.zone] and not t.name:lower():find('_hair_', 1, true) then
+      local label = GetLabelText(t.label)
+      out[#out + 1] = { c = t.collection, n = t.name, z = t.zone, l = label and label ~= 'NULL' and label or t.name, p = math.floor((tonumber(t.cost) or 0) * prices.percent / 100 + 0.5) }
+    end
+  end
+  return out
+end
+
 function Shops.open(kind)
   if Creator.open or Menu.isOpen() then return false end
   local info, why = Bridge.ui.call('shopOpen', kind)
@@ -17,10 +37,17 @@ function Shops.open(kind)
     Bridge.ui.notify('error', why == 'far' and 'shop_far' or 'failed')
     return false
   end
+  local shop = { kind = kind, pay = info.pay }
+  if kind == 'tattoo' then
+    shop.catalogue, shop.remove, shop.max = tattoos(Ped.gender(PlayerPedId()), info.prices), info.prices.remove, info.max
+  else
+    shop.services = services(kind, info.prices)
+  end
   return Creator.start({
     exit = true,
     draft = info.draft or nil,
-    shop = { kind = kind, services = services(kind, info.prices), pay = info.pay },
+    tattoos = info.tattoos,
+    shop = shop,
     onDraft = function(head, step) Bridge.ui.call('shopDraft', kind, head, step) end,
     onSave = function(head, account)
       local ok, res = Bridge.ui.call('shopPay', kind, head, account)

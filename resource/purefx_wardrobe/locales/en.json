@@ -567,5 +567,22 @@
   "creator_price": "$%s",
   "creator_nothing": "No change",
   "screen_hide_hair": "Hide hair",
-  "inv_hide_hair": "Hide hair"
+  "inv_hide_hair": "Hide hair",
+  "creator_shop_tattoo": "Tattoo parlour",
+  "creator_tattoos": "Tattoos",
+  "creator_removal": "Remove %s",
+  "creator_tattoo_max": "No room for more tattoos",
+  "creator_z_ZONE_TORSO": "Torso",
+  "creator_z_ZONE_HEAD": "Head",
+  "creator_z_ZONE_LEFT_ARM": "Left arm",
+  "creator_z_ZONE_RIGHT_ARM": "Right arm",
+  "creator_z_ZONE_LEFT_LEG": "Left leg",
+  "creator_z_ZONE_RIGHT_LEG": "Right leg",
+  "creator_svc_tattoo_percent": "Price, % of the game price",
+  "creator_svc_tattoo_remove": "Removal",
+  "adm_tattoos": "Tattoo parlours",
+  "tattoo": "Tattoo parlour",
+  "adm_do_settattoo": "Tattoo parlour %s set",
+  "adm_do_removetattoo": "Tattoo parlour %s removed",
+  "adm_do_resettattoo": "Tattoo parlour %s back to the config"
 }

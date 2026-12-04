@@ -6,6 +6,7 @@ local WHIP_TABS = {
   creator = { 'heritage', 'features', 'eyes', 'hair', 'eyebrows', 'beard', 'makeup', 'skin', 'chestHair' },
   barber = { 'hair', 'eyebrows', 'beard', 'makeup', 'chestHair' },
   surgeon = { 'features', 'eyes' },
+  tattoo = { 'tattoos' },
 }
 local MODELS = { [`mp_m_freemode_01`] = 'mp_m_freemode_01', [`mp_f_freemode_01`] = 'mp_f_freemode_01' }
 

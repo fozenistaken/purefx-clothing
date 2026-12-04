@@ -1,4 +1,4 @@
-local KINDS = { 'piece', 'store', 'room', 'setting', 'sale', 'barber', 'surgeon' }
+local KINDS = { 'piece', 'store', 'room', 'setting', 'sale', 'barber', 'surgeon', 'tattoo' }
 
 local function slotList(v)
   if type(v) ~= 'table' or #v > #Config.WornSlots then return false end
