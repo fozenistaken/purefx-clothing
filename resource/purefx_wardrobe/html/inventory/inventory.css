@@ -41,7 +41,9 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round
 .cell.over, .cell.pic.over { background: var(--accent); } .cell.dim { opacity: .22; } .cell.src { opacity: .35; }
 .cell .art { position: absolute; left: 50%; top: 44%; width: 58%; height: 58%; transform: translate(-50%, -50%); object-fit: contain; pointer-events: none; }
 .cell svg.art { width: 40%; height: 40%; }
-.cell img.art { width: 74%; height: 74%; top: 42%; } .cell .art { transition: transform 260ms var(--out); } .cell.it:hover .art { transform: translate(-50%, -50%) scale(1.14); } .bd .cell.it:hover img.art { transform: translate(-50%, -50%) scale(1.05); }
+.cell img.art { width: 74%; height: 74%; top: 42%; } .cell .art { transition: transform 260ms var(--out); }
+.cell.it:hover .art { transform: translate(-50%, -50%) scale(1.14); }
+.bd .cell.it:hover img.art { transform: translate(-50%, -50%) scale(1.05); }  
 .cell.pic { background: rgba(255,255,255,.22); } .cell.pic.it:hover { background: rgba(255,255,255,.28); } .cell.pic .nm { color: rgba(255,255,255,.85); }
 .bd .cell.pic { background: rgb(84,89,98); } .bd .cell.pic.it:hover { background: rgb(98,103,112); }
 .grid, .bd .col { position: relative; } .selg { position: absolute; left: 0; top: 0; border-radius: var(--r); background: var(--paper); opacity: 0; pointer-events: none; transition: transform 300ms var(--out), opacity 140ms; } .selg.still { transition: none; } .cell.sel.pic .nm, .cell.sel.pic .q { color: var(--ink); } .cell .nm, .cell .q { transition: color 140ms; }
