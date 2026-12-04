@@ -94,7 +94,7 @@
   "store": "Clothing store",
   "store_prompt": "[E] %s",
   "room": "Changing room",
-  "only_freemode": "The store only works for freemode characters.",
+  "only_freemode": "Clothing only works on your own character, not on a ped.",
   "no_room_takeoff": "No room for what you are wearing.",
   "no_room_take_all": "No room for everything you are wearing.",
   "wear_other_model": "This piece is made for another character model.",
@@ -442,7 +442,6 @@
   "adm_closed_move_list": "The list of moves (data\\migrations\\index.json) cannot be read.",
   "adm_closed_move_file": "One move could not be done. Nothing of it was changed.",
   "adm_closed_move_failed": "The moves failed.",
-  "creator_command_help": "Change a character's face (free, admin)",
   "creator_title": "New character",
   "creator_edit_title": "Face",
   "creator_parents": "Parents",
@@ -630,5 +629,10 @@
   "creator_third_share": "How much of the third parent",
   "creator_choose_third": "Choose a third parent",
   "ui_not_fitted": "not fitted yet",
-  "ui_bare_arms": "bare arms"
+  "ui_bare_arms": "bare arms",
+  "pedmenu_help": "Open the appearance menu (face, hair and ped) for a player",
+  "creator_ped": "Ped",
+  "creator_my_character": "My character",
+  "creator_ped_search": "Find a ped",
+  "creator_ped_on": "Face, hair and details are for your own character"
 }

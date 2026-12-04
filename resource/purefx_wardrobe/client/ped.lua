@@ -1,7 +1,22 @@
 Ped = { COMPS = { 1, 3, 4, 5, 6, 7, 8, 9, 10, 11 }, PROPS = { 0, 1, 2, 6, 7 } }
 
 local RES = GetCurrentResourceName()
+local MODEL_WAIT = 5000
 local catalogue, fadeBy, currentFade
+
+function Ped.setModel(model)
+  local hash = type(model) == 'string' and joaat(model) or model
+  if type(hash) ~= 'number' or GetEntityModel(PlayerPedId()) == hash or not IsModelInCdimage(hash) then return PlayerPedId() end
+  RequestModel(hash)
+  local stop = GetGameTimer() + MODEL_WAIT
+  while not HasModelLoaded(hash) and GetGameTimer() < stop do Wait(0) end
+  if HasModelLoaded(hash) then
+    SetPlayerModel(PlayerId(), hash)
+    SetModelAsNoLongerNeeded(hash)
+    SetPedDefaultComponentVariation(PlayerPedId())
+  end
+  return PlayerPedId()
+end
 
 local spelled = {}
 

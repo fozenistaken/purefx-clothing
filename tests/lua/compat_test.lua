@@ -25,6 +25,7 @@ local function world(opts)
     setTattoos = function(p, list) w.tattoos = { p, list } end,
     look = function() return { ['11'] = { '', w.comps['1:11'] and w.comps['1:11'][1] or 0, 0 } } end,
     gender = function(p) return p == 9 and nil or 'm' end,
+    setModel = function(m) w.model = m return 1 end,
     components = function(p)
       local out = {}
       for c = 0, 11 do out[c + 1] = { component_id = c, drawable = e.GetPedDrawableVariation(p, c), texture = e.GetPedTextureVariation(p, c) } end
@@ -36,6 +37,7 @@ local function world(opts)
       return out
     end,
   }
+  e.Peds = { nameOf = function(hash) return hash == 77 and 'a_c_boar' or nil end }
   e.Dress = { uniform = function(look) w.uniform = look end, civil = function() w.civil = w.civil + 1 end }
   e.Bridge = { names = { creator = opts.creator or 'purefx' }, onReady = function(fn) fn() end, ui = { call = function(n) w.calls[#w.calls + 1] = { n } if n == 'lookGet' then return { head = e.Look.clean(h) } end end, notify = function() end } }
   e.Creator = { edit = function(cancel, onClose) w.creator = { cancel, onClose } return true end }
@@ -54,6 +56,9 @@ H.test('compat: illenium and fivem-appearance getters answer in their own shapes
   local e, w, export = world()
   w.comps['1:11'], w.props['1:0'] = { 15, 2 }, { 4, 1 }
   H.eq(export('illenium-appearance', 'getPedModel')(1), 'mp_m_freemode_01')
+  H.eq(export('illenium-appearance', 'getPedModel')(9), 'a_c_boar')
+  H.eq(export('illenium-appearance', 'setPlayerModel')('s_m_y_cop_01'), 1)
+  H.eq(w.model, 's_m_y_cop_01')
   H.eq(export('illenium-appearance', 'getPedComponents')(1)[12], { component_id = 11, drawable = 15, texture = 2 })
   H.eq(export('illenium-appearance', 'getPedProps')(1)[1], { prop_id = 0, drawable = 4, texture = 1 })
   H.eq(export('illenium-appearance', 'getPedHair')(1), { style = 4, texture = 1, color = 2, highlight = 3 })

@@ -1,5 +1,4 @@
 local RES = GetCurrentResourceName()
-local SERVER = 65535
 local PORTRAITS, PORTRAIT_WAIT = 'char_creator_portraits', 3000
 
 Creator = { open = false }
@@ -14,7 +13,7 @@ local function apply(head)
     while pending do
       local clean = Look.clean(pending)
       pending = nil
-      if clean and session then Ped.setHead(PlayerPedId(), clean) end
+      if clean and session and Ped.gender(PlayerPedId()) then Ped.setHead(PlayerPedId(), clean) end
     end
     applying = false
   end)
@@ -48,7 +47,8 @@ function Creator.start(opts)
   Hair.pause(true)
   local o, fresh = Config.CreatorOptions, not opts.exit and not opts.shop
   session = { start = start, onSave = opts.onSave, onClose = opts.onClose, exit = opts.exit == true, onDraft = opts.onDraft,
-    bucket = fresh and o.bucket, radar = o.hideRadar and not IsRadarHidden(), safe = o.invincible and not GetPlayerInvincible(PlayerId()) }
+    bucket = fresh and o.bucket, radar = o.hideRadar and not IsRadarHidden(), safe = o.invincible and not GetPlayerInvincible(PlayerId()),
+    peds = opts.peds ~= nil, pedStart = opts.ped or false, pedNow = opts.ped or false }
   if session.radar then DisplayRadar(false) end
   if session.safe then SetPlayerInvincible(PlayerId(), true) end
   if opts.shop then opts.shop.from = start end
@@ -63,8 +63,9 @@ function Creator.start(opts)
   FreezeEntityPosition(p, true)
   ClearPedTasks(p)
   SendNUIMessage({ action = 'creator', head = draft and draft.head or start, step = draft and draft.step or nil, choices = Ped.headChoices(p), gender = g, split = opts.split == true, exit = session.exit, shop = opts.shop, drafts = opts.onDraft ~= nil,
-    name = opts.name or '', portraits = pictures, pictures = Config.Pictures, texts = Texts, lang = Config.Locale, steps = fresh and stepsOn() or nil })
+    name = opts.name or '', portraits = pictures, pictures = Config.Pictures, texts = Texts, lang = Config.Locale, steps = fresh and stepsOn() or nil, peds = opts.peds, ped = opts.ped or '' })
   if session.bucket then Bridge.ui.call('lookBucket', true) end
+  if opts.ped then FreezeEntityPosition(Peds.become(opts.ped), true) end
   return true
 end
 
@@ -94,8 +95,30 @@ RegisterNUICallback('creatorDraft', function(d, cb)
   if session and session.onDraft and type(d) == 'table' and type(d.head) == 'table' then session.onDraft(d.head, d.step) end
 end)
 
+RegisterNUICallback('creatorPed', function(d, cb)
+  cb({})
+  if not session or not session.peds or type(d) ~= 'table' then return end
+  local model = d.model ~= '' and d.model or false
+  if model and not Peds.known(model) then return end
+  session.pedNow = model
+  FreezeEntityPosition(Peds.become(model, not model and Look.clean(d.head) or nil), true)
+end)
+
 RegisterNUICallback('creatorSave', function(d, cb)
   if not session then cb({ ok = false, why = 'done' }) return end
+  if session.pedNow then
+    local ok, why = Bridge.ui.call('pedSet', session.pedNow)
+    cb({ ok = ok == true, why = ok ~= true and why or nil })
+    if ok ~= true then return end
+    local s = finish()
+    if s.onClose then s.onClose(true) end
+    return
+  end
+  if session.pedStart then
+    local ok, why = Bridge.ui.call('pedSet', false)
+    if ok ~= true then cb({ ok = false, why = why or 'failed' }) return end
+    session.pedStart = false
+  end
   local head = Look.clean(type(d) == 'table' and d.head)
   if not head then cb({ ok = false, why = 'failed' }) return end
   local p = PlayerPedId()
@@ -112,12 +135,14 @@ end)
 RegisterNUICallback('creatorExit', function(_, cb)
   cb({})
   if not session or not session.exit then return end
-  Ped.setHead(PlayerPedId(), session.start)
+  if session.pedStart then Peds.become(session.pedStart)
+  elseif session.pedNow then Peds.become(false, session.start)
+  else Ped.setHead(PlayerPedId(), session.start) end
   local s = finish()
   if s.onClose then s.onClose(false) end
 end)
 
-function Creator.edit(cancel, onClose)
+function Creator.edit(cancel, onClose, extra)
   local info = Bridge.ui.call('lookGet')
   info = type(info) == 'table' and info or {}
   return Creator.start({
@@ -126,12 +151,9 @@ function Creator.edit(cancel, onClose)
     onDraft = not cancel and function(head, step) Bridge.ui.call('lookDraft', head, step) end or nil,
     onSave = function(head) return Bridge.ui.call('lookSave', head) end,
     onClose = onClose,
+    peds = extra and extra.peds, ped = extra and extra.ped,
   })
 end
-
-RegisterNetEvent(RES .. ':creatorOpen', function()
-  if source == SERVER then Creator.edit(true) end
-end)
 
 AddEventHandler('onResourceStop', function(r)
   if r ~= RES or not session then return end
