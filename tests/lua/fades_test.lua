@@ -54,7 +54,7 @@ H.test('fades: the parlour tells the ped which tattoos are saved when it opens, 
   local known, put = nil, nil
   local e = H.new({ side = 'client', globals = { PlayerPedId = function() return 1 end, FreezeEntityPosition = function() end, ClearPedTasks = function() end,
     RequestStreamedTextureDict = function() end, HasStreamedTextureDictLoaded = function() return true end, SetStreamedTextureDictAsNoLongerNeeded = function() end } })
-  e.Config, e.Texts = { Locale = 'en' }, {}
+  e.Config, e.Texts = { Locale = 'en', CreatorOptions = { steps = {} } }, {}
   e.load('shared/look.lua')
   local head = { headBlend = {}, faceFeatures = {}, headOverlays = {}, hair = { style = 1 }, eyeColor = 0 }
   e.Ped = { gender = function() return 'm' end, getHead = function() return e.Look.clean(head) end, headChoices = function() return {} end,
