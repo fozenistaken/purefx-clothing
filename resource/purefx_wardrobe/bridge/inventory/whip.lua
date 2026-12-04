@@ -2,6 +2,7 @@ local RES = GetCurrentResourceName()
 local ITEM = RES .. '_piece'
 local POCKETS = { player = true, accessory = true }
 local READY_EVERY, READY_TRIES = 500, 240
+local BLUR_FADE = 250
 local SAVED = {
   { 'character_inventory', { 'charId', 'container', 'slot' } },
   { 'container_inventory', { 'containerId', 'slot' } },
@@ -93,5 +94,16 @@ Bridge.define('inventory', 'whip', {
     function impl.moved() return 'restart' end
 
     return impl
+  end,
+
+  client = function()
+    AddEventHandler('whip_core:ui:stateChanged', function(e)
+      if type(e) ~= 'table' or not e.open or GetConvar('whip_inventory_renderer', '') ~= RES then return end
+      if not Whip.core:IsInventoryOpen() then return end
+      TriggerScreenblurFadeOut(0)
+      Wait(BLUR_FADE)
+      if Whip.core:IsInventoryOpen() then TriggerScreenblurFadeOut(0) end
+    end)
+    return {}
   end,
 })
