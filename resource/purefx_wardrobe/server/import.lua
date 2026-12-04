@@ -49,6 +49,83 @@ local function tell(src, kind, key, ...)
   if src > 0 then Bridge.ui.notify(src, kind, key, ...) else print(L(key, ...)) end
 end
 
+local SHOP = { clothing = 'Store', barber = 'Barber', tattoo = 'Tattoo', surgeon = 'Surgeon' }
+local NEAR = 1.5
+
+local function illeniumConfig()
+  local src = LoadResourceFile('illenium-appearance', 'shared/config.lua')
+  if not src then return nil end
+  local env = setmetatable({ Config = {} }, { __index = _G })
+  local fn = load(src, '@illenium-appearance/shared/config.lua', 't', env)
+  return fn and pcall(fn) and env.Config or nil
+end
+
+local function radiusOf(size)
+  if not size then return 3.0 end
+  return math.max(1.0, math.min(10.0, math.max(size.x, size.y) / 2 + 0.0))
+end
+
+local function taken(list, coords)
+  for _, p in ipairs(list) do
+    local dx, dy, dz = p.coords.x - coords.x, p.coords.y - coords.y, p.coords.z - coords.z
+    if dx * dx + dy * dy + dz * dz <= NEAR * NEAR then return true end
+  end
+  return false
+end
+
+local function existing(name)
+  if name == 'Store' then return Live.stores() end
+  if name == 'Room' then return Live.rooms() end
+  return Live.shops(name:lower())
+end
+
+local function placesPlan(cfg)
+  local plan, c = {}, { Store = 0, Barber = 0, Tattoo = 0, Surgeon = 0, Room = 0, exists = 0, locked = 0, unknown = 0 }
+  local function add(name, data)
+    if taken(existing(name), data.coords) then
+      c.exists = c.exists + 1
+    else
+      c[name] = c[name] + 1
+      plan[#plan + 1] = { call = 'set' .. name, data = data }
+    end
+  end
+  for _, s in ipairs(cfg.Stores or {}) do
+    local name = SHOP[s.type]
+    if not name then c.unknown = c.unknown + 1
+    elseif s.job or s.gang then c.locked = c.locked + 1
+    else
+      local data = { coords = s.coords, radius = radiusOf(s.size) }
+      if s.showBlip == false then data.blip = false end
+      add(name, data)
+    end
+  end
+  for _, r in ipairs(cfg.ClothingRooms or {}) do
+    if r.job then add('Room', { coords = r.coords, radius = radiusOf(r.size), job = r.job, minGrade = 0, onDutyOnly = cfg.OnDutyOnlyClothingRooms == true })
+    else c.locked = c.locked + 1 end
+  end
+  return plan, c, #(cfg.PlayerOutfitRooms or {})
+end
+
+local function placesReport(src, run)
+  local cfg = illeniumConfig()
+  if not cfg then return tell(src, 'error', 'import_no_illenium') end
+  local plan, c, outfitRooms = placesPlan(cfg)
+  if not run then
+    return tell(src, 'success', 'import_places', #plan, c.Store, c.Barber, c.Tattoo, c.Surgeon, c.Room, c.exists, c.locked, c.unknown, outfitRooms)
+  end
+  local added = 0
+  for _, p in ipairs(plan) do
+    if Api.call(p.call, { by = src > 0 and src or nil }, nil, p.data) then added = added + 1 end
+  end
+  tell(src, 'success', 'import_places_done', added, #plan)
+  return true
+end
+
+local PLACES = {
+  places = function(src) return placesReport(src, false) end,
+  placesrun = function(src) return placesReport(src, true) end,
+}
+
 local MODES = {
   check = function(src, t)
     local c = scan(t)
@@ -70,12 +147,14 @@ local MODES = {
 }
 
 Bridge.onReady(function()
-  Bridge.ui.command('importlooks', { help = L('import_help'), params = { { name = 'mode', type = 'string', help = 'check, run or undo' } } }, function(src, args)
+  Bridge.ui.command('importlooks', { help = L('import_help'), params = { { name = 'mode', type = 'string', help = 'check, run, undo, places or placesrun' } } }, function(src, args)
     if src > 0 and not Bridge.framework.isAdmin(src) then return end
-    local mode = MODES[args.mode]
-    if not mode then return tell(src, 'error', 'import_help') end
-    local t = TABLES[FRAMEWORK[Bridge.names.framework]]
-    if not t then return tell(src, 'error', 'import_none') end
+    local mode, t = PLACES[args.mode], nil
+    if not mode then
+      mode, t = MODES[args.mode], TABLES[FRAMEWORK[Bridge.names.framework]]
+      if not mode then return tell(src, 'error', 'import_help') end
+      if not t then return tell(src, 'error', 'import_none') end
+    end
     if mode(src, t) then Audit.add(src > 0 and Audit.admin(src) or 'console', 'importlooks', { n = 1, args.mode }) end
   end)
 end)

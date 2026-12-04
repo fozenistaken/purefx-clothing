@@ -1,7 +1,7 @@
 HERE = (arg and arg[0] or ''):match('^(.*[/\\])') or './'
 package.path = HERE .. '?.lua;' .. package.path
 local H = require('harness')
-local FILES = { 'json', 'bridge','locale', 'pieces', 'guard', 'db', 'worn', 'qbox', 'qbcore', 'esx', 'ox_inventory', 'qb_inventory', 'none', 'oxlib', 'store', 'rooms', 'remap', 'dress', 'motion', 'camera', 'illenium', 'qb_clothing', 'esx_creator', 'whip', 'menu', 'screen', 'pack', 'api', 'tryon', 'blips', 'admin_client', 'admin_api', 'start', 'look', 'creator', 'shops', 'hair', 'compat', 'convert', 'import', 'fades' }
+local FILES = { 'json', 'bridge','locale', 'pieces', 'guard', 'db', 'worn', 'qbox', 'qbcore', 'esx', 'ox_inventory', 'qb_inventory', 'none', 'oxlib', 'store', 'rooms', 'remap', 'dress', 'motion', 'camera', 'illenium', 'qb_clothing', 'esx_creator', 'whip', 'menu', 'screen', 'pack', 'api', 'tryon', 'blips', 'admin_client', 'admin_api', 'start', 'look', 'creator', 'shops', 'hair', 'compat', 'convert', 'import', 'fades', 'places_import' }
 local only = arg and arg[1]
 local failed, count = 0, 0
 for _, name in ipairs(FILES) do
