@@ -69,8 +69,10 @@ def build(out):
     extra, files = pieces(clothes)
     (game / "data").mkdir()
     (game / "data" / "script_data.json").write_text(json.dumps({"version": 1, "pieces": extra}), encoding="utf8")
+    files += sorted(p.relative_to(SITE / "pics").as_posix() for p in (SITE / "pics").rglob("hair_*.webp"))
     (game / "html" / "pics" / "index.json").write_text(json.dumps(files), encoding="utf8")
-    for sub, first in (("index.html", "app.js"), ("store/index.html", "store.js"), ("admin/index.html", "core.js"), ("inventory/index.html", "inventory.js")):
+    for sub, first in (("index.html", "app.js"), ("store/index.html", "store.js"), ("admin/index.html", "core.js"), ("inventory/index.html", "inventory.js"),
+                       ("creator/index.html", "nui-instant.js")):
         up = "../" * sub.count("/") + "../../"
         page(game / "html" / sub, f'<script src="{first}">', f'<script src="{up}shim.js"></script>\n')
     for name in ("relay.html", "relay.js", "connect-qb.js"):
