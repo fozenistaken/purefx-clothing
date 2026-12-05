@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Item pictures: clothing has its real colours again. Since 0.2.0 almost every game piece and some pack pieces were
+  drawn in the hair browns, because every ped shader declares the hair palette slot. Hair pictures are unchanged.
 - Clothing store: the chosen category keeps its pill after switching between Head, Body, Hands, Legs and Feet; its
   name no longer shows dark on the dark panel.
 

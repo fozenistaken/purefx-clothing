@@ -8,6 +8,29 @@ namespace ArmFit.Pipe
     {
         public int W, H; public byte[] Px;   // BGRA
         public bool HasAlpha;                // some texel is less than half opaque
+        int masks = -1;
+
+        /// <summary>Holds hair masks (green = shade, red = highlight), not colours: blue is near 0 almost everywhere and
+        /// green well above it. Measured on the game: mask textures 92-100 % low blue with green 45-73 above blue; base
+        /// hair (real colours), very dark hair and palette-free clothing fail it.</summary>
+        public bool Masks
+        {
+            get
+            {
+                if (masks >= 0) return masks == 1;
+                long g = 0, b = 0; int n = 0, lowB = 0;
+                for (int i = 0; i + 3 < Px.Length; i += 4)
+                {
+                    if (Px[i + 3] < 128) continue;
+                    n++; b += Px[i]; g += Px[i + 1];
+                    if (Px[i] < 24) lowB++;
+                }
+                bool m = n > 0 && lowB >= n * 0.9 && (g - b) >= 25L * n;
+                masks = m ? 1 : 0;
+                return m;
+            }
+        }
+
         static readonly float[] Lin = Enumerable.Range(0, 256).Select(i => { double c = i / 255.0; return (float)(c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4)); }).ToArray();
 
         /// <summary>The first mip level no bigger than maxSize (pictures never need more texels than pixels).</summary>
@@ -97,6 +120,8 @@ namespace ArmFit.Pipe
         public bool UsesVariant;   // the colour texture goes here (changes per colour)
         public bool Palette;       // hair: the colour texture holds masks (green = shade, red = highlight) that the game
                                    // looks up in the player's hair colour palette, so it is not drawn as it is
+        public bool HairSlot;      // an item of the hair slot; elsewhere a hair shader is drawn from the palette only
+                                   // when its texture really holds masks (fur on masks has real colours)
         public float MeanLum = 1;   // average brightness of the shorts' cloth texture
         public float ClothAbove = float.MaxValue;   // body part drawn as dark grey cloth above this height (the mannequin's shorts)
         public float[] InsetW;     // per vertex share of the body shrink (null = all; the face gets none: shrinking it wrecks the lips and eyelids)
@@ -161,13 +186,15 @@ namespace ArmFit.Pipe
             return (ResourceBuilder.Decompress(b), e);
         }
 
-        public static List<Geo> LoadYdd(byte[] data, RpfFileEntry e, Tex variant, bool body = false)
+        public static List<Geo> LoadYdd(byte[] data, RpfFileEntry e, Tex variant, bool body = false, bool hair = false)
         {
             var y = new YddFile(); y.Load(data, e);
-            return Geometries(y, variant, body);
+            return Geometries(y, variant, body, hair);
         }
 
-        public static List<Geo> Geometries(YddFile y, Tex variant, bool body = false)
+        /// <summary>hair: the item is in the hair slot, where any shader can carry hair masks; elsewhere only the hair
+        /// shaders can (every ped shader declares the palette sampler, so it says nothing).</summary>
+        public static List<Geo> Geometries(YddFile y, Tex variant, bool body = false, bool hair = false)
         {
             var list = new List<Geo>();
             foreach (var d in y.Drawables ?? Array.Empty<Drawable>())
@@ -181,7 +208,7 @@ namespace ArmFit.Pipe
                     if (vd?.Info == null || ib == null || vd.VertexCount == 0) continue;
                     var geo = Read(vd, ib, g.BoneIds);
                     if (geo == null) continue;
-                    geo.Body = body;
+                    geo.Body = body; geo.HairSlot = hair;
                     if (!body)
                     {
                         Tex own = null; uint ownName = 0;
@@ -190,7 +217,7 @@ namespace ArmFit.Pipe
                             for (int i = 0; i < ps.Parameters.Length; i++)
                             {
                                 uint h = (uint)ps.Hashes[i];
-                                if (h == HDiffPal) geo.Palette = true;
+                                if (h == HDiffPal && hair) geo.Palette = true;
                                 if ((h != HDiffuse && h != HBump) || ps.Parameters[i].Data is not TextureBase tb) continue;
                                 // the colour texture slot ("..._diff_...") always takes the colour's ytd in game, even when
                                 // the drawable carries its own copy (often a checker placeholder); other textures are its own
@@ -529,7 +556,7 @@ namespace ArmFit.Pipe
                     else
                     {
                         float uu = w0 * g.UV[a * 2] + w1 * g.UV[b * 2] + w2 * g.UV[c * 2], vv = w0 * g.UV[a * 2 + 1] + w1 * g.UV[b * 2 + 1] + w2 * g.UV[c * 2 + 1];
-                        if (g.Palette && g.Diffuse != null)
+                        if (g.Palette && g.Diffuse != null && (g.HairSlot || g.Diffuse.Masks))
                         {
                             var mask = g.Diffuse.SampleRaw(uu, vv);
                             alb = Vector3.Lerp(HairDark, HairLight, mask.Y);

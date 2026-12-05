@@ -256,7 +256,7 @@ namespace ArmFit.Pipe
             var (d, e) = it.Ydd();
             if (d == null) { res.Skipped = "drawable could not be read"; return res; }
             Tex first = it.Colours[0].tex();
-            var item = Studio.LoadYdd(d, e, first);
+            var item = Studio.LoadYdd(d, e, first, hair: it.Comp == "hair");
             // ARMFIT_SHOT_RAW=1: the item as it is (diagnostic renders of glove layers, whose cuff is not skin to trim);
             // ARMFIT_SHOT_RAW=left: its left arm only, untrimmed (pictures of glove layers: their painted skin is part of them)
             var raw = Environment.GetEnvironmentVariable("ARMFIT_SHOT_RAW");
