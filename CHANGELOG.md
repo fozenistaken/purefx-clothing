@@ -6,6 +6,10 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Men's T-shirts: white again, without the dark band at the neck. They are made from the Valentines tee, the same
+  model as base top 0 but without its palette colouring.
+- Undershirts keep their shape where the top leaves them room: they no longer sink 1 to 2.5 cm at the chest and
+  stomach under open jackets and V tops, where the body showed through.
 - Run all leaves nothing half done. It answers what Analyse is sure of (wrong slots, duplicates, empty pieces, shorts
   without legs, job clothing) with its suggestion before the export, and says how many pieces still wait in Problems.
   It is a setting, on by default; Undo in Problems takes an answer back. Before, every finding shipped unanswered.

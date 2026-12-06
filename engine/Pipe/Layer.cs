@@ -172,6 +172,7 @@ namespace ArmFit.Pipe
                     }
                 });
             }
+            var needCloth = (double[])need.Clone();   // what each vertex's own cloth asks for, before the ramp spreads it
             // ramp: next to shirt that had to come down the shirt rises at most OFF_SLOPE per metre along the mesh
             double slope = E("OFF_SLOPE", 0.15);
             var hv = new double[vc]; for (int v = 0; v < vc; v++) hv[v] = need[v] > 0.0005 ? Math.Max(h_t[v] - need[v], floor) : double.PositiveInfinity;
@@ -188,6 +189,36 @@ namespace ArmFit.Pipe
             {
                 double rv = rW[inv[v]]; rv = Math.Max(need[v] + (rv - need[v]) * (1 - wn[v]), need[v]);
                 r[v] = Math.Min(rv + sinkExtra[v], Math.Max(Math.Max(h_t[v] - flo[v], 0.0), rv));
+            }
+            // the shirt keeps the template's shape wherever the cloth leaves it room: a vertex sinks only as far as its own
+            // cloth (and the pose pass) asks, plus OFF_ROOM_SLACK for a smooth surface. Shirt the top leaves open sinks
+            // only at the edge of the opening, gone OFF_OPEN_BAND into it. Unlimited, the ramp and the spreading carried
+            // the lowering of tight places (sides, shoulders) over the chest and stomach: 1 to 2.5 cm in where the cloth had
+            // 2 cm of room, a sunken chest in every open top (owner, 2026-12-06: "stomach-chest push-ins")
+            double openBand = E("OFF_OPEN_BAND", 0.04), slack = E("OFF_ROOM_SLACK", 0.004);
+            if (openBand > 0)
+            {
+                var sc = new double[W]; Array.Fill(sc, double.PositiveInfinity);
+                for (int v = 0; v < vc; v++) if (covd[v]) sc[inv[v]] = 0;
+                var dcov = wl.MinPlus(sc, e => wl.ELen[e]);
+                var cap = new double[vc];
+                for (int v = 0; v < vc; v++)
+                {
+                    if (covd[v]) cap[v] = needCloth[v] + sinkExtra[v] + slack;
+                    else
+                    {
+                        double d = double.IsFinite(dcov[inv[v]]) ? dcov[inv[v]] : openBand;
+                        cap[v] = r[v] * (1 - Nd.Smooth(Nd.Clip(d / openBand, 0, 1)));
+                    }
+                }
+                // a smooth limit: vertex by vertex it folded the surface (dark blotches where the inside showed)
+                var capW = wl.SpreadAvg(wl.MaxToW(cap, 0), Nd.EnvI("OFF_ROOM_AVG", 8));
+                for (int v = 0; v < vc; v++)
+                {
+                    if (wn[v] > 0) continue;   // the collar ring keeps its own rules
+                    double keep = Math.Max(capW[inv[v]], covd[v] ? needCloth[v] + sinkExtra[v] : 0);
+                    r[v] = Math.Min(r[v], keep);
+                }
             }
             // tent
             double tentMax = a.TentMax ?? E("OFF_TENT_MAX", 0.06), tentSl = E("OFF_TENT_SLOPE", 0.35), tentIn = E("OFF_TENT_IN", 0.5), tentSli = E("OFF_TENT_SLOPE_IN", 1.0);
