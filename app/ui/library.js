@@ -1025,6 +1025,25 @@ function answers(p, f) {
   if (f.kind === 'empty') return [['Hide it', mark(true, x => { x.hidden = true; }, `${what} hidden`)], ['Keep it', mark(false, null, `${what} kept`)]];
   return [['Hide the copy', mark(true, x => { x.hidden = true; }, `${what} hidden`)], ['Keep both', mark(false, null, `${what}: both kept`)]];
 }
+// "yes" to a finding: what Analyse suggested goes into the piece's edits
+function useSuggestion(d, f) {
+  if (!f) return;
+  const s = f.suggest || {}, kind = f.kind;
+  (d.answers || (d.answers = {}))[kind] = 'yes';
+  if (kind === 'job') d.job = s.job || 'other'; if (kind === 'wrongSlot') d.slot = s.slot; if (kind === 'legless') d.addLegs = true;
+  if (kind === 'duplicate' || kind === 'empty') d.hidden = true; if (kind === 'stiff') d.repair = true;
+}
+// Run all answers the findings Analyse is sure of (confidence at least min) with its suggestion, like "Use every
+// suggestion" in Problems (Undo there takes each back); the others stay open for the user
+async function answerSure(min) {
+  if (L.sample) return { done: {}, left: 0 };
+  const open = rows().filter(isOpen), sure = open.filter(r => (+r.f.confidence || 0) >= min), done = {};
+  for (const r of sure) done[r.f.kind] = (done[r.f.kind] || 0) + 1;
+  const byPiece = new Map();
+  for (const r of sure) { if (!byPiece.has(r.p)) byPiece.set(r.p, []); byPiece.get(r.p).push(r.f); }
+  if (byPiece.size) { edit([...byPiece.keys()], (d, p) => { for (const f of byPiece.get(p)) useSuggestion(d, f); }, null); await ADAPTER.flush(); }
+  return { done, left: open.length - sure.length };
+}
 // the game's own pieces are not asked about (its empty placeholders stay out of the store anyway)
 // in the order Problems shows them (by kind of problem), so the highlight and keys 1 and 2 follow the screen
 const rows = () => { const r = []; for (const [kind] of FINDS) for (const p of L.pieces) if (p.pack !== 'game') for (const f of p.finds) if (f.kind === kind) r.push({ p, f, id: p.uid + '|' + f.kind }); return r; };
@@ -1061,8 +1080,7 @@ function drawNeeds() {
     if (og.length > 1) {
       const labels = [...new Set(og.map(r => answers(r.p, r.f)[0][0]))];
       head.appendChild(btn(`${labels.length === 1 ? labels[0] : 'Use every suggestion'} · all ${og.length}`, null, () => {
-        edit(og.map(r => r.p), (d, p) => { const s = (p.finds.find(f => f.kind === kind) || {}).suggest || {}; (d.answers || (d.answers = {}))[kind] = 'yes';
-          if (kind === 'job') d.job = s.job || 'other'; if (kind === 'wrongSlot') d.slot = s.slot; if (kind === 'legless') d.addLegs = true; if (kind === 'duplicate' || kind === 'empty') d.hidden = true; if (kind === 'stiff') d.repair = true; }, `${og.length} answered`);
+        edit(og.map(r => r.p), (d, p) => useSuggestion(d, p.finds.find(f => f.kind === kind)), `${og.length} answered`);
       }, 'small'));
     }
     const shown = (L.groupShown || (L.groupShown = {}))[kind] || GROUP_PAGE;
@@ -1163,6 +1181,7 @@ const LIB = {
   onDrag: on => onDrag(on && !job),
   onDrop: paths => { onDrag(false); if (paths.length) addClothing(paths); },
   openCount: () => L.sample ? 0 : rows().filter(isOpen).length,
+  answerSure,
   isSample: () => L.sample,
   refitKey: () => L.refit,
   repairs: g => L.sample ? [] : L.pieces.filter(p => p.g === g && isTop(p) && dec(p).repair).map(p => `${g}:${p.coll || 'base'}:${p.drawable}`),

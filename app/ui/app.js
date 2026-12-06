@@ -135,7 +135,7 @@ const DEFAULTS = () => ({
   merge: { on: false, add: [], appendTo: '' },
   add: { same: 'ask', colours: 'ask' },
   updates: { check: true },
-  run: { autoPause: true, secs: {} },
+  run: { autoPause: true, answerSure: true, secs: {} },
   optimise: { on: true, fixWeights: true, combine: true, partGB: 5, outName: 'purefx_clothes', maxPerCollection: 255, maxTexture: 2048, compression: 'balanced', flagTextureAbove: 2048, fixParts: true, fixMipmaps: true },
   fit: { on: false, pipeline: '', custom: false, onlyNew: true, openChest: 10000, optionalChest: 6000, skipTorsos: '' },
   gloves: { on: true, list: '', template: '', shirts: '', arms: [] },
@@ -743,6 +743,7 @@ const RENDER = {
     cards.appendChild(up);
     const rn = card('While a step runs');
     rn.appendChild(toggle('Pause while GTA V or FiveM runs', 'Also while another program fills the screen. The step continues when it closes.', 'run.autoPause'));
+    rn.appendChild(toggle('Run all answers what Analyse is sure of', 'Wrong slots, duplicates, empty pieces, shorts without legs and job clothing get Analyse\'s suggestion; Problems shows the rest, and Undo there takes an answer back.', 'run.answerSure'));
     cards.appendChild(rn);
     const a = card('Advanced'); a.classList.add('wide');
     a.appendChild(more('settings', m => {
@@ -1206,6 +1207,13 @@ const STEPS = {
     const path = join(OUT.jobs(), 'analyse.json');
     const code = await engine('analyse', ['optimise', path], { path, text: JSON.stringify(cfg, null, 2) });
     if (code === 0) await LIB.classify();
+    // in Run all the export comes next, with nobody to answer Problems: take Analyse's sure answers
+    if (code === 0 && S.run.answerSure !== false && RUN.steps && RUN.steps.includes('export')) {
+      const { done, left } = await LIB.answerSure(SURE);
+      const list = Object.entries(done).map(([k, n]) => `${n} ${FIND_LOG[k] || k}`);
+      if (list.length) log('-- answered with Analyse\'s suggestion: ' + list.join(', ') + ' (Problems shows them; Undo takes one back)');
+      if (left) log(`-- ${left} piece${left === 1 ? '' : 's'} still wait for your answer in Problems`);
+    }
     return code;
   },
   async optimise() {
@@ -1342,16 +1350,24 @@ function stopRun() {
   if (job) RUN.stopped = true;
   call('cancelJob').then(() => log('-- cancelled'));
 }
+// findings Run all answers by itself: wrong slots by shape, duplicates, empty pieces, legless shorts and job words are
+// 0.8 to 1.0; a vest in the undershirt slot (0.6) is often there on purpose, so it stays a question
+const SURE = 0.8;
+const FIND_LOG = { wrongSlot: 'moved to their slot', duplicate: 'copies hidden', empty: 'empty pieces hidden', legless: 'shorts given legs', job: 'marked job clothing', stiff: 'repaired' };
 async function runAll() {
   const steps = [];
   if (S.merge.on && (S.merge.add || []).length) steps.push('mergeapply');
   steps.push('analyse');
   if (S.optimise.on) steps.push('optimise');
   if (S.fit.on) steps.push('fit');
-  if (S.gloves.on && S.gloves.list && S.gloves.shirts) steps.push('gloves');
+  // the fit makes the shirt resource the gloves go into, so a new project has none yet when Run all starts
+  if (S.gloves.on && S.gloves.list && (S.gloves.shirts || (S.fit.on && S.genders.m !== false))) steps.push('gloves');
   if (S.pictures.on) steps.push('pictures');
   steps.push('export');
-  if (await runSteps(steps)) toast('Everything is done. The server folder is in ' + OUT.server());
+  if (await runSteps(steps)) {
+    const open = LIB.openCount();
+    toast('Everything is done. The server folder is in ' + OUT.server() + (open ? `. ${open} piece${open === 1 ? '' : 's'} still wait for your answer in Problems.` : ''));
+  }
 }
 
 // ================================================================= items

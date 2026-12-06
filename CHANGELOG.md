@@ -6,6 +6,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Run all leaves nothing half done. It answers what Analyse is sure of (wrong slots, duplicates, empty pieces, shorts
+  without legs, job clothing) with its suggestion before the export, and says how many pieces still wait in Problems.
+  It is a setting, on by default; Undo in Problems takes an answer back. Before, every finding shipped unanswered.
+- Run all runs Gloves in a new project too. It used to leave the step out until the shirts it fits into existed.
+- Analyse finds hats made as clothing in a body slot, and vests in the bags slot. Earrings parked there on purpose stay.
 - Item pictures: clothing has its real colours again. Since 0.2.0 almost every game piece and some pack pieces were
   drawn in the hair browns, because every ped shader declares the hair palette slot. Hair pictures are unchanged.
 - Clothing store: the chosen category keeps its pill after switching between Head, Body, Hands, Legs and Feet; its
