@@ -35,11 +35,10 @@ namespace ArmFit.Pipe
             var SP = Nd.Pts(a.Template.P); var ST = a.Template.T; int vc = a.Template.VC; int stc = a.Template.TC;
             // body: dense samples with normals
             var (BS, BSN) = Nd.Dense(BP, BT, 0.006, Nd.VertexNormals(BP, BT)); var btree = new KdTree(BS);
-            // top: dense samples; cloth more than OFF_TIGHT under the skin is hidden fill
-            var (TPall, _) = Nd.Dense(TV, TT, 0.003);
+            // top: dense samples; cloth more than OFF_TIGHT under the skin with more of the top's cloth over it is hidden fill
+            var (TPall, TNall) = Nd.Dense(TV, TT, 0.003, Nd.VertexNormals(TV, TT));
             double tight = E("OFF_TIGHT", 0.002);
-            var keepT = new bool[TPall.Length];
-            Nd.ParallelFor(TPall.Length, i => { var (j, _) = btree.Nearest(TPall[i]); keepT[i] = (TPall[i] - BS[j]).Dot(BSN[j]) > -tight; });
+            var keepT = ShirtCheck.Cloth(TPall, TNall, new KdTree(TPall), BS, BSN, btree, tight);
             var TPo = TPall.Where((p, i) => keepT[i]).ToArray(); var ttree = new KdTree(TPo);
             // welded template
             var wl = new Welded(SP, ST); var inv = wl.Inv; int W = wl.NW;
@@ -50,23 +49,27 @@ namespace ArmFit.Pipe
             var bse = new V3[vc]; var nrm = new V3[vc]; var h_t = new double[vc];
             Nd.ParallelFor(vc, v => { var (j, _) = btree.Nearest(SP[v]); bse[v] = BS[j]; nrm[v] = BSN[j]; h_t[v] = (SP[v] - BS[j]).Dot(BSN[j]); });
 
-            double[] FirstHit(KdTree tree, V3[] pts, V3[] P0, V3[] Nn, double t0, double t1, double rad, double step = 0.002)
+            // from: per point start (in place of t0), deeper than t0
+            double[] FirstHit(KdTree tree, V3[] pts, V3[] P0, V3[] Nn, double t0, double t1, double rad, double step = 0.002, double[] from = null)
             {
-                var o = new double[P0.Length]; int nsteps = (int)Math.Ceiling((t1 + 1e-9 - t0) / step);
+                var o = new double[P0.Length];
                 Nd.ParallelFor(P0.Length, i =>
                 {
-                    o[i] = double.PositiveInfinity;
+                    o[i] = double.PositiveInfinity; double a = from?[i] ?? t0; int nsteps = (int)Math.Ceiling((t1 + 1e-9 - a) / step);
                     for (int s = 0; s < nsteps; s++)
                     {
-                        double t = t0 + s * step;
+                        double t = a + s * step;
                         var (j, _) = tree.Nearest(P0[i] + Nn[i] * t, rad);
-                        if (j >= 0) { o[i] = Nd.Clip((pts[j] - P0[i]).Dot(Nn[i]), t0, t1); break; }
+                        if (j >= 0) { o[i] = Nd.Clip((pts[j] - P0[i]).Dot(Nn[i]), a, t1); break; }
                     }
                 });
                 return o;
             }
-            double[] FirstTop(V3[] P0, V3[] Nn, double t0, double t1, double rad, double step = 0.002) => FirstHit(ttree, TPo, P0, Nn, t0, t1, rad, step);
-            var t_top = FirstTop(SP, SN, -0.03, 0.08, E("OFF_RAD", 0.005));
+            double[] FirstTop(V3[] P0, V3[] Nn, double t0, double t1, double rad, double step = 0.002, double[] from = null) => FirstHit(ttree, TPo, P0, Nn, t0, t1, rad, step, from);
+            // cloth is looked for down to OFF_FLOOR_COV under the skin (at least 3 cm under the vertex), as deep as covered
+            // shirt may sink
+            double fl_cov = E("OFF_FLOOR_COV", -0.03);
+            var t_top = FirstTop(SP, SN, -0.03, 0.08, E("OFF_RAD", 0.005), from: h_t.Select(h => Math.Min(-0.03, fl_cov - h)).ToArray());
             var covd = t_top.Select(double.IsFinite).ToArray();
             var h_c = new double[vc]; for (int v = 0; v < vc; v++) h_c[v] = covd[v] ? h_t[v] + t_top[v] : double.PositiveInfinity;
             var torsoT = TV.Where(p => Math.Abs(p.X) < 0.12).ToArray(); double hem_z = torsoT.Length > 0 ? torsoT.Min(p => p.Z) : -1.0;
@@ -75,7 +78,6 @@ namespace ArmFit.Pipe
             bool anyC = cid.Any(x => x);
             double col_h = anyC ? ShirtTrim.Percentile(Enumerable.Range(0, vc).Where(v => cid[v]).Select(v => h_t[v]).ToArray(), 90) : 0.0;
             bool standing = col_h > E("OFF_STAND", 0.012);
-            double fl_cov = E("OFF_FLOOR_COV", -0.03);
             var flo = new double[vc]; for (int v = 0; v < vc; v++) flo[v] = covd[v] ? fl_cov : floor;
             var dcol = Enumerable.Repeat(double.PositiveInfinity, vc).ToArray(); var wn = new double[vc];
             KdTree ctree = null;
