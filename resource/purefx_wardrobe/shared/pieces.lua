@@ -169,19 +169,25 @@ end
 function Pieces.match(g)
   return once('match_' .. g, function()
     local d = read(('match_%s.json'):format(g))
-    local hide = {}
-    for part, list in pairs(d.hide or {}) do
-      local set = {}
-      for _, k in ipairs(list) do set[tostring(k):lower()] = true end
-      hide[tostring(part)] = set
+    local function sets(lists)
+      local out = {}
+      for part, list in pairs(lists or {}) do
+        local set = {}
+        for _, k in ipairs(list) do set[tostring(k):lower()] = true end
+        out[tostring(part)] = set
+      end
+      return out
     end
-    return { tops = d.tops or {}, hide = hide }
+    return { tops = d.tops or {}, hide = sets(d.hide), waiting = sets(d.waiting) }
   end)
 end
 
 function Pieces.hidden(g, part, coll, li, tex)
+  local m = Pieces.match(g)
+  local waiting = m.waiting[part]
+  if waiting and waiting[key(coll, li)] then return true end
   local e = entry(g, part, coll, li)
-  local set = Pieces.match(g).hide[part]
+  local set = m.hide[part]
   if set and set[key(coll, li)] and not (e and e.shown) then return true end
   if not e then return false end
   if e.hidden or e.removed then return true end
@@ -198,6 +204,7 @@ function Pieces.listed(g, part)
       if e.job then out.jobs[k] = true end
       if e.notForSale then out.off[k] = true end
     end
+    for k in pairs(Pieces.match(g).waiting[part] or {}) do out.hide[k] = true end
     return out
   end)
 end

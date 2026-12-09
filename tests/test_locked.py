@@ -310,6 +310,17 @@ class LockedLayout(unittest.TestCase):
         want = {k for s, k in exported.items() if s[0] == "m" and s.split(":")[2] not in ("0", "3", "8")} - {exported[removed]} | {moved, *game}
         self.assertEqual(set(items), want)
 
+        match_id = lambda k: "%s:%s" % (exported[k].split(":")[1].lower(), exported[k].split(":")[3])
+        hidden_in = lambda its: {k for k, p in its.items() if p.get("hidden")}
+        for name, more in (("waiting1", {"match": [match]}), ("waiting2", {})):
+            out_w, items_w, _ = apply(first_out, [self.a, self.b], name, [pics], waiting=["m:testpack_m:11:0", "f:testpack_f:11:0", "m:nowhere:11:9"], **more)
+            m = read_json(out_w / "match_m.json")
+            self.assertEqual(m["waiting"], {"11": [match_id("m:testpack_m:11:0")]}, name)
+            self.assertEqual(m["hide"], {"11": [match_id("m:testpack_m:11:3")]} if more else {}, name)
+            before = hidden_in(items) - (set() if more else {exported["m:testpack_m:11:3"]})
+            self.assertEqual(hidden_in(items_w), before | {exported["m:testpack_m:11:0"]}, name)
+        self.assertNotIn("waiting", read_json(out / "match_m.json"))
+
         self.locked.write_bytes((out / "layout.json").read_bytes())
         less_out, _ = self.optimise([self.a], "second")
         out, items, _ = apply(less_out, [self.a], "applied2", [pics])

@@ -55,9 +55,9 @@ namespace ArmFit.Pipe
             }).ToArray()));
         }
 
-        public static void Match(string file, char gender, string outDir, Func<PieceKey, PieceKey> number)
+        public static void Match(string file, char gender, string outDir, Func<PieceKey, PieceKey> number, IEnumerable<PieceKey> waiting)
         {
-            var d = JsonNode.Parse(File.ReadAllText(file)).AsObject();
+            var d = file == null ? new JsonObject() : JsonNode.Parse(File.ReadAllText(file)).AsObject();
             PieceKey Parse(string id, string comp)
             {
                 int colon = id.LastIndexOf(':');
@@ -88,7 +88,11 @@ namespace ArmFit.Pipe
             var hide = new JsonObject();
             foreach (var (part, list) in d["hide"]?.AsObject() ?? new())
                 hide[part] = new JsonArray(list.AsArray().Select(x => Parse(x.GetValue<string>(), PieceKey.PrefixOf(part))).Where(k => k != null).Select(k => (JsonNode)$"{Coll(k.Coll)}:{k.Index}").ToArray());
-            Write(Path.Combine(outDir, $"match_{gender}.json"), new JsonObject { ["tops"] = tops, ["hide"] = hide });
+            var data = new JsonObject { ["tops"] = tops, ["hide"] = hide };
+            var later = waiting.Select(number).Where(k => k != null).GroupBy(k => k.SlotText)
+                .ToDictionary(g => g.Key, g => g.Select(k => $"{Coll(k.Coll)}:{k.Index}").Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList());
+            if (later.Count > 0) data["waiting"] = new JsonObject(later.Select(p => KeyValuePair.Create(p.Key, (JsonNode)new JsonArray(p.Value.Select(x => (JsonNode)x).ToArray()))));
+            Write(Path.Combine(outDir, $"match_{gender}.json"), data);
             if (left > 0) Console.WriteLine($"note: match_{gender}.json: {left} tops are not in the exported packs and were left out");
         }
 
