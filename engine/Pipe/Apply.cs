@@ -27,6 +27,7 @@ namespace ArmFit.Pipe
             public string Base { get; set; }
             public List<string> Layouts { get; set; } = new();
             public List<string> Match { get; set; } = new();
+            public List<string> Waiting { get; set; } = new();
             public List<string> Pictures { get; set; } = new();
             public List<string> Maps { get; set; } = new();
             public string Gta { get; set; }
@@ -107,7 +108,10 @@ namespace ArmFit.Pipe
             var markedJobs = J.Edited.Where(e => e.Value.edits["job"] != null).Select(e => e.Key).ToList();
             foreach (char g in "mf") ScriptFiles.Gear(C.Classify, g, outDir, source => ForGear(J, source), markedJobs);
 
-            foreach (var f in C.Match) ScriptFiles.Match(f, MatchName.Match(Path.GetFileName(f)).Groups[1].Value[0], outDir, Numbers(J));
+            var matchOf = C.Match.GroupBy(f => MatchName.Match(Path.GetFileName(f)).Groups[1].Value[0]).ToDictionary(g => g.Key, g => g.Last());
+            var waiting = C.Waiting.Select(k => PieceKey.TryParse(k, out var p) ? p : null).Where(p => p != null).ToList();
+            foreach (char g in "mf")
+                if (matchOf.ContainsKey(g) || waiting.Any(w => w.Gender == g)) ScriptFiles.Match(matchOf.GetValueOrDefault(g), g, outDir, Numbers(J), waiting.Where(w => w.Gender == g));
             var layout = string.IsNullOrEmpty(C.Layout) ? null : WriteLayout(J, outDir);
             if (C.Pictures.Count > 0) WriteItems(J, layout, outDir);
             if (!string.IsNullOrEmpty(C.Gta)) Tattoos.Write(C.Gta, C.GameBuild, C.Packs, Path.Combine(outDir, "tattoos.json"));
@@ -311,8 +315,12 @@ namespace ArmFit.Pipe
                 .Concat(J.MadeFrom.Select(m => Row(m.Key, m.Value, true))).Concat(Aliases(J, layout, Row)).ToList();
             var hide = new HashSet<string>();
             foreach (var f in "mf".Select(g => Path.Combine(outDir, $"match_{g}.json")).Where(File.Exists))
-                foreach (var (part, list) in JsonNode.Parse(File.ReadAllText(f))["hide"].AsObject())
-                    foreach (var id in list.AsArray()) hide.Add($"{f[^6]}:{part}:{id}");
+            {
+                var m = JsonNode.Parse(File.ReadAllText(f));
+                foreach (var field in new[] { "hide", "waiting" })
+                    foreach (var (part, list) in m[field]?.AsObject() ?? new())
+                        foreach (var id in list.AsArray()) hide.Add($"{f[^6]}:{part}:{id}");
+            }
             var ours = J.Pieces.Values.Concat(J.Source.Values).SelectMany(l => l).Select(i => (i.Gender, i.Coll.ToLowerInvariant())).ToHashSet();
             ItemList.Write(J.C.Pictures, pieces, k => IsGame(J, k) && !ours.Contains((k.Gender, k.Coll.ToLowerInvariant())), J.Data, k => hide.Contains($"{k.Gender}:{k.SlotText}:{ScriptFiles.Coll(k.Coll)}:{k.Index}"), outDir);
         }

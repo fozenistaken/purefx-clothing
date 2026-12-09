@@ -137,7 +137,7 @@ const DEFAULTS = () => ({
   updates: { check: true },
   run: { autoPause: true, answerSure: true, secs: {} },
   optimise: { on: true, fixWeights: true, combine: true, partGB: 5, outName: 'purefx_clothes', maxPerCollection: 255, maxTexture: 2048, compression: 'balanced', flagTextureAbove: 2048, fixParts: true, fixMipmaps: true },
-  fit: { on: false, pipeline: '', custom: false, onlyNew: true, openChest: 10000, optionalChest: 6000, skipTorsos: '' },
+  fit: { on: false, pipeline: '', custom: false, onlyNew: true, openChest: 10000, optionalChest: 6000, skipTorsos: '', chunks: true, chunkSize: 50 },
   gloves: { on: true, list: '', template: '', shirts: '', arms: [] },
   pictures: { on: true, size: 512, quality: 82, ssaa: 2, colours: 'first', vanilla: true, kinds: [], posesM: '', posesF: '' },
   items: { framework: 'qbox', inventory: 'ox_inventory', perColour: false, prefix: 'af', weight: 250 },
@@ -327,7 +327,7 @@ function systemBanner(problems) {
   return b;
 }
 function statusPill(step) {
-  const st = (S.status || {})[step], running = job && job.step === step;
+  const st = (S.status || {})[step], running = job && stepBase(job.step) === step;
   if (!running && step === 'export' && exportCheck && exportCheck.needsYes && !exportCheck.confirmed) return txt(el('span', 'status'), 'Waiting for you');
   const s = el('span', 'status' + (running ? ' run' : st ? (st.ok ? ' ok' : ' bad') : ''));
   return txt(s, running ? 'Running' : st ? (st.ok ? 'Done ' + when(st.at) : 'Failed ' + when(st.at)) : 'Not run');
@@ -393,7 +393,7 @@ const PAGES = [
 const pageName = k => (PAGES.find(x => x[0] === k) || [k, k])[1];
 function stepState(k) {
   const st = (S.status || {})[k === 'merge' ? 'mergeapply' : k];
-  return job && (job.step === k || (k === 'merge' && /^merge/.test(job.step))) ? 'run' : st ? (st.ok ? 'ok' : 'bad') : '';
+  return job && (stepBase(job.step) === k || (k === 'merge' && /^merge/.test(job.step))) ? 'run' : st ? (st.ok ? 'ok' : 'bad') : '';
 }
 function rail() {
   const box = $('railItems'); box.innerHTML = '';
@@ -616,12 +616,14 @@ const RENDER = {
       options: c => {
         c.appendChild(toggle('Include in Run everything', 'Off by default: run it when tops changed', 'fit.on'));
         c.appendChild(toggle('Only tops that are new or changed', 'Off: every top is made again', 'fit.onlyNew'));
+        c.appendChild(toggle('Export along the way', `A working server after the GTA tops and after every ${+S.fit.chunkSize === 1 ? 'top' : (+S.fit.chunkSize || 50) + ' tops'}`, 'fit.chunks'));
       },
       more: m => {
         const g2 = el('div', 'grid2');
         g2.appendChild(field('Open chest from (pixels)', input('fit.openChest', 'number'), 'A top gets an undershirt when this much of the shirt\'s chest shows. Lower = more tops get one.'));
         g2.appendChild(field('Optional T-shirt from (pixels)', input('fit.optionalChest', 'number'), 'Tops with a small V at the neck get an optional T-shirt.'));
         m.appendChild(g2);
+        m.appendChild(field('Tops per export', Object.assign(input('fit.chunkSize', 'number'), { className: 'input short' })));
         m.appendChild(field('Only these tops', input('fit.only', 'text', 'm:base:4, m:purefx_clothes_m1:5'), 'Leave empty for every top. Keys as in Problems, Notes (gender:collection:number).'));
         m.appendChild(field('Skip these torsos (older fitted arms already in your packs)', input('fit.skipTorsos', 'text', 'my_pack_f1:0-240'), 'Collection and number range, comma between several. Leave empty to skip none.'));
         m.appendChild(toggle('Use my own engine job file', 'Advanced: run a job file you wrote instead', 'fit.custom', () => render()));
@@ -1031,8 +1033,14 @@ function onLine(d) {
 
 // ================================================================= the open run: Continue, Pause, keep-awake
 // run.json lists the steps of the last run and the ones done; the engine keeps each step's own finished items
-const RUN = { steps: null, done: [], paused: '', auto: '', let: '', stopped: false };
+const RUN = { steps: null, done: [], paused: '', auto: '', let: '', stopped: false, at: null };
 const runFile = () => join(OUT.jobs(), 'run.json'), pauseFile = () => join(OUT.jobs(), 'pause');
+const stepBase = s => s.split('@')[0], stepAt = s => s.includes('@') ? +s.split('@')[1] : null;
+const secsKey = s => stepAt(s) ? stepBase(s) + '@' : s;
+// the chunk plan of the last run that exports along the way: chunks[0] the GTA tops and tops fitted before, then the
+// other tops in groups; tops of the chunks after `fitted` stay hidden in every export until their chunk is fitted
+let CHUNKS = null;
+const chunkFile = () => join(OUT.jobs(), 'chunks.json');
 const saveRun = () => call('writeText', { path: runFile(), text: JSON.stringify({ steps: RUN.steps, done: RUN.done }) });
 const awake = on => call('keepAwake', { on }).catch(() => { });
 function dockJob() {
@@ -1043,8 +1051,8 @@ function dockJob() {
 function runLeft() {
   if (!job.eta || job.p <= 0 || job.eta === '00:00:00') return '';
   const later = RUN.steps ? RUN.steps.slice(RUN.steps.indexOf(job.step) + 1) : [];
-  if (later.some(s => !S.run.secs[s])) return job.eta + ' left in this step';
-  const [h, m, s] = job.eta.split(':').map(Number), t = Math.round(h * 3600 + m * 60 + s + later.reduce((a, x) => a + S.run.secs[x], 0));
+  if (later.some(s => !S.run.secs[secsKey(s)])) return job.eta + ' left in this step';
+  const [h, m, s] = job.eta.split(':').map(Number), t = Math.round(h * 3600 + m * 60 + s + later.reduce((a, x) => a + S.run.secs[secsKey(x)], 0));
   return [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60].map(x => String(x).padStart(2, '0')).join(':') + ' left';
 }
 async function setPause(on, auto) {
@@ -1062,13 +1070,15 @@ async function watchBusy() {
   else if (!why) { RUN.let = ''; if (RUN.auto) setPause(false); }
 }
 async function loadRun() {
-  RUN.steps = null; RUN.done = [];
+  RUN.steps = null; RUN.done = []; CHUNKS = null;
   if (!S.output) return;
   try {
     const r = JSON.parse(await call('readText', { path: runFile() }) || 'null');
-    if (r && Array.isArray(r.steps) && Array.isArray(r.done) && r.steps.some(s => !r.done.includes(s) && STEPS[s])) { RUN.steps = r.steps.filter(s => STEPS[s]); RUN.done = r.done; }
+    if (r && Array.isArray(r.steps) && Array.isArray(r.done) && r.steps.some(s => !r.done.includes(s) && STEPS[stepBase(s)])) { RUN.steps = r.steps.filter(s => STEPS[stepBase(s)]); RUN.done = r.done; }
   } catch (e) { }
-  if (RUN.steps && !job) { const s = RUN.steps.find(x => !RUN.done.includes(x)); dock('', `Stopped at ${STEP_LABEL[s] || pageName(s)}`, '', 0, ''); }
+  let c = null; try { c = JSON.parse(await call('readText', { path: chunkFile() }) || 'null'); } catch (e) { }
+  if (c && Array.isArray(c.chunks) && c.chunks.every(Array.isArray) && Number.isInteger(c.fitted)) CHUNKS = c;
+  if (RUN.steps && !job) { const s = RUN.steps.find(x => !RUN.done.includes(x)); dock('', `Stopped at ${stepLabel(s)}`, '', 0, ''); }
 }
 const continueRun = () => runSteps(RUN.steps.filter(s => !RUN.done.includes(s)), true);
 let doneResolve = null, lastRun = { job: '', code: null }, lastStep = '', lastErr = '', SYSINFO = {};
@@ -1208,7 +1218,7 @@ const STEPS = {
     const code = await engine('analyse', ['optimise', path], { path, text: JSON.stringify(cfg, null, 2) });
     if (code === 0) await LIB.classify();
     // in Run all the export comes next, with nobody to answer Problems: take Analyse's sure answers
-    if (code === 0 && S.run.answerSure !== false && RUN.steps && RUN.steps.includes('export')) {
+    if (code === 0 && S.run.answerSure !== false && RUN.steps && RUN.steps.some(s => stepBase(s) === 'export')) {
       const { done, left } = await LIB.answerSure(SURE);
       const list = Object.entries(done).map(([k, n]) => `${n} ${FIND_LOG[k] || k}`);
       if (list.length) log('-- answered with Analyse\'s suggestion: ' + list.join(', ') + ' (Problems shows them; Undo takes one back)');
@@ -1230,7 +1240,8 @@ const STEPS = {
     if (S.fit.custom && S.fit.pipeline && !fitOnce) return engine('fit', ['run', S.fit.pipeline]);
     await ensureGameData();
     const d = OUT.gamedata(), data = ENV.data || {};
-    const gs = genders().filter(g => !fitOnce || fitOnce.only.startsWith(g + ':'));
+    const chunk = !fitOnce && RUN.at != null && CHUNKS ? CHUNKS.chunks[RUN.at] : null;
+    const gs = genders().filter(g => fitOnce ? fitOnce.only.startsWith(g + ':') : !chunk || chunk.some(k => k.startsWith(g + ':')));
     let code = 0;
     for (let i = 0; i < gs.length; i++) {
       const g = gs[i]; job.base = i; job.parts = gs.length; job.sub = '';
@@ -1240,9 +1251,11 @@ const STEPS = {
         repair: LIB.repairs(g), skipTorsos: String(S.fit.skipTorsos || '').split(/[\s,]+/).filter(Boolean) };
       const path = join(OUT.jobs(), `fit_${g}.json`);
       const args = ['run', path]; if (S.fit.onlyNew === false || (fitOnce && fitOnce.force)) args.push('--force');
-      const only = (fitOnce ? [fitOnce.only] : String(S.fit.only || '').split(/[\s,]+/)).filter(k => k.startsWith(g + ':'));
-      if (only.length) args.push('--only', only.join(','));
-      code = await engine('fit ' + g, args, { path, text: JSON.stringify(cfg, null, 2) });
+      const only = (fitOnce ? [fitOnce.only] : chunk || String(S.fit.only || '').split(/[\s,]+/)).filter(k => k.startsWith(g + ':'));
+      for (const part of onlyParts(only)) {
+        code = await engine('fit ' + g, part.length ? [...args, '--only', part.join(',')] : args, { path, text: JSON.stringify(cfg, null, 2) });
+        if (code !== 0) break;
+      }
       if (code !== 0) break;
     }
     if (!fitOnce) await LIB.reloadMatch();
@@ -1268,13 +1281,14 @@ const STEPS = {
   async pictures() {
     await ensureGameData();
     const packs = await picturePacks();
+    const only = RUN.at != null ? await picturesBut(waitingTops(), packs) : null;
     let code = 0;
     const gs = genders();
     for (let i = 0; i < gs.length; i++) {
       const g = gs[i]; job.base = i; job.parts = gs.length; job.sub = (g === 'm' ? 'Male: ' : 'Female: ');
       const cfg = { gender: g, gta: S.gta, packs, vanilla: !!S.pictures.vanilla, gameBuild: +S.gameBuild || 0, poses: g === 'm' ? S.pictures.posesM : S.pictures.posesF,
         out: OUT.pictures(), size: +S.pictures.size, ssaa: +S.pictures.ssaa || 2, quality: +S.pictures.quality, colours: S.pictures.colours,
-        kinds: (S.pictures.kinds || []).length ? S.pictures.kinds : null, only: null, load: S.load };
+        kinds: (S.pictures.kinds || []).length ? S.pictures.kinds : null, only, load: S.load };
       const path = join(OUT.jobs(), `pictures_${g}.json`);
       code = await engine('pictures ' + g, ['pictures', path].concat(S.pictures.redo ? ['--force'] : []), { path, text: JSON.stringify(cfg, null, 2) });
       // the engine writes pictures.json / picture_flags.json per run: keep one per gender
@@ -1318,22 +1332,27 @@ async function runSteps(steps, continued) {
   RUN.steps = steps; RUN.done = []; RUN.paused = ''; RUN.auto = ''; RUN.let = ''; RUN.stopped = false;
   if (S.output) { await unpause(); await saveRun(); }
   awake(true);
-  for (const step of steps) {
-    const label = STEP_LABEL[step] || pageName(step);
+  for (let si = 0; si < steps.length; si++) {
+    const step = steps[si], base = stepBase(step);
+    if (step === 'fit@0' && !steps.some(s => stepAt(s) > 0)) await planRun(steps);
+    const label = stepLabel(step);
+    RUN.at = stepAt(step);
     job = { step, label, base: 0, parts: 1, p: 0, sub: '', phase: 'Starting', t0: Date.now(), paused: !!RUN.paused }; railStates(); dockJob();
-    if (page === step) render();
+    if (page === base) render();
     let ok = false, err = '', code;
-    try { code = await STEPS[step](); ok = code === 0; if (!ok) err = `the engine ended with code ${code}`; }
+    try { code = await STEPS[base](); ok = code === 0; if (!ok) err = `the engine ended with code ${code}`; }
     catch (e) { err = e.message; log('!! ' + err); }
+    RUN.at = null;
     if (RUN.stopped) { ok = false; err = 'stopped'; }
     const whole = !job.paused && !(continued && step === steps[0]);
     if (code === WAIT || !ok) await unpause();
-    if (code === WAIT) { job = null; RUN.steps = null; awake(false); await call('removeFile', { path: runFile() }).catch(() => { }); railStates(); dock('', label + ': check the changes', 'Nothing was exported yet', 0, ''); if (page === step) render(); else go(step); return false; }
-    S.status[step] = { ok, at: Date.now(), err }; lastStep = step; lastErr = ok ? '' : err;
-    if (ok && whole) S.run.secs[step] = Math.round((Date.now() - job.t0) / 1000);
+    if (code === WAIT) { job = null; RUN.steps = null; awake(false); await call('removeFile', { path: runFile() }).catch(() => { }); railStates(); dock('', label + ': check the changes', 'Nothing was exported yet', 0, ''); if (page === base) render(); else go(base); return false; }
+    S.status[base] = { ok, at: Date.now(), err }; lastStep = base; lastErr = ok ? '' : err;
+    if (ok && whole) S.run.secs[secsKey(step)] = Math.round((Date.now() - job.t0) / 1000);
     save();
     job = null; railStates();
     if (!ok) { awake(false); dock(RUN.stopped ? '' : 'bad', label + ' stopped', RUN.stopped ? '' : err, 0, ''); render(); return false; }
+    if (S.output) await chunkDone(step);
     RUN.done.push(step); if (S.output) await saveRun();
     if (!RUN.paused) dock('ok', label + ' done', 'Finished ' + new Date().toLocaleTimeString(), (steps.indexOf(step) + 1) / steps.length, '');
     render();
@@ -1341,6 +1360,74 @@ async function runSteps(steps, continued) {
   await unpause(); RUN.steps = null; awake(false);
   if (S.output) await call('removeFile', { path: runFile() }).catch(() => { });
   return true;
+}
+// ---- export along the way
+// fit key (gender:collection:number, collection "base" for the game's own) of a classify key (gender:collection:11:number)
+const fitKey = k => { const p = k.trim().split(':'); return (p.length === 4 && p[2] === '11' ? `${p[0]}:${p[1] || 'base'}:${p[3]}` : k.trim()).toLowerCase(); };
+const waitingTops = () => CHUNKS ? CHUNKS.chunks.slice(CHUNKS.fitted + 1).flat() : [];
+const tellChunks = () => CHUNKS ? call('writeText', { path: chunkFile(), text: JSON.stringify(CHUNKS) }) : call('removeFile', { path: chunkFile() }).catch(() => { });
+// the tops Analyse found, in its order and men's first: the GTA tops and the tops fitted before go first in one
+// block, the rest in chunks of fit.chunkSize; with "Only these tops" filled in, only those
+async function planChunks() {
+  const only = new Set(String(S.fit.only || '').split(/[\s,]+/).filter(Boolean).map(fitKey));
+  const block = [], rest = [];
+  for (const g of genders()) {
+    const found = await readJson(join(OUT.analyse(), `classify_${g}.json`));
+    const st = (await readJson(join(OUT.fitWork(g), 'state.json'))) || {};
+    const fitted = new Set([...Object.keys(st.Picks || {}), ...Object.keys(st.Arms || {}), ...(st.Empty || [])].map(k => k.toLowerCase()));
+    for (const p of (found && found.pieces) || []) {
+      if (!/^[mf]:[^:]*:11:\d+$/.test(p.key || '') || (only.size && !only.has(fitKey(p.key)))) continue;
+      (p.pack === 'game' || fitted.has(fitKey(p.key)) ? block : rest).push(p.key);
+    }
+  }
+  const size = Math.max(1, Math.round(+S.fit.chunkSize) || 50), chunks = [block];
+  for (let i = 0; i < rest.length; i += size) chunks.push(rest.slice(i, i + size));
+  return { chunks, fitted: 0 };
+}
+// at fit@0: the plan, and the steps of every chunk after the first export
+async function planRun(steps) {
+  const plan = await planChunks();
+  CHUNKS = plan.chunks.length > 1 ? plan : null;
+  await tellChunks();
+  if (!CHUNKS) return;
+  const kinds = steps.filter(s => stepAt(s) === 0).map(stepBase);
+  for (let i = 1; i < CHUNKS.chunks.length; i++) steps.push(...kinds.map(k => `${k}@${i}`));
+  log(`-- export along the way: ${CHUNKS.chunks[0].length} GTA and fitted tops first, then ${waitingTops().length} tops in ${CHUNKS.chunks.length - 1} chunks`);
+  await saveRun();
+}
+// a finished chunk's fit shows its tops from the next export on; the last export ends the plan; a fit of every top
+// leaves no top waiting
+async function chunkDone(step) {
+  const base = stepBase(step), at = stepAt(step);
+  if (base === 'fit' && at == null && !String(S.fit.only || '').trim()) CHUNKS = null;
+  else if (!CHUNKS || at == null) return;
+  else if (base === 'fit') CHUNKS.fitted = Math.max(CHUNKS.fitted, at);
+  else if (base === 'export' && at === CHUNKS.chunks.length - 1) CHUNKS = null;
+  else return;
+  await tellChunks();
+}
+// --only lists kept under the command line's length (Windows allows 32,767 characters)
+function onlyParts(keys) {
+  const parts = [[]]; let n = 0;
+  for (const k of keys) { if (n + k.length > 20000 && parts[parts.length - 1].length) { parts.push([]); n = 0; } parts[parts.length - 1].push(k); n += k.length + 1; }
+  return parts;
+}
+// the pictures job's `only`: every item except the given tops, by their picture key (the optimised collection and
+// number when the pictures come from the optimised packs)
+async function picturesBut(keys, packs) {
+  if (!keys.length) return null;
+  const opt = await optPacks(), fromOpt = packs.length === opt.length && packs.every((p, i) => p === opt[i]);
+  const lay = fromOpt ? await readJson(join(OUT.optimised(), 'layout.json')) : null, at = new Map();
+  for (const [id, p] of Object.entries((lay && lay.pieces) || {})) if (!id.includes('>')) at.set(id.slice(id.indexOf('#') + 1).toLowerCase(), p);
+  const re = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const names = keys.map(k => { const [g, coll, , n] = k.split(':'), p = at.get(k.toLowerCase()); return p ? `${g}:${p.collection}:jbib:${p.index}` : `${g}:${coll}:jbib:${n}`; });
+  return `^(?!(?:${names.map(re).join('|')})$)`;
+}
+function stepLabel(s) {
+  const base = stepBase(s), at = stepAt(s), name = STEP_LABEL[base] || pageName(base);
+  if (!at || !CHUNKS || !CHUNKS.chunks[at]) return at === 0 && base === 'fit' && CHUNKS ? name + ': GTA tops' : name;
+  const from = CHUNKS.chunks.slice(1, at).reduce((a, c) => a + c.length, 0), all = CHUNKS.chunks.slice(1).reduce((a, c) => a + c.length, 0);
+  return `${name}: tops ${from + 1}-${from + CHUNKS.chunks[at].length} of ${all}`;
 }
 async function unpause() {
   RUN.paused = ''; RUN.auto = '';
@@ -1359,11 +1446,14 @@ async function runAll() {
   if (S.merge.on && (S.merge.add || []).length) steps.push('mergeapply');
   steps.push('analyse');
   if (S.optimise.on) steps.push('optimise');
-  if (S.fit.on) steps.push('fit');
+  // exporting along the way: fit, gloves, pictures and export once for the GTA tops (@0), then once per chunk of the
+  // other tops (planRun adds those when fit@0 starts)
+  const at = S.fit.on && S.fit.chunks !== false ? s => s + '@0' : s => s;
+  if (S.fit.on) steps.push(at('fit'));
   // the fit makes the shirt resource the gloves go into, so a new project has none yet when Run all starts
-  if (S.gloves.on && S.gloves.list && (S.gloves.shirts || (S.fit.on && S.genders.m !== false))) steps.push('gloves');
-  if (S.pictures.on) steps.push('pictures');
-  steps.push('export');
+  if (S.gloves.on && S.gloves.list && (S.gloves.shirts || (S.fit.on && S.genders.m !== false))) steps.push(at('gloves'));
+  if (S.pictures.on) steps.push(at('pictures'));
+  steps.push(at('export'));
   if (await runSteps(steps)) {
     const open = LIB.openCount();
     toast('Everything is done. The server folder is in ' + OUT.server() + (open ? `. ${open} piece${open === 1 ? '' : 's'} still wait for your answer in Problems.` : ''));
@@ -1466,7 +1556,7 @@ async function checkExport() {
   const match = await existing(['m', 'f'].map(g => join(S.output, 'fit', `match_${g}.json`)));
   const pictures = await existing(['m', 'f'].map(g => join(OUT.pictures(), `pictures_${g}.json`)));
   const cfg = { library: OUT.library(), packs, sources: optDone ? src : null, maps, classify: OUT.analyse(), gloves: gloves || null, handless: handless || null, glovesF: glovesF || null, handlessF: handlessF || null,
-    layout: OUT.layout(), base: base || null, layouts, match, pictures,
+    layout: OUT.layout(), base: base || null, layouts, match, pictures, waiting: waitingTops(),
     gta: S.gta, gameBuild: +S.gameBuild || 0, link: !!S.export.link, out: OUT.applied(), load: S.load };
   const path = join(OUT.jobs(), 'apply.json');
   const code = await engine('apply', ['apply', path], { path, text: JSON.stringify(cfg, null, 2) });

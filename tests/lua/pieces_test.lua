@@ -116,6 +116,20 @@ H.test('base pieces hidden in the app are hidden', function()
   H.no(env().Pieces.hidden('m', '3', '', 14, 0))
 end)
 
+H.test('tops still waiting for their fit stay hidden, even when shown live', function()
+  local files = {}
+  for k, v in pairs(FILES) do files[k] = v end
+  files['data/match_m.json'] = '{"tops":{},"hide":{"11":["pack_m1:13"]},"waiting":{"11":["Pack_M1:12"]}}'
+  local P = env(files).Pieces
+  P.setLive({ ['m:pack_m1:11:12'] = { hidden = false }, ['m:pack_m1:11:13'] = { hidden = false } })
+  H.ok(P.hidden('m', '11', 'pack_m1', 12, 0))
+  H.ok(P.listed('m', '11').hide['pack_m1:12'])
+  H.no(P.clean('m', raw({ li = 12 })))
+  H.no(P.hidden('m', '11', 'pack_m1', 13, 0))
+  H.no(P.listed('m', '11').hide['pack_m1:13'])
+  H.ok(P.clean('m', raw({ li = 5 })))
+end)
+
 H.test('gear, gloves and arms without hands load', function()
   local P = env().Pieces
   H.eq(#P.gear('m').list, 2)
