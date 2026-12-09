@@ -8,7 +8,7 @@ namespace ArmFit.Pipe
     public static class ThinArm
     {
         /// <summary>Changes whenever thin arms come out different, so fitted ones are made again.</summary>
-        public const string Version = "2";
+        public const string Version = "4";
         // skeleton bone indices (male and female freemode share them): upper arm, arm roll, elbow; forearm, forearm roll
         static readonly int[][] Upper = { new[] { 40, 66, 67 }, new[] { 69, 95, 96 } };
         static readonly int[][] Fore = { new[] { 41, 65 }, new[] { 70, 94 } };

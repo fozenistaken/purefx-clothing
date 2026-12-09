@@ -35,6 +35,8 @@ namespace ArmFit
         public readonly float PixelSize, WinX0, WinY0;
         public int AtlasW => TileW * Cols;
         public int AtlasH => TileH * Rows;
+        /// Largest texture side of Direct3D 11 and Metal: more tiles go into more columns.
+        const int MaxSide = 16384;
         public readonly View[] Views;
         public readonly int PoseCount;
 
@@ -70,7 +72,9 @@ uint PSID(VOut i, uint prim : SV_PrimitiveID) : SV_Target { return prim + 1; }
         {
             Views = views; PoseCount = poseCount; PixelSize = pixelSize; WinX0 = winX0; WinY0 = winY0;
             TileW = (int)Math.Round(winW / pixelSize); TileH = (int)Math.Round(winH / pixelSize);
-            int tiles = views.Length * poseCount; Cols = Math.Min(cols, tiles); Rows = (tiles + Cols - 1) / Cols;
+            int tiles = views.Length * poseCount, maxRows = MaxSide / TileH;
+            Cols = Math.Min(Math.Max(cols, (tiles + maxRows - 1) / maxRows), tiles); Rows = (tiles + Cols - 1) / Cols;
+            if (AtlasW > MaxSide) throw new InvalidOperationException($"{tiles} tiles of {TileW}x{TileH} px do not fit a {MaxSide} px texture");
             if (Cpu) { if (!MtlCreate()) Console.WriteLine($"CPU backend ({Environment.ProcessorCount} threads)  atlas {AtlasW}x{AtlasH}, tile {TileW}x{TileH}"); return; }
 
             dev = new Device(DriverType.Hardware, DeviceCreationFlags.None, FeatureLevel.Level_11_0);
