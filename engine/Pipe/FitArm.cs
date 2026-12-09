@@ -11,9 +11,89 @@ namespace ArmFit.Pipe
     {
         public static (int moved, float most) Make(string armPath, string topPath, string outPath, double clear, IReadOnlyList<Pose> poses, bool keepEdges = false, MeshBin cloth = null, bool coveredEdgesMove = false)
         {
-            var arm = Studio.LoadYdd(armPath, null); var top = cloth == null ? Studio.LoadYdd(topPath, null) : new List<Geo> { new() { P = cloth.P.Select(x => (float)x).ToArray(), N = new float[cloth.VC * 3], BI = cloth.I, BW = cloth.W, T = cloth.T } };
-            (int, int, int) RK(float x, float y, float z) => ((int)MathF.Round(x * 5000), (int)MathF.Round(y * 5000), (int)MathF.Round(z * 5000));
-            var need = new Dictionary<(int, int, int), float>();   // rest position -> how far in it must move
+            var arm = Studio.LoadYdd(armPath, null); var top = cloth == null ? Studio.LoadYdd(topPath, null) : new List<Geo> { AsGeo(cloth, false) };
+            var need = Needs(arm, top, clear, poses, keepEdges, coveredEdgesMove);
+            // into the arm model, every level of detail, by rest position (copies of one vertex move together)
+            var (d, e) = Studio.ReadResource(armPath); var yd = new YddFile(); yd.Load(d, e);
+            int moved = 0; float most = 0;
+            foreach (var dr in yd.Drawables) foreach (var m in dr.AllModels) foreach (var g in m.Geometries)
+            {
+                var vd = g.VertexData; if (GloveLayer.Off((uint)vd.Info.Flags, (ulong)vd.Info.Types, 3) < 0) continue;
+                for (int v = 0; v < vd.VertexCount; v++)
+                {
+                    var p = vd.GetVector3(v, 0); if (!need.TryGetValue(RK(p.X, p.Y, p.Z), out var down)) continue;
+                    var n = vd.GetVector3(v, 3); if (n.LengthSquared() < 1e-6f) continue; n.Normalize();
+                    down = Math.Min(down, 0.03f); vd.SetVector3(v, 0, p - n * down); moved++; most = Math.Max(most, down);
+                }
+            }
+            SafeFile.WriteAllBytes(outPath, yd.Save());
+            return (moved, most);
+        }
+
+        /// <summary>The same fit on a torso mesh (bind pose, skeleton bone indices) against a cloth mesh; the skin moves in
+        /// along the mesh's own outward normals, each vertex at most its share in free (null = all).</summary>
+        public static MeshBin Push(MeshBin arm, MeshBin cloth, double clear, IReadOnlyList<Pose> poses, double[] free, out int moved, out float most)
+        {
+            var ag = AsGeo(arm, true); var need = Needs(new List<Geo> { ag }, new List<Geo> { AsGeo(cloth, false) }, clear, poses, true, true);
+            var outP = (double[])arm.P.Clone(); moved = 0; most = 0;
+            for (int v = 0; v < arm.VC; v++)
+            {
+                if (!need.TryGetValue(RK(ag.P[v * 3], ag.P[v * 3 + 1], ag.P[v * 3 + 2]), out var down)) continue;
+                if (free != null) down *= (float)free[v];
+                if (down <= 1e-5f) continue;
+                down = Math.Min(down, 0.03f); for (int k = 0; k < 3; k++) outP[v * 3 + k] -= ag.N[v * 3 + k] * down; moved++; most = Math.Max(most, down);
+            }
+            return new MeshBin { VC = arm.VC, P = outP, I = arm.I, W = arm.W, T = arm.T };
+        }
+
+        /// <summary>Per vertex, how far (0..1) the skin may move: 0 where it is seen in the pose through an opening of the
+        /// cloth (looked at level and from 40 degrees above, as people stand around), rising to 1 at 1.5 cm from such skin,
+        /// so no gap opens inside a sleeve's hem. Skin lying outside the cloth (a poke) does not count as seen.</summary>
+        public static double[] Free(MeshBin arm, MeshBin cloth, Pose pose)
+        {
+            var ag = AsGeo(arm, true); var cg = AsGeo(cloth, false); Studio.Pose(new[] { ag }, pose); Studio.Pose(new[] { cg }, pose);
+            var rm = new RayMesh(new MeshBin { VC = cloth.VC, P = cg.PP.Select(x => (double)x).ToArray(), I = cloth.I, W = cloth.W, T = cloth.T });
+            var dirs = new List<V3>();
+            foreach (var up in new[] { 0.0, 40.0 })
+                for (int a = 0; a < 360; a += 45)
+                { double r = a * Math.PI / 180, e = up * Math.PI / 180; dirs.Add(new V3(Math.Cos(r) * Math.Cos(e), Math.Sin(r) * Math.Cos(e), Math.Sin(e))); }
+            var used = new bool[arm.VC]; foreach (var v in arm.T) used[v] = true;
+            var seen = new bool[arm.VC];
+            Nd.ParallelFor(arm.VC, v =>
+            {
+                if (!used[v]) return;
+                var p = new V3(ag.PP[v * 3], ag.PP[v * 3 + 1], ag.PP[v * 3 + 2]); var n = new V3(ag.PN[v * 3], ag.PN[v * 3 + 1], ag.PN[v * 3 + 2]);
+                if (!double.IsInfinity(rm.Hit(p, -n, 0.03))) return;
+                foreach (var d in dirs) if (d.Dot(n) > 0.1 && double.IsInfinity(rm.Hit(p + n * 0.001, d, 2))) { seen[v] = true; return; }
+            });
+            var at = Enumerable.Range(0, arm.VC).Where(v => seen[v]).Select(v => new V3(arm.P[v * 3], arm.P[v * 3 + 1], arm.P[v * 3 + 2])).ToArray();
+            var free = new double[arm.VC];
+            Nd.ParallelFor(arm.VC, v =>
+            {
+                var p = new V3(arm.P[v * 3], arm.P[v * 3 + 1], arm.P[v * 3 + 2]); double near = double.MaxValue;
+                foreach (var q in at) { var d = q - p; near = Math.Min(near, d.Dot(d)); }
+                free[v] = Math.Clamp(Math.Sqrt(near) / 0.015, 0, 1);
+            });
+            return free;
+        }
+
+        static Geo AsGeo(MeshBin m, bool normals)
+        {
+            var g = new Geo { P = m.P.Select(x => (float)x).ToArray(), N = new float[m.VC * 3], BI = m.I, BW = m.W, T = m.T };
+            if (!normals) return g;
+            var P = Nd.Pts(m.P); var N = Nd.VertexNormals(P, m.T);
+            V3 mean = default; foreach (var p in P) mean += p; mean = mean * (1.0 / P.Length);
+            double sgn = 0; for (int v = 0; v < P.Length; v++) sgn += N[v].Dot(P[v] - mean);
+            for (int v = 0; v < P.Length; v++) { var n = sgn < 0 ? -N[v] : N[v]; g.N[v * 3] = (float)n.X; g.N[v * 3 + 1] = (float)n.Y; g.N[v * 3 + 2] = (float)n.Z; }
+            return g;
+        }
+
+        static (int, int, int) RK(float x, float y, float z) => ((int)MathF.Round(x * 5000), (int)MathF.Round(y * 5000), (int)MathF.Round(z * 5000));
+
+        /// <summary>Rest position -> how far in that skin must move.</summary>
+        static Dictionary<(int, int, int), float> Needs(List<Geo> arm, List<Geo> top, double clear, IReadOnlyList<Pose> poses, bool keepEdges, bool coveredEdgesMove)
+        {
+            var need = new Dictionary<(int, int, int), float>();
             var under = new HashSet<(int, int, int)>(); 
             foreach (var pose in new Pose[] { null }.Concat(poses))
             {
@@ -99,21 +179,7 @@ namespace ArmFit.Pipe
                     need[key] *= Math.Clamp(MathF.Sqrt(near) / 0.02f, 0, 1);
                 }
             }
-            // into the arm model, every level of detail, by rest position (copies of one vertex move together)
-            var (d, e) = Studio.ReadResource(armPath); var yd = new YddFile(); yd.Load(d, e);
-            int moved = 0; float most = 0;
-            foreach (var dr in yd.Drawables) foreach (var m in dr.AllModels) foreach (var g in m.Geometries)
-            {
-                var vd = g.VertexData; if (GloveLayer.Off((uint)vd.Info.Flags, (ulong)vd.Info.Types, 3) < 0) continue;
-                for (int v = 0; v < vd.VertexCount; v++)
-                {
-                    var p = vd.GetVector3(v, 0); if (!need.TryGetValue(RK(p.X, p.Y, p.Z), out var down)) continue;
-                    var n = vd.GetVector3(v, 3); if (n.LengthSquared() < 1e-6f) continue; n.Normalize();
-                    down = Math.Min(down, 0.03f); vd.SetVector3(v, 0, p - n * down); moved++; most = Math.Max(most, down);
-                }
-            }
-            SafeFile.WriteAllBytes(outPath, yd.Save());
-            return (moved, most);
+            return need;
         }
     }
 }

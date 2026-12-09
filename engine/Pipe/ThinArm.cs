@@ -7,6 +7,8 @@ namespace ArmFit.Pipe
     /// Bind pose; the vertex order and skin weights are kept, so the result exports over arm 15 like the other torsos.</summary>
     public static class ThinArm
     {
+        /// <summary>Changes whenever thin arms come out different, so fitted ones are made again.</summary>
+        public const string Version = "2";
         // skeleton bone indices (male and female freemode share them): upper arm, arm roll, elbow; forearm, forearm roll
         static readonly int[][] Upper = { new[] { 40, 66, 67 }, new[] { 69, 95, 96 } };
         static readonly int[][] Fore = { new[] { 41, 65 }, new[] { 70, 94 } };
@@ -16,7 +18,9 @@ namespace ArmFit.Pipe
         /// <param name="top">the top, bind pose</param>
         /// <param name="margin">gap kept between the skin and the inside of the sleeve (m)</param>
         /// <param name="minScale">the most an arm slice is thinned (0.6 = to 60 % of its radius)</param>
-        public static MeshBin Make(MeshBin arm, MeshBin top, out string info, double margin = 0.006, double minScale = 0.6, int smooth = 3)
+        /// <param name="free">per vertex, the share of its move it may make (FitArm.Free: none for skin seen through an
+        /// opening of the top); null = all</param>
+        public static MeshBin Make(MeshBin arm, MeshBin top, out string info, double margin = 0.006, double minScale = 0.6, int smooth = 3, double[] free = null)
         {
             var P = Nd.Pts(arm.P); var TP = Nd.Pts(top.P); var outP = (V3[])P.Clone();
             // top triangles with their bounding boxes, for the ray tests
@@ -37,6 +41,9 @@ namespace ArmFit.Pipe
                     V3 a = TP[top.T[t * 3]], e1 = TP[top.T[t * 3 + 1]] - a, e2 = TP[top.T[t * 3 + 2]] - a, pp = d.Cross(e2); double det = e1.Dot(pp);
                     if (Math.Abs(det) <= 1e-12) continue; double inv = 1 / det; var t0 = o - a; double u = t0.Dot(pp) * inv; if (u < 0 || u > 1) continue;
                     var q = t0.Cross(e1); double v = q.Dot(d) * inv; if (v < 0 || u + v > 1) continue;
+                    // only cloth facing outwards along the ray is the sleeve: a rolled cuff's inner fold faces the arm and
+                    // lies inside it
+                    if (e1.Cross(e2).Dot(d) <= 0) continue;
                     double tt = e2.Dot(q) * inv; if (tt > 1e-4 && tt < best) best = tt;
                 }
                 return best;
@@ -91,12 +98,25 @@ namespace ArmFit.Pipe
                     hitV[v] = !double.IsInfinity(h);
                     if (h - margin < rl) q2[v] = Math.Max(0, (h - margin) / rl);
                 });
-                foreach (var v in cand) { int b = B(P[v]); if (aw[v] > 0.7) need[b] = Math.Min(need[b], q2[v]); }
+                // a slice's need is its lower quarter, not its single tightest point, so one stray ray does not thin the whole
+                // ring and leave the sleeve opening empty around it; points still too close are pushed in one by one below
+                foreach (var g in cand.Where(v => aw[v] > 0.7).GroupBy(v => B(P[v])))
+                {
+                    var q = g.Select(v => q2[v]).OrderBy(x => x).ToArray(); need[g.Key] = q[(q.Length - 1) / 4];
+                }
                 // slices the cloth covers all round (inside a sleeve); the rest of the arm is seen and keeps its own size
                 //
                 var hc = new int[NBn]; var tc = new int[NBn];
                 foreach (var v in cand) { if (aw[v] <= 0.7) continue; int b = B(P[v]); tc[b]++; if (hitV[v]) hc[b]++; }
                 var covered = Enumerable.Range(0, NBn).Select(b => tc[b] > 0 && hc[b] >= 0.8 * tc[b]).ToArray();
+                // a slice with no arm vertex of its own is inside the sleeve when both neighbours are, so the arm does not
+                // bulge back to full size between two thinned slices
+                for (int b = 0; b < NBn; b++)
+                {
+                    if (tc[b] > 0) continue;
+                    int lo2 = b - 1, hi2 = b + 1; while (lo2 >= 0 && tc[lo2] == 0) lo2--; while (hi2 < NBn && tc[hi2] == 0) hi2++;
+                    covered[b] = lo2 >= 0 && hi2 < NBn && covered[lo2] && covered[hi2];
+                }
                 for (int b = 0; b < NBn; b++) need[b] = Math.Max(need[b], minScale);
                 // erode then average over the same window: smooth, and never thicker than any slice needs
                 var ero = new double[NBn]; var s2 = new double[NBn];
@@ -136,6 +156,7 @@ namespace ArmFit.Pipe
                 var thin = Enumerable.Range(0, NBn).Where(b => s2[b] < 0.999).ToArray();
                 parts.Add(thin.Length == 0 ? $"side {side}: not thinned" : $"side {side}: thinned over {thin.Length} cm, to {s2.Min() * 100:F0} % at the most");
             }
+            if (free != null) for (int v = 0; v < arm.VC; v++) outP[v] = P[v] + (outP[v] - P[v]) * free[v];
             info = $"{moved} vertices moved (at most {maxMove * 100:F1} cm); " + string.Join("; ", parts);
             return new MeshBin { VC = arm.VC, P = Nd.Flat(outP), I = arm.I, W = arm.W, T = arm.T };
         }
