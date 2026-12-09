@@ -3231,6 +3231,7 @@ switch (args[0])
         o.Save(args[6]); Console.WriteLine($"{args[6]} written");
         break;
     }
+    case "shirtcheck": Environment.ExitCode = ArmFit.Pipe.ShirtCheck.Run(args); break;
     case "shirtcut":
     {
         // shirtcut <template.bin> <collar ids txt|-> <shirt.bin> <seen strict> <seen loose> <out.bin> <top.bin|-> <cut sleeves 0|1>
@@ -3326,8 +3327,10 @@ switch (args[0])
         it.Colours.Add(("a", () => Colour(ytd)));
         var s = new ArmFit.Pipe.Shot();
         if (int.TryParse(Environment.GetEnvironmentVariable("SHOT_SIZE"), out var sz)) s.Size = sz;
+        // SHOT_YAW: degrees the camera turns round the ped (180 = back)
+        double? yaw = double.TryParse(Environment.GetEnvironmentVariable("SHOT_YAW"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var yw) ? yw : null;
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        var res = taker.Take(it, s);
+        var res = taker.Take(it, s, null, yaw);
         if (res.Skipped != null) { Console.WriteLine("no picture: " + res.Skipped); break; }
         foreach (var n in res.Notes) Console.WriteLine("note: " + n);
         var px = res.Pictures[0].rgba;

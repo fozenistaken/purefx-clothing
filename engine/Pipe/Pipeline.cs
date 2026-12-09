@@ -41,6 +41,9 @@ namespace ArmFit.Pipe
             public int OptionalChest { get; set; } = 6000;
             public double TightGap { get; set; } = -0.006;
             public double OptionalDepth { get; set; } = 0.06;   // closed tops whose front opening runs this far down the middle get an optional T-shirt (0 = off)
+            // small-V tops whose front opening runs this far down the middle (m) are open: a zip jacket open to below the chest
+            // (25 cm) needs its T-shirt; half-zips and zip tops closed at the chest run 6.5 to 20 cm. 0 = off, e.g. 0.22
+            public double OpenDepth { get; set; } = 0.22;
             public string ArmCheck { get; set; }   // [{key, current: "rock:N" | arm .bin path | null}]: tops whose own arm (no shirt on) is checked against thin arms   // tops whose cloth sits more than this inside the skin (median) get no undershirt
             public string Work { get; set; }          // intermediate files
             public string Out { get; set; }           // finished resources
@@ -76,6 +79,8 @@ namespace ArmFit.Pipe
         }
         static string[] Styles => Body.Crop == null ? new[] { "t", "b" } : new[] { "t", "b", "c" };
         static readonly HashSet<string> Optional = new(StringComparer.OrdinalIgnoreCase);   // small-V tops: optional T-shirt only
+        static readonly HashSet<string> TeeOnly = new(StringComparer.OrdinalIgnoreCase);    // small-V tops open far down the front: T-shirt only, worn by Auto
+        static bool OneShirt(string k) => Optional.Contains(k) || TeeOnly.Contains(k);
         static BodyFacts Body => BodyFacts.Of(G);
         static bool OpenNeck(string st) => st != "t";
         const double CustomFrom = 10000, PokeFrom = 300;
@@ -192,6 +197,7 @@ namespace ArmFit.Pipe
             public Dictionary<string, Dictionary<string, string>> Picks { get; set; } = new();
             public Dictionary<string, string> Arms { get; set; } = new();
             public List<string> Optional { get; set; } = new();
+            public List<string> TeeOnly { get; set; } = new();
             public List<string> Empty { get; set; } = new();
         }
 
@@ -200,7 +206,7 @@ namespace ArmFit.Pipe
 
         static void SaveState(Dictionary<string, Dictionary<string, string>> picks, Dictionary<string, (string c, string f)> arms)
         {
-            var s = new State { Picks = picks, Arms = arms.ToDictionary(a => a.Key, a => a.Value.c), Optional = Optional.ToList(), Empty = Empty.ToList() };
+            var s = new State { Picks = picks, Arms = arms.ToDictionary(a => a.Key, a => a.Value.c), Optional = Optional.ToList(), TeeOnly = TeeOnly.ToList(), Empty = Empty.ToList() };
             SafeFile.WriteAllText(StateFile + ".tmp", JsonSerializer.Serialize(s)); File.Move(StateFile + ".tmp", StateFile, true);
         }
 
@@ -215,6 +221,7 @@ namespace ArmFit.Pipe
                 if (Only.Contains(k) || Styles.Any(st => !File.Exists(F(st, "shirt", k)))) continue;
                 picks[k] = p;
                 if (s.Optional.Contains(k)) Optional.Add(k);
+                if (s.TeeOnly.Contains(k)) TeeOnly.Add(k);
             }
             foreach (var (k, c) in s.Arms) if (!Only.Contains(k) && (ArmFile(k, c) is not string f || File.Exists(f))) arms[k] = (c, ArmFile(k, c));
             foreach (var k in s.Empty) if (!Only.Contains(k)) Empty.Add(k);
@@ -706,7 +713,14 @@ namespace ArmFit.Pipe
                 double gap = ChestCover.Gap(arm15, MeshBin.Load(TopBin(k)));
                 if (gap < C.TightGap && !yes.Contains(k)) { Flag(k, "fit", $"no shirt: tight top (its cloth sits {-gap * 1000:F0} mm inside the skin)"); continue; }
                 long px = OpenChest(k, tpl["t"], cids["t"]);
-                if (px < C.OpenChest && !yes.Contains(k))
+                double vd = C.OptionalDepth > 0 || C.OpenDepth > 0 ? ChestCover.OpeningDepth(arm15, MeshBin.Load(TopBin(k))) : 0;
+                bool deep = px < C.OpenChest && C.OptionalChest > 0 && px >= C.OptionalChest && C.OpenDepth > 0 && vd >= C.OpenDepth && !yes.Contains(k);
+                if (deep)
+                {
+                    TeeOnly.Add(k);
+                    Flag(k, "fit", $"T-shirt only: small V (front chest seen in {px} px), but the opening runs {vd * 100:F1} cm down the front (open from {C.OpenDepth * 100:F0} cm): worth a look", skipped: false);
+                }
+                else if (px < C.OpenChest && !yes.Contains(k))
                 {
                     if (C.OptionalChest > 0 && px >= C.OptionalChest)
                     {
@@ -715,7 +729,6 @@ namespace ArmFit.Pipe
                         continue;
                     }
                     // a small V the pixel count misses: the opening runs down the middle (half-zips, zip jackets)
-                    double vd = C.OptionalDepth > 0 ? ChestCover.OpeningDepth(arm15, MeshBin.Load(TopBin(k))) : 0;
                     if (C.OptionalDepth > 0 && vd >= C.OptionalDepth)
                     {
                         Optional.Add(k); open.Add(k);
@@ -724,7 +737,7 @@ namespace ArmFit.Pipe
                     }
                     Flag(k, "fit", $"no shirt: closed top (front chest seen in {px} px, open from {C.OpenChest})"); continue;
                 }
-                if (px < 1.5 * C.OpenChest) Flag(k, "fit", $"shirt made, but only just open (front chest seen in {px} px, open from {C.OpenChest}): worth a look", skipped: false);
+                if (px < 1.5 * C.OpenChest && !deep) Flag(k, "fit", $"shirt made, but only just open (front chest seen in {px} px, open from {C.OpenChest}): worth a look", skipped: false);
                 open.Add(k);
             }
             Prog.Unplan(keys.Count - open.Count, Kinds.Where(x => x.kind != "layer").Select(x => x.kind == "seen" ? (x.kind, 2 * Styles.Length) : x).ToArray());   // the 4 second-pass maps
@@ -758,6 +771,14 @@ namespace ArmFit.Pipe
                     Directory.CreateDirectory(Path.GetDirectoryName(F(st, "shirt", k)));
                     o.Save(F(st, "shirt", k)); Prog.Done("cut"); Log($"{k} {st} cut{(vest ? " (vest: sleeves kept)" : "")}: {info}");
                 });
+            // shirt in front of its top's cloth shows through the top in game (`shirtcheck` fails on it)
+            foreach (var k in keys)
+                foreach (var st in Styles)
+                {
+                    if (st != "t" && OneShirt(k)) continue;
+                    var (n, worst, at) = ShirtCheck.Outside(MeshBin.Load(TopBin(k)), MeshBin.Load(F(st, "shirt", k)), arm15);
+                    if (n > 0) Flag(k, "fit", $"its {Kind(st)} comes through the top: {n} vertices in front of the cloth, up to {worst * 1000:F1} mm, at {at}: worth a look", skipped: false);
+                }
             return keys;
         }
 
@@ -1207,7 +1228,7 @@ namespace ArmFit.Pipe
             var shirtMap = new Dictionary<string, object>();
             var shirts = new FitSlots(locked, G, "shirt", 8, C.ShirtResource, i => Coll(C.ShirtCollection, i), MaxDrawables);
             var spots = new Dictionary<(string k, string st), FitSlots.Spot>();
-            var wanted = keys.SelectMany(k => Optional.Contains(k) ? new[] { (k, st: "t") } : Styles.Select(st => (k, st)).ToArray()).ToList();
+            var wanted = keys.SelectMany(k => OneShirt(k) ? new[] { (k, st: "t") } : Styles.Select(st => (k, st)).ToArray()).ToList();
             if (shirts.Locked)
             {
                 var known = shirts.Known(wanted.Select(w => (IdFor("shirt", Kind(w.st), w.k), FilesOf(w.k))));
@@ -1217,9 +1238,9 @@ namespace ArmFit.Pipe
             }
             else
             {
-            // collections filled up to MaxDrawables drawables: a top takes 2 (T-shirt and button-up), an optional top 1
+            // collections filled up to MaxDrawables drawables: a top takes 2 (T-shirt and button-up), an optional or T-shirt-only top 1
             var chunks = new List<List<string>>(); { var cur = new List<string>(); int used = 0;
-                foreach (var k in keys) { int need = Optional.Contains(k) ? 1 : Styles.Length; if (used + need > MaxDrawables) { chunks.Add(cur); cur = new(); used = 0; } cur.Add(k); used += need; }
+                foreach (var k in keys) { int need = OneShirt(k) ? 1 : Styles.Length; if (used + need > MaxDrawables) { chunks.Add(cur); cur = new(); used = 0; } cur.Add(k); used += need; }
                 if (cur.Count > 0) chunks.Add(cur); }
             for (int c = 0; c < chunks.Count; c++)
             {
@@ -1228,7 +1249,7 @@ namespace ArmFit.Pipe
                 for (int i = 0; i < n; i++)
                 {
                     spots[(ks[i], "t")] = shirts.At(IdFor("shirt", "tee", ks[i]), coll, i, FilesOf(ks[i]));
-                    if (!Optional.Contains(ks[i])) foreach (var st in Styles.Skip(1)) spots[(ks[i], st)] = shirts.At(IdFor("shirt", Kind(st), ks[i]), coll, next++, FilesOf(ks[i]));
+                    if (!OneShirt(ks[i])) foreach (var st in Styles.Skip(1)) spots[(ks[i], st)] = shirts.At(IdFor("shirt", Kind(st), ks[i]), coll, next++, FilesOf(ks[i]));
                 }
             }
             }
@@ -1236,7 +1257,7 @@ namespace ArmFit.Pipe
             foreach (var k in keys)
             {
                 var e = new Dictionary<string, object> { ["tee"] = new object[] { spots[(k, "t")].Coll, spots[(k, "t")].Index } };
-                if (Optional.Contains(k)) e["optional"] = true; else foreach (var st in Styles.Skip(1)) e[Kind(st)] = new object[] { spots[(k, st)].Coll, spots[(k, st)].Index };
+                if (Optional.Contains(k)) e["optional"] = true; else if (!TeeOnly.Contains(k)) foreach (var st in Styles.Skip(1)) e[Kind(st)] = new object[] { spots[(k, st)].Coll, spots[(k, st)].Index };
                 shirtMap[k] = e;
             }
             var shirtAt = spots.ToDictionary(x => x.Value, x => x.Key);
@@ -1274,7 +1295,7 @@ namespace ArmFit.Pipe
             string TorsoMesh(string st, string k) => picks[k][st] is var c && c == "gen" ? Path.Combine(W, "torso", st, $"gen_{N(k)}.bin") : c == "in" ? InFile(st, k) : c == "thin" ? ThinFile("t", k) : st != "b" ? null : c == "thinn" ? VThin(k) : VTorso(k, c);
             foreach (var k in keys)
                 foreach (var st in Styles)
-                    if (!(st != "t" && Optional.Contains(k)) && picks[k][st] != "r8" && TorsoMesh(st, k) is string mesh) torsos.Want(TorsoUse(Kind(st), k), FilesOf(k), mesh);
+                    if (!(st != "t" && OneShirt(k)) && picks[k][st] != "r8" && TorsoMesh(st, k) is string mesh) torsos.Want(TorsoUse(Kind(st), k), FilesOf(k), mesh);
             foreach (var (k, (c, f)) in arms)
                 if (f != null && c != "r8" && c != "cur" && !c.StartsWith("cust:") && !c.StartsWith("game:")) torsos.Want(TorsoUse("arm", k), FilesOf(k), f);
             torsos.Place();
@@ -1285,7 +1306,7 @@ namespace ArmFit.Pipe
                 var m = new Dictionary<string, object>();
                 foreach (var (st, kind) in Styles.Select(x => (x, Kind(x))))
                 {
-                    if (st != "t" && Optional.Contains(k)) continue;   // optional tops: T-shirt only
+                    if (st != "t" && OneShirt(k)) continue;   // optional and T-shirt-only tops
                     var c = picks[k][st];
                     if (game8(c)) { m[kind] = new object[] { "", 8, "Rockstar 8" }; continue; }
                     var spot = TorsoMesh(st, k) == null ? Fixed(c) : torsos.Of(TorsoUse(kind, k));
