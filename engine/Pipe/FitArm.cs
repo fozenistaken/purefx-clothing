@@ -31,7 +31,7 @@ namespace ArmFit.Pipe
         }
 
         /// <summary>The same fit on a torso mesh (bind pose, skeleton bone indices) against a cloth mesh; the skin moves in
-        /// along the mesh's own outward normals, each vertex at most its share in free (null = all).</summary>
+        /// along the mesh's own outward normals; where free is below 1 (seen skin) the move is held to 4 mm (null = all).</summary>
         public static MeshBin Push(MeshBin arm, MeshBin cloth, double clear, IReadOnlyList<Pose> poses, double[] free, out int moved, out float most)
         {
             var ag = AsGeo(arm, true); var need = Needs(new List<Geo> { ag }, new List<Geo> { AsGeo(cloth, false) }, clear, poses, true, true);
@@ -39,11 +39,30 @@ namespace ArmFit.Pipe
             for (int v = 0; v < arm.VC; v++)
             {
                 if (!need.TryGetValue(RK(ag.P[v * 3], ag.P[v * 3 + 1], ag.P[v * 3 + 2]), out var down)) continue;
-                if (free != null) down *= (float)free[v];
+                // skin seen through an opening moves at most 4 mm: enough to stay inside a cuff that clips the arm when running,
+                // too little to open a gap inside the hem
+                if (free != null) down = (float)(free[v] * down + (1 - free[v]) * Math.Min(down, 0.004));
                 if (down <= 1e-5f) continue;
                 down = Math.Min(down, 0.03f); for (int k = 0; k < 3; k++) outP[v * 3 + k] -= ag.N[v * 3 + k] * down; moved++; most = Math.Max(most, down);
             }
             return new MeshBin { VC = arm.VC, P = outP, I = arm.I, W = arm.W, T = arm.T };
+        }
+
+        /// <summary>A thin arm for a top: ThinArm in the bind pose, then Push over the poses. Skin seen through the top's
+        /// openings in idle keeps its size (Free). Thinning can open a gap inside a loose hem and show skin the cuff hid on
+        /// the full arm, so the seen skin is looked for again on the thin arm and kept too, up to three rounds.</summary>
+        public static MeshBin Thin(MeshBin arm, MeshBin top, IReadOnlyList<Pose> poses, out string info, double margin = 0.006)
+        {
+            var idle = poses.First(p => p.Name == "idle"); var free = Free(arm, top, idle);
+            for (int round = 1; ; round++)
+            {
+                var thin = ThinArm.Make(arm, top, out info, margin, free: free);
+                var o = Push(thin, top, 0.004, poses, free, out var moved, out var most);
+                var now = Free(o, top, idle); int kept = 0;
+                for (int v = 0; v < free.Length; v++) if (now[v] < free[v] - 0.05) { free[v] = now[v]; kept++; }
+                info += $"; {moved} vertices pushed in for the poses (at most {most * 1000:F1} mm)";
+                if (kept == 0 || round == 3) { info += $"; skin seen through openings kept in {round} round{(round > 1 ? "s" : "")}"; return o; }
+            }
         }
 
         /// <summary>Per vertex, how far (0..1) the skin may move: 0 where it is seen in the pose through an opening of the

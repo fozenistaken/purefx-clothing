@@ -117,6 +117,7 @@ namespace ArmFit.Pipe
             string D(string own, string sub) => own ?? Path.Combine(C.Data ?? throw new Exception("config: data folder missing"), sub);
             Env("ARMFIT_ROCK", D(C.Rock, "rock")); Env("ARMFIT_PARTS", D(C.Parts, "parts")); Env("ARMFIT_ANIMS", D(C.Anims, "anims"));
             Env("ARMFIT_BUNDLE", D(C.Bundle, "bundle")); Env("ARMFIT_FORCED", D(C.Forced, "forced_game.txt")); Env("ARMFIT_VIEWS", "dense");
+            ArmPoses = JumpPoses(D(C.Anims, "anims"));
             var all = C.Keys != null ? JsonSerializer.Deserialize<List<string>>(File.ReadAllText(C.Keys)) : Catalog.Tops(G).Select(t => t.Key).ToList();
             all = all.Where(k => k[0] == G).Distinct().ToList();
             var keys = all.Where(k => Only == null || Only.Contains(k)).ToList();
@@ -171,6 +172,24 @@ namespace ArmFit.Pipe
 
         static readonly HashSet<string> Calm = new() { "idle", "walk_0.00", "walk_0.25", "walk_0.50", "walk_0.75", "run_0.25", "run_0.75", "sprint_0.30" };
 
+        /// <summary>Frames of the game's jump (move_jump, jump_launch_l) where the top swings off the body: a slit or a lifted
+        /// hem there showed the inside of a closed hoodie over an arms-only torso, and no captured pose moves that way.</summary>
+        static readonly float[] JumpFrames = { 0.4f, 0.6f };
+
+        /// <summary>The arm check's poses: the captured ones plus the jump frames, when the data folder has the jump clip
+        /// (extract copies it); otherwise the captured ones alone, with a flag.</summary>
+        static string JumpPoses(string anims)
+        {
+            if (!File.Exists(Path.Combine(anims, "move_jump.ycd"))) { Flag("*", "arms", "no jump clip in the game data (extract it again): the arm check runs without a jump", skipped: false); return C.Poses; }
+            var doc = JsonNode.Parse(File.ReadAllText(C.Poses)); var list = doc["poses"].AsArray();
+            foreach (var f in JumpFrames) list.Add(new JsonObject { ["name"] = $"jump_{f:F2}", ["clip"] = new JsonArray("move_jump", "jump_launch_l", f) });
+            string file = Path.Combine(W, "poses_arms.json"), text = doc.ToJsonString();
+            if (!File.Exists(file) || File.ReadAllText(file) != text) SafeFile.WriteAllText(file, text);
+            return file;
+        }
+
+        static string ArmPoses;
+
         static string CalmPoses()
         {
             var doc = JsonNode.Parse(File.ReadAllText(C.Poses));
@@ -210,7 +229,7 @@ namespace ArmFit.Pipe
             SafeFile.WriteAllText(StateFile + ".tmp", JsonSerializer.Serialize(s)); File.Move(StateFile + ".tmp", StateFile, true);
         }
 
-        static string ArmFile(string key, string c) => c is "thin" or "thinv" or "gen" or "body" ? Path.Combine(W, "arms", $"{c}_{N(key)}.bin") : null;
+        static string ArmFile(string key, string c) => c is "thin" or "thinv" or "thinf" or "gen" or "body" ? Path.Combine(W, "arms", $"{c}_{N(key)}.bin") : null;
 
         static List<string> WithEarlierTops(List<string> all, List<string> keys, Dictionary<string, Dictionary<string, string>> picks, Dictionary<string, (string c, string f)> arms)
         {
@@ -363,22 +382,30 @@ namespace ArmFit.Pipe
             Log($"button-up V parts: {n} of {keys.Count} tops measured");
         }
 
-        /// <summary>A thin arm written to f: ThinArm in the bind pose, then the skin still within 4 mm of the cloth in the rest
-        /// pose or a calm pose pushed in (FitArm.Push), so the back of the upper arm stays inside a tee's sleeve with the arms
-        /// down. Skin seen through the top's openings with the arms down stays where it is.</summary>
+        /// <summary>A thin arm written to f (FitArm.Thin over the calm poses and the jump frames).</summary>
         static void Thin(string f, MeshBin arm, string cloth, string what)
         {
-            var top = MeshBin.Load(cloth); var free = FitArm.Free(arm, top, CalmSet.First(p => p.Name == "idle"));
-            var thin = ThinArm.Make(arm, top, out var info, free: free);
-            FitArm.Push(thin, top, 0.004, CalmSet, free, out var moved, out var most).Save(f); SafeFile.WriteAllText(f + ".v", ThinArm.Version);
-            Log($"{what}: {info}; {moved} vertices pushed in for the poses (at most {most * 1000:F1} mm)");
+            FitArm.Thin(arm, MeshBin.Load(cloth), CalmSet, out var info).Save(f); SafeFile.WriteAllText(f + ".v", ThinArm.Version);
+            Log($"{what}: {info}");
         }
 
         static bool NeedThin(string f, params string[] inputs) => Need(f, inputs) || !File.Exists(f + ".v") || File.ReadAllText(f + ".v") != ThinArm.Version;
 
         static readonly object calmLock = new();
         static IReadOnlyList<Pose> calmSet;
-        static IReadOnlyList<Pose> CalmSet { get { lock (calmLock) return calmSet ??= Skel.Load(Paths.Yft(G)).FromGameCapture(C.PosesCalm).poses; } }
+        static IReadOnlyList<Pose> CalmSet
+        {
+            get
+            {
+                lock (calmLock)
+                {
+                    if (calmSet != null) return calmSet;
+                    var sk = Skel.Load(Paths.Yft(G)); var list = sk.FromGameCapture(C.PosesCalm).poses;
+                    if (ArmPoses != C.Poses) list.AddRange(sk.FromGameCapture(ArmPoses).poses.Where(p => p.Name.StartsWith("jump_")));
+                    return calmSet = list;
+                }
+            }
+        }
 
         static string VOpen(string k) => Path.Combine(W, "fit", "b", "vopen", $"{N(k)}.txt");
 
@@ -997,6 +1024,8 @@ namespace ArmFit.Pipe
                     foreach (var src in new[] { hfu.T, v }) for (int t = 0; t + 2 < src.Length; t += 3) if (seen.Add((src[t], src[t + 1], src[t + 2]))) tris.AddRange(new[] { src[t], src[t + 1], src[t + 2] });
                     Thin(thinv, hfu.WithTris(tris.ToArray()), top, $"{k} arm thin + V");
                 }
+                var thinf = Path.Combine(dir, $"thinf_{N(k)}.bin");
+                if (!Body.Women && NeedThin(thinf, top, A("arm15.bin"))) Thin(thinf, arm15, top, $"{k} arm thin + body");
                 var cf = Path.Combine(dir, $"cur_{N(k)}.bin");
                 if (cur[k] is string cs && !File.Exists(cf))
                 {
@@ -1040,7 +1069,7 @@ namespace ArmFit.Pipe
             }
             var bodyOf = Body.Women ? Bodies(ks, dir) : new();
             string CandFile(string c) => custom.TryGetValue(c, out var cb) ? cb : A($"torso_{c}.bin");
-            var cands = new[] { "cur", "thin", "thinv", "w4", "r8", "hfu" }.Concat(custom.Keys).Concat(Body.Women ? new[] { "gen", "body" } : Array.Empty<string>()).ToArray();
+            var cands = new[] { "cur", "thin", "thinv", "w4", "r8", "hfu" }.Concat(custom.Keys).Concat(Body.Women ? new[] { "gen", "body" } : new[] { "thinf" }).ToArray();
             var cost = new Dictionary<string, Dictionary<string, double>>(); var pokes = new Dictionary<string, Dictionary<string, double>>();
             var groups = bodyOf.Count == 0 ? new[] { (name: "", bin: (string)null, keys: ks) }.ToList()
                 : ks.GroupBy(k => bodyOf[k].Name).Select(g => (name: "@" + g.Key.Replace(':', '_').Replace(' ', '_'), bin: Path.Combine(dir, $"ref_{g.Key.Replace(':', '_').Replace(' ', '_')}.bin"), keys: g.ToList())).ToList();
@@ -1048,8 +1077,8 @@ namespace ArmFit.Pipe
             List<(string key, double hole, double poke, double edge)> Scores(string c, (string name, string bin, List<string> keys) group, List<string> keysHere, string kj, string poses, string tag)
             {
                 var list = new List<(string, double, double, double)>(); if (keysHere.Count == 0) return list;
-                bool perTop = c is "cur" or "thin" or "thinv" or "gen" or "body"; string name = tag + c + group.name; var sf = ScoreFile(dir, name);
-                if (Only != null || !ScoresFor(sf, keysHere) || Need(sf, keysHere.Select(k => Path.Combine(dir, perTop ? $"{c}_{N(k)}.bin" : $"top_{N(k)}.bin")).Append(kj).Concat(perTop ? Array.Empty<string>() : new[] { CandFile(c) }).ToArray()))
+                bool perTop = c is "cur" or "thin" or "thinv" or "thinf" or "gen" or "body"; string name = tag + c + group.name; var sf = ScoreFile(dir, name);
+                if (Only != null || !ScoresFor(sf, keysHere) || Need(sf, keysHere.Select(k => Path.Combine(dir, perTop ? $"{c}_{N(k)}.bin" : $"top_{N(k)}.bin")).Append(kj).Append(poses).Concat(perTop ? Array.Empty<string>() : new[] { CandFile(c) }).ToArray()))
                 {
                     try { SelfP($"armscore_{name.Replace(':', '_')}", group.bin == null ? null : new Dictionary<string, string> { ["ARMFIT_BODY"] = group.bin }, "arm", "blobscore", G.ToString(), poses, kj, dir, perTop ? c : "file:" + CandFile(c), sf); }
                     catch (Exception e) { Flag("*", "arms", $"scoring arm {c} failed, left out: {e.Message}", skipped: false); return list; }
@@ -1080,7 +1109,7 @@ namespace ArmFit.Pipe
                 foreach (var c in mine.Where(c => group.bin != null || C.CustomArms != null || !custom.ContainsKey(c)).ToList().Concat(Tried()))
                 {
                     var kj = c == "cur" ? kjCur : group.bin == null && wanted[c].Count == group.keys.Count ? kjAll : Kj(wanted[c], $"keys_{c.Replace(':', '_')}{group.name}{only}.json");
-                    foreach (var (key, hole, poke, _) in Scores(c, group, wanted[c], kj, C.Poses, ""))
+                    foreach (var (key, hole, poke, _) in Scores(c, group, wanted[c], kj, ArmPoses, ""))
                     {
                         if (!cost.TryGetValue(key, out var m)) cost[key] = m = new();
                         m[c] = hole + 3 * poke;
@@ -1118,7 +1147,7 @@ namespace ArmFit.Pipe
                 }
                 // chest skin in the top's own V whenever it does not poke: the score cannot see an empty V when the top's
                 // own inside fills the view behind it
-                bool vPref = c.ContainsKey("thinv") && best != "thinv" && pk["thinv"] <= pmin + 1500 && c["thinv"] <= c[best] * 1.5 + 20000;
+                bool vPref = c.ContainsKey("thinv") && best is not ("thinv" or "thinf") && pk["thinv"] <= pmin + 1500 && c["thinv"] <= c[best] * 1.5 + 20000;
                 if (vPref) best = "thinv";
                 if (Body.Women)
                 {
@@ -1156,7 +1185,7 @@ namespace ArmFit.Pipe
                     }
                     catch (Exception e) { Flag(k, "arms", $"its custom torso could not be fitted: {e.Message}", skipped: false); }
                 }
-                foreach (var (k, hole, poke, _) in Scores("body", groups[0], made, Kj(made, $"keys_body{only}.json"), C.Poses, ""))
+                foreach (var (k, hole, poke, _) in Scores("body", groups[0], made, Kj(made, $"keys_body{only}.json"), ArmPoses, ""))
                 {
                     var pick = showing[k]; bool better = poke < pokes[k][pick] && hole + 3 * poke <= cost[k][pick];
                     Log($"{k} arm: {(better ? "body" : pick)} (body {(hole + 3 * poke) / 1000:F0}k (poke {poke / 1000:F1}k), {pick} {cost[k][pick] / 1000:F0}k (poke {pokes[k][pick] / 1000:F1}k))");
@@ -1324,7 +1353,7 @@ namespace ArmFit.Pipe
                 if (c.StartsWith("cust:")) { var p = c.Split(':'); armMap[k] = new object[] { p[1], int.Parse(p[2]), "custom torso" }; continue; }
                 if (f == null && !fixedOnes.Contains(c)) continue;
                 var spot = f != null ? torsos.Of(TorsoUse("arm", k)) : Fixed(c);
-                armMap[k] = new object[] { spot.Coll, spot.Index, c == "thin" ? "thin arms for this top" : c == "thinv" ? "thin arms + chest in the V, for this top" : c == "body" ? Body.Women ? "whole body, covered skin pushed in, for this top" : "custom torso, covered skin pushed in, for this top" : c == "gen" ? "skin this top shows" : names.GetValueOrDefault(c, c) };
+                armMap[k] = new object[] { spot.Coll, spot.Index, c == "thin" ? "thin arms for this top" : c == "thinv" ? "thin arms + chest in the V, for this top" : c == "thinf" ? "thin arms + body, covered skin pushed in, for this top" : c == "body" ? Body.Women ? "whole body, covered skin pushed in, for this top" : "custom torso, covered skin pushed in, for this top" : c == "gen" ? "skin this top shows" : names.GetValueOrDefault(c, c) };
             }
             var torsoColls = torsos.Slots.Names.Where(n => torsos.Slots.Size(n) > 0).ToList();
             string Made(string hash) => Path.Combine(W, "export", "torso", hash + ".ydd");

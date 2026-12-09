@@ -17,7 +17,8 @@ namespace ArmFit.Pipe
     ///   tex_&lt;g&gt;/                              shirt textures (Rockstar's T-shirt and button-up, white and black), the
     ///                                          arm skin, and a collection template (.ymt) from the first pack
     ///   forced_game.txt                        Rockstar tops with a forced undershirt (shipped list, read in game)
-    ///   anims/                                 left empty (the run uses the captured poses)
+    ///   anims/move_jump.ycd                    the game's jump, for the arm check's jump frames (the other poses are
+    ///                                          captured ones)
     /// Then `run` takes { "data": "&lt;this folder&gt;", "textures": "&lt;data&gt;/tex_&lt;g&gt;", "ymtTemplate": ".../template.ymt" }.
     /// </summary>
     public static class Extract
@@ -55,6 +56,8 @@ namespace ArmFit.Pipe
             var packs = (C.Packs ?? new()).Where(Directory.Exists).ToList();
             SafeFile.WriteAllLines(Path.Combine(C.Out, "bundle", "packs.txt").Also(p => Directory.CreateDirectory(Path.GetDirectoryName(p))), packs);
             Directory.CreateDirectory(Path.Combine(C.Out, "anims"));
+            var (jump, je) = game.FindByName("move_jump.ycd");
+            if (jump != null) Write(Path.Combine(C.Out, "anims", "move_jump.ycd"), jump, je);
             var genders = (C.Genders ?? "mf").Where(c => c == 'm' || c == 'f').Distinct().ToList();
             int gi = 0;
             foreach (var g in genders)

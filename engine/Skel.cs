@@ -100,13 +100,22 @@ namespace ArmFit
 
         /// Game capture (the pose capture): per bone world Euler rotation (degrees) + world position, plus entity matrix.
         /// The Euler convention is chosen by fitting: child position - parent position must equal the child's bind
-        /// offset rotated by the parent's rotation. Returns poses and the fit error report.
+        /// offset rotated by the parent's rotation. Returns poses and the fit error report. An entry
+        /// { "name", "clip": [dict, clip, phase] } is a pose sampled from a game clip in the anims folder (FromClip), kept in
+        /// its place in the list: moves no capture holds, such as a jump.
         public (List<Pose> poses, string report) FromGameCapture(string jsonPath, string forceOrder = null)
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(jsonPath));
             var raw = new List<(string name, Matrix ent, Dictionary<int, (Vector3 rot, Vector3 pos)> b)>();
+            var clips = new List<(int at, string name, string dict, string clip, float phase)>();
             foreach (var p in doc.RootElement.GetProperty("poses").EnumerateArray())
             {
+                if (p.TryGetProperty("clip", out var cl))
+                {
+                    var c = cl.EnumerateArray().ToArray();
+                    clips.Add((raw.Count + clips.Count, p.GetProperty("name").GetString(), c[0].GetString(), c[1].GetString(), c[2].GetSingle()));
+                    continue;
+                }
                 var e = p.GetProperty("entity").EnumerateArray().Select(x => x.GetSingle()).ToArray();
                 // entity matrix rows: right (X), forward (Y), up (Z), position
                 var ent = new Matrix(e[3], e[4], e[5], 0, e[0], e[1], e[2], 0, e[6], e[7], e[8], 0, e[9], e[10], e[11], 1);
@@ -172,6 +181,7 @@ namespace ArmFit
                 foreach (var bone in S.BonesSorted) bone.UpdateSkinTransform();
                 list.Add(new Pose { Name = name, Skin = bones.Select(x => x.SkinTransform).ToArray(), Joint = bones.Select(x => x.AnimTransform.TranslationVector).ToArray() });
             }
+            foreach (var c in clips) list.Insert(Math.Min(c.at, list.Count), FromClip(Preview.Ycd(c.dict), c.clip, c.phase, c.name));
             return (list, sb.ToString());
         }
 

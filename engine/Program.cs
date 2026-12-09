@@ -3565,18 +3565,13 @@ switch (args[0])
         break;
     case "thinarm":
         // thinarm <arm.bin> <top.bin> <out.bin> [margin m] [<m|f> <calm poses.json>] : the arm made thinner inside the top's
-        // slim sleeves (ThinArm); with poses, then the skin still near the cloth in them pushed in as the fit does (FitArm.Push)
+        // slim sleeves (ThinArm); with poses, the fit's whole chain (FitArm.Thin)
         {
             var arm = ArmFit.Pipe.MeshBin.Load(args[1]); var top = ArmFit.Pipe.MeshBin.Load(args[2]);
-            var poses = args.Length > 6 ? Skel.Load(Paths.Yft(args[5][0])).FromGameCapture(args[6]).poses : null;
-            var free = poses == null ? null : ArmFit.Pipe.FitArm.Free(arm, top, poses.First(p => p.Name == "idle"));
-            var o = ArmFit.Pipe.ThinArm.Make(arm, top, out var inf,
-                args.Length > 4 ? double.Parse(args[4], System.Globalization.CultureInfo.InvariantCulture) : 0.006, free: free);
-            if (poses != null)
-            {
-                o = ArmFit.Pipe.FitArm.Push(o, top, 0.004, poses, free, out var moved, out var most);
-                inf += $"; {moved} vertices pushed in for the poses (at most {most * 1000:F1} mm)";
-            }
+            double margin = args.Length > 4 ? double.Parse(args[4], System.Globalization.CultureInfo.InvariantCulture) : 0.006;
+            string inf; var o = args.Length > 6
+                ? ArmFit.Pipe.FitArm.Thin(arm, top, Skel.Load(Paths.Yft(args[5][0])).FromGameCapture(args[6]).poses, out inf, margin)
+                : ArmFit.Pipe.ThinArm.Make(arm, top, out inf, margin);
             o.Save(args[3]); Console.WriteLine($"{args[3]}: {inf}");
         }
         break;
