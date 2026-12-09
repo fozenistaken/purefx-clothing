@@ -356,6 +356,23 @@ namespace ArmFit.Pipe
             Log($"button-up V parts: {n} of {keys.Count} tops measured");
         }
 
+        /// <summary>A thin arm written to f: ThinArm in the bind pose, then the skin still within 4 mm of the cloth in the rest
+        /// pose or a calm pose pushed in (FitArm.Push), so the back of the upper arm stays inside a tee's sleeve with the arms
+        /// down. Skin seen through the top's openings with the arms down stays where it is.</summary>
+        static void Thin(string f, MeshBin arm, string cloth, string what)
+        {
+            var top = MeshBin.Load(cloth); var free = FitArm.Free(arm, top, CalmSet.First(p => p.Name == "idle"));
+            var thin = ThinArm.Make(arm, top, out var info, free: free);
+            FitArm.Push(thin, top, 0.004, CalmSet, free, out var moved, out var most).Save(f); SafeFile.WriteAllText(f + ".v", ThinArm.Version);
+            Log($"{what}: {info}; {moved} vertices pushed in for the poses (at most {most * 1000:F1} mm)");
+        }
+
+        static bool NeedThin(string f, params string[] inputs) => Need(f, inputs) || !File.Exists(f + ".v") || File.ReadAllText(f + ".v") != ThinArm.Version;
+
+        static readonly object calmLock = new();
+        static IReadOnlyList<Pose> calmSet;
+        static IReadOnlyList<Pose> CalmSet { get { lock (calmLock) return calmSet ??= Skel.Load(Paths.Yft(G)).FromGameCapture(C.PosesCalm).poses; } }
+
         static string VOpen(string k) => Path.Combine(W, "fit", "b", "vopen", $"{N(k)}.txt");
 
         /// <summary>The button-up torso with thin arms: arms + collar skin + this shirt's V (VTorso of hfun), then the arms
@@ -363,7 +380,7 @@ namespace ArmFit.Pipe
         static string VThin(string k)
         {
             var v = VTorso(k, "hfun"); var merged = Path.Combine(W, "torso", "b", $"top_{N(k)}.bin"); var f = Path.Combine(W, "torso", "b", $"vthin_{N(k)}.bin");
-            if (Need(f, v, merged)) { ThinArm.Make(MeshBin.Load(v), MeshBin.Load(merged), out var info).Save(f); Log($"{k} b thin V torso: {info}"); }
+            if (NeedThin(f, v, merged)) Thin(f, MeshBin.Load(v), merged, $"{k} b thin V torso");
             return f;
         }
 
@@ -809,7 +826,7 @@ namespace ArmFit.Pipe
                         SaveSkin(SkinMesh.Load(Path.ChangeExtension(InFile(st, k), ".ydd")), InFile(st, k));
                         Log($"{k} {st} body under the top and the shirt: {moved} vertices pushed in (at most {most * 1000:F1} mm)");
                     }
-                    if (!Body.Women && Need(tf, f, tb)) { ThinArm.Make(MeshBin.Load(tb), MeshBin.Load(f), out var tinfo).Save(tf); Log($"{k} {st} thin arm: {tinfo}"); }
+                    if (!Body.Women && NeedThin(tf, f, tb)) Thin(tf, MeshBin.Load(tb), f, $"{k} {st} thin arm");
                 }
                 var kj = Path.Combine(dir, Only == null ? "keys.json" : "keys_only.json");
                 var kjText = JsonSerializer.Serialize(keys.Select(k => new Dictionary<string, string> { ["topKey"] = k, ["gender"] = G.ToString() }));
@@ -929,7 +946,7 @@ namespace ArmFit.Pipe
                 if (File.Exists(knownFile)) known = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(knownFile));
                 foreach (var k in keys.Where(k => !picks.ContainsKey(k)))
                 {
-                    mesh[k] = $"{Convert.ToHexString(System.Security.Cryptography.MD5.HashData(File.ReadAllBytes(TopBin(k))))}|{string.Join(",", PackArms())}{(Body.Women ? "|body1" : "")}";
+                    mesh[k] = $"{Convert.ToHexString(System.Security.Cryptography.MD5.HashData(File.ReadAllBytes(TopBin(k))))}|{string.Join(",", PackArms())}{(Body.Women ? "|body1" : "")}|thin{ThinArm.Version}";
                     if (!(Force && (Only == null || Only.Contains(k))) && known.TryGetValue(mesh[k], out var c) && (ArmFile(k, c) is not string f || File.Exists(f))) res[k] = (c, ArmFile(k, c));
                     else cur[k] = null;
                 }
@@ -952,12 +969,12 @@ namespace ArmFit.Pipe
                 var top = Path.Combine(dir, $"top_{N(k)}.bin");
                 if (Need(top, TopBin(k))) SafeFile.Copy(TopBin(k), top, true);
                 var thin = Path.Combine(dir, $"thin_{N(k)}.bin"); var thinv = Path.Combine(dir, $"thinv_{N(k)}.bin");
-                if (Need(thin, top, A("torso_hfu.bin"))) { ThinArm.Make(hfu, MeshBin.Load(top), out var info).Save(thin); Log($"{k} arm thin: {info}"); }
-                if (Need(thinv, top, A("torso_hfu.bin")))
+                if (NeedThin(thin, top, A("torso_hfu.bin"))) Thin(thin, hfu, top, $"{k} arm thin");
+                if (NeedThin(thinv, top, A("torso_hfu.bin")))
                 {
                     var v = GloveV.VTriangles(arm15, MeshBin.Load(top)); var seen = new HashSet<(int, int, int)>(); var tris = new List<int>();
                     foreach (var src in new[] { hfu.T, v }) for (int t = 0; t + 2 < src.Length; t += 3) if (seen.Add((src[t], src[t + 1], src[t + 2]))) tris.AddRange(new[] { src[t], src[t + 1], src[t + 2] });
-                    ThinArm.Make(hfu.WithTris(tris.ToArray()), MeshBin.Load(top), out var info).Save(thinv); Log($"{k} arm thin + V: {info}");
+                    Thin(thinv, hfu.WithTris(tris.ToArray()), top, $"{k} arm thin + V");
                 }
                 var cf = Path.Combine(dir, $"cur_{N(k)}.bin");
                 if (cur[k] is string cs && !File.Exists(cf))
