@@ -76,7 +76,8 @@ namespace ArmFit.Pipe
             Directory.CreateDirectory(outDir);
             var prog = new Progress(outDir);
             var edits = JsonNode.Parse(File.ReadAllText(C.Library))["pieces"]?.AsObject() ?? new JsonObject();
-            prog.Plan("pack", C.Packs.Count); prog.Plan("edit", edits.Count); prog.Stage("apply"); prog.Start("pack");
+            prog.Plan("pack", C.Packs.Count); prog.Plan("read", C.Packs.Count + 4); prog.Plan("edit", edits.Count); prog.Plan("ymt", C.Packs.Count);
+            prog.Plan("files", 1); prog.Stage("apply"); prog.Start("pack");
             var j = new Journal(Path.Combine(outDir, "_resume"), Journal.Key(File.ReadAllText(args[1]), C.Packs.Append(C.Library)));
             bool resume = j.Resumed && !j.Passed("edit");
             j.Drop("edit");
@@ -84,21 +85,25 @@ namespace ArmFit.Pipe
             var J = new Job { C = C };
             foreach (var p in C.Packs) { J.Folders.Add((Path.GetFullPath(p).TrimEnd('\\', '/'), LinkPack(p, outDir, J, resume, out var copied))); if (copied) prog.Done("pack"); else prog.Skip("pack"); }
             j.Pass("edit");
-            J.Collections = Packs.Read(J.Folders.Select(f => f.to), (_, _) => { }).SelectMany(r => r.Collections).Where(c => c.Ymt != null).ToList();
+            prog.Start("read");
+            J.Collections = J.Folders.SelectMany(f => { var r = Packs.Read(new[] { f.to }, (_, _) => { }); prog.Done("read"); return r; })
+                .SelectMany(r => r.Collections).Where(c => c.Ymt != null).ToList();
             foreach (var c in J.Collections) J.Before[c.Key] = (XmlDocument)c.Ymt.Clone();
             foreach (char g in "mf")
             {
-                J.Pieces[g] = Pictures.FromFolders(J.Folders.Select(f => f.to), g);
-                J.Source[g] = Pictures.FromFolders((C.Sources ?? C.Packs).Where(Directory.Exists), g);
+                J.Pieces[g] = Pictures.FromFolders(J.Folders.Select(f => f.to), g); prog.Done("read");
+                J.Source[g] = Pictures.FromFolders((C.Sources ?? C.Packs).Where(Directory.Exists), g); prog.Done("read");
             }
             J.Trail = new Trail(C.Maps, C.Merges);
             J.Locked = Layout.Load(C.Layout); J.Now = Layout.Load(C.Base);
 
             prog.Start("edit");
-            foreach (var w in Wishes(J, edits).OrderBy(w => w.Text, StringComparer.Ordinal).ToList()) Edit(J, w);
-            prog.Done("edit", edits.Count);
+            var wishes = Wishes(J, edits).OrderBy(w => w.Text, StringComparer.Ordinal).ToList(); prog.Left("edit", wishes.Count);
+            foreach (var w in wishes) { Edit(J, w); prog.Done("edit"); }
             KeepLeftPlaces(J);
-            foreach (var c in J.Touched) WriteYmt(J, c);
+            prog.Left("ymt", J.Touched.Count); prog.Start("ymt");
+            foreach (var c in J.Touched) { WriteYmt(J, c); prog.Done("ymt"); }
+            prog.Start("files");
 
             foreach (var n in new[] { "gear", "gloves", "handless", "match", "items" }) foreach (char g in "mf") File.Delete(Path.Combine(outDir, $"{n}_{g}.json"));
             ScriptFiles.Gloves(C.Gloves, J.Trail, outDir);
@@ -117,6 +122,7 @@ namespace ArmFit.Pipe
             if (!string.IsNullOrEmpty(C.Gta)) Tattoos.Write(C.Gta, C.GameBuild, C.Packs, Path.Combine(outDir, "tattoos.json"));
             Save(Path.Combine(outDir, "apply_report.json"), new { version = 1, changes = J.Changes, skipped = J.Skips });
             Save(Path.Combine(outDir, "script_data.json"), new { version = 1, pieces = J.Data });
+            prog.Done("files");
             prog.Stage("done");
             j.Close();
             Console.WriteLine($"apply: {J.Changes.Count} changes, {J.Skips.Count} skipped");
