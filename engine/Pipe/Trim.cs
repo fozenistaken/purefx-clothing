@@ -43,11 +43,25 @@ namespace ArmFit.Pipe
                 if (n >= 10) closed[i] = c / (double)n > 0.9;
             }
             var lo = Enumerable.Repeat(double.NegativeInfinity, NB).ToArray(); var hi = Enumerable.Repeat(double.PositiveInfinity, NB).ToArray();
+            // closed just above the top's own lower edge (hip height): a top whose armpits are open at chest height still
+            // closes at its waistband on the sides, and the shirt must end there instead of hanging out under the band
+            var edge = new double[NB]; var atHem = new bool[NB]; double band = Nd.Env("TRIM_HEM_BAND", 0.08);
             for (int i = 0; i < NB; i++)
             {
                 var nb = new[] { (i - 1 + NB) % NB, i, (i + 1) % NB };
                 var z = tp.Where((q, k) => nb.Contains(tb[k])).Select(q => q.Z).ToArray();
-                if (nb.All(k => closed[k]) && z.Length > 40) { lo[i] = Percentile(z, 3) + hem; hi[i] = Percentile(z, 99.5) - neck; }
+                if (z.Length <= 40) { edge[i] = double.NaN; continue; }
+                edge[i] = Percentile(z, 3);
+                if (nb.All(k => closed[k])) hi[i] = Percentile(z, 99.5) - neck;
+                int n = 0, c = 0;
+                for (int v = 0; v < vc; v++)
+                    if (torsoV[v] && mb[v] == i && SP[v].Z > edge[i] + hem && SP[v].Z < edge[i] + hem + band) { n++; if (Covered(SP[v])) c++; }
+                atHem[i] = n >= 10 && c / (double)n > 0.9;
+            }
+            for (int i = 0; i < NB; i++)
+            {
+                var nb = new[] { (i - 1 + NB) % NB, i, (i + 1) % NB };
+                if (!double.IsNaN(edge[i]) && (nb.All(k => closed[k]) || nb.All(k => atHem[k]))) lo[i] = edge[i] + hem;
             }
             var front = Enumerable.Range(0, NB).Where(i => Math.Abs(((i + 0.5) / NB * 2 * Math.PI - Math.PI) - (-Math.PI / 2)) < Math.PI / 8).ToArray();
             bool closedFront = front.All(i => closed[i]);
@@ -114,7 +128,7 @@ namespace ArmFit.Pipe
                 var acc = new V3[w.NW]; for (int v = 0; v < vc; v++) acc[w.Inv[v]] += P2[v];
                 for (int v = 0; v < vc; v++) if (w.Count[w.Inv[v]] > 1) P2[v] = acc[w.Inv[v]] * (1.0 / w.Count[w.Inv[v]]);
             }
-            Console.WriteLine($"trim: {(closedNeck ? "closed" : "open")} neck, closed dirs {closed.Count(x => x)}, dropped {dropped}, neck clearance {pushed}");
+            Console.WriteLine($"trim: {(closedNeck ? "closed" : "open")} neck, closed dirs {closed.Count(x => x)}, closed at the hem {atHem.Count(x => x)}, dropped {dropped}, neck clearance {pushed}");
             return new MeshBin { VC = vc, P = Nd.Flat(P2), I = shirt.I, W = shirt.W, T = keep.ToArray() };
         }
 
