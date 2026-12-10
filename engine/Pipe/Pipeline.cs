@@ -44,6 +44,13 @@ namespace ArmFit.Pipe
             // small-V tops whose front opening runs this far down the middle (m) are open: a zip jacket open to below the chest
             // (25 cm) needs its T-shirt; half-zips and zip tops closed at the chest run 6.5 to 20 cm. 0 = off, e.g. 0.22
             public double OpenDepth { get; set; } = 0.22;
+            // the hands arm (hands + wrist + the chest in the top's V, fitted to the top) is worn when it scores within this
+            // share of the best arm with more skin: skin the top always covers can only poke through. 0 = off,
+            // sensible 0.05 .. 0.2, e.g. 0.1
+            public double HandsOnlyWithin { get; set; } = 0.1;
+            // a closed top whose front chest shows in this many pixels has a V: its hands arm keeps the neck and chest.
+            // Crew necks and hoodies show 0-40, a shirt collar open at the neck about 170. Sensible 50 .. 500, e.g. 100
+            public int ArmVChest { get; set; } = 100;
             public string ArmCheck { get; set; }   // [{key, current: "rock:N" | arm .bin path | null}]: tops whose own arm (no shirt on) is checked against thin arms   // tops whose cloth sits more than this inside the skin (median) get no undershirt
             public string Work { get; set; }          // intermediate files
             public string Out { get; set; }           // finished resources
@@ -80,6 +87,7 @@ namespace ArmFit.Pipe
         static string[] Styles => Body.Crop == null ? new[] { "t", "b" } : new[] { "t", "b", "c" };
         static readonly HashSet<string> Optional = new(StringComparer.OrdinalIgnoreCase);   // small-V tops: optional T-shirt only
         static readonly HashSet<string> TeeOnly = new(StringComparer.OrdinalIgnoreCase);    // small-V tops open far down the front: T-shirt only, worn by Auto
+        static readonly Dictionary<string, long> ChestSeen = new(StringComparer.OrdinalIgnoreCase);   // front chest pixels a top shows (OpenChest)
         static bool OneShirt(string k) => Optional.Contains(k) || TeeOnly.Contains(k);
         static BodyFacts Body => BodyFacts.Of(G);
         static bool OpenNeck(string st) => st != "t";
@@ -229,7 +237,7 @@ namespace ArmFit.Pipe
             SafeFile.WriteAllText(StateFile + ".tmp", JsonSerializer.Serialize(s)); File.Move(StateFile + ".tmp", StateFile, true);
         }
 
-        static string ArmFile(string key, string c) => c is "thin" or "thinv" or "thinf" or "gen" or "body" ? Path.Combine(W, "arms", $"{c}_{N(key)}.bin") : null;
+        static string ArmFile(string key, string c) => c is "thin" or "thinv" or "thinw" or "thinwv" or "thinf" or "gen" or "body" ? Path.Combine(W, "arms", $"{c}_{N(key)}.bin") : null;
 
         static List<string> WithEarlierTops(List<string> all, List<string> keys, Dictionary<string, Dictionary<string, string>> picks, Dictionary<string, (string c, string f)> arms)
         {
@@ -740,7 +748,7 @@ namespace ArmFit.Pipe
                 if (Body.Women) { open.Add(k); continue; }
                 double gap = ChestCover.Gap(arm15, MeshBin.Load(TopBin(k)));
                 if (gap < C.TightGap && !yes.Contains(k)) { Flag(k, "fit", $"no shirt: tight top (its cloth sits {-gap * 1000:F0} mm inside the skin)"); continue; }
-                long px = OpenChest(k, tpl["t"], cids["t"]);
+                long px = OpenChest(k, tpl["t"], cids["t"]); ChestSeen[k] = px;
                 double vd = C.OptionalDepth > 0 || C.OpenDepth > 0 ? ChestCover.OpeningDepth(arm15, MeshBin.Load(TopBin(k))) : 0;
                 bool deep = px < C.OpenChest && C.OptionalChest > 0 && px >= C.OptionalChest && C.OpenDepth > 0 && vd >= C.OpenDepth && !yes.Contains(k);
                 if (deep)
@@ -998,7 +1006,7 @@ namespace ArmFit.Pipe
                 if (File.Exists(knownFile)) known = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(knownFile));
                 foreach (var k in keys.Where(k => !picks.ContainsKey(k)))
                 {
-                    mesh[k] = $"{Convert.ToHexString(System.Security.Cryptography.MD5.HashData(File.ReadAllBytes(TopBin(k))))}|{string.Join(",", PackArms())}{(Body.Women ? "|body1" : "")}|thin{ThinArm.Version}";
+                    mesh[k] = $"{Convert.ToHexString(System.Security.Cryptography.MD5.HashData(File.ReadAllBytes(TopBin(k))))}|{string.Join(",", PackArms())}{(Body.Women ? "|body1" : "")}|thin{ThinArm.Version}|hands3:{C.HandsOnlyWithin}:{C.ArmVChest}";
                     if (!(Force && (Only == null || Only.Contains(k))) && known.TryGetValue(mesh[k], out var c) && (ArmFile(k, c) is not string f || File.Exists(f))) res[k] = (c, ArmFile(k, c));
                     else cur[k] = null;
                 }
@@ -1013,22 +1021,36 @@ namespace ArmFit.Pipe
                     cur[k] = e.TryGetProperty("current", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
                 }
             }
-            Prog.Left("thinarm", cur.Count * (Body.Women ? 2 : 3)); Prog.Left("arm", 0);
+            Prog.Left("thinarm", cur.Count * (Body.Women ? 2 : 5)); Prog.Left("arm", 0);
             var ks = cur.Keys.ToList(); if (ks.Count == 0) return res;
-            var arm15 = MeshBin.Load(A("arm15.bin")); var hfu = MeshBin.Load(A("torso_hfu.bin"));
+            var arm15 = MeshBin.Load(A("arm15.bin")); var hfu = MeshBin.Load(A("torso_hfu.bin")); var w4 = MeshBin.Load(A("torso_w4.bin"));
+            MeshBin WithV(MeshBin arm, int[] v)
+            {
+                var seen = new HashSet<(int, int, int)>(); var tris = new List<int>();
+                foreach (var src in new[] { arm.T, v }) for (int t = 0; t + 2 < src.Length; t += 3) if (seen.Add((src[t], src[t + 1], src[t + 2]))) tris.AddRange(new[] { src[t], src[t + 1], src[t + 2] });
+                return arm.WithTris(tris.ToArray());
+            }
             foreach (var k in ks)
             {
                 var top = Path.Combine(dir, $"top_{N(k)}.bin");
                 if (Need(top, TopBin(k))) SafeFile.Copy(TopBin(k), top, true);
-                var thin = Path.Combine(dir, $"thin_{N(k)}.bin"); var thinv = Path.Combine(dir, $"thinv_{N(k)}.bin");
+                var thin = Path.Combine(dir, $"thin_{N(k)}.bin"); var thinv = Path.Combine(dir, $"thinv_{N(k)}.bin"); var thinw = Path.Combine(dir, $"thinw_{N(k)}.bin");
                 if (NeedThin(thin, top, A("torso_hfu.bin"))) Thin(thin, hfu, top, $"{k} arm thin"); else Prog.Skip("thinarm");
-                if (!NeedThin(thinv, top, A("torso_hfu.bin"))) Prog.Skip("thinarm");
-                else
+                var thinwv = Path.Combine(dir, $"thinwv_{N(k)}.bin");
+                bool needV = NeedThin(thinv, top, A("torso_hfu.bin")), needW = !Body.Women && (NeedThin(thinw, top, A("torso_w4.bin")) || NeedThin(thinwv, top, A("torso_w4.bin")));
+                var v = needV || needW ? GloveV.VTriangles(arm15, MeshBin.Load(top)) : null;
+                bool hasV = !ChestSeen.TryGetValue(k, out var chest) || chest >= C.ArmVChest;
+                if (needV) Thin(thinv, WithV(hfu, v), top, $"{k} arm thin + V"); else Prog.Skip("thinarm");
+                // hands + wrist fitted to the top, with and without the neck and chest: a hood's opening needs the neck, a
+                // crew neck's collar lets it through. A top with a V (or not measured: tight tops) gets only the one with the chest:
+                // the score cannot see an empty V.
+                if (needW)
                 {
-                    var v = GloveV.VTriangles(arm15, MeshBin.Load(top)); var seen = new HashSet<(int, int, int)>(); var tris = new List<int>();
-                    foreach (var src in new[] { hfu.T, v }) for (int t = 0; t + 2 < src.Length; t += 3) if (seen.Add((src[t], src[t + 1], src[t + 2]))) tris.AddRange(new[] { src[t], src[t + 1], src[t + 2] });
-                    Thin(thinv, hfu.WithTris(tris.ToArray()), top, $"{k} arm thin + V");
+                    Thin(thinwv, WithV(w4, v), top, $"{k} arm hands + V");
+                    if (!hasV) Thin(thinw, w4, top, $"{k} arm hands");
+                    else { SafeFile.Copy(thinwv, thinw, true); SafeFile.Copy(thinwv + ".v", thinw + ".v", true); Prog.Skip("thinarm"); }
                 }
+                else if (!Body.Women) Prog.Skip("thinarm", 2);
                 var thinf = Path.Combine(dir, $"thinf_{N(k)}.bin");
                 if (!Body.Women && NeedThin(thinf, top, A("arm15.bin"))) Thin(thinf, arm15, top, $"{k} arm thin + body");
                 else if (!Body.Women) Prog.Skip("thinarm");
@@ -1076,7 +1098,7 @@ namespace ArmFit.Pipe
             }
             var bodyOf = Body.Women ? Bodies(ks, dir) : new();
             string CandFile(string c) => custom.TryGetValue(c, out var cb) ? cb : A($"torso_{c}.bin");
-            var cands = new[] { "cur", "thin", "thinv", "w4", "r8", "hfu" }.Concat(custom.Keys).Concat(Body.Women ? new[] { "gen", "body" } : new[] { "thinf" }).ToArray();
+            var cands = new[] { "cur", "thin", "thinv", "w4", "r8", "hfu" }.Concat(custom.Keys).Concat(Body.Women ? new[] { "gen", "body" } : new[] { "thinf", "thinw", "thinwv" }).ToArray();
             var cost = new Dictionary<string, Dictionary<string, double>>(); var pokes = new Dictionary<string, Dictionary<string, double>>();
             var groups = bodyOf.Count == 0 ? new[] { (name: "", bin: (string)null, keys: ks) }.ToList()
                 : ks.GroupBy(k => bodyOf[k].Name).Select(g => (name: "@" + g.Key.Replace(':', '_').Replace(' ', '_'), bin: Path.Combine(dir, $"ref_{g.Key.Replace(':', '_').Replace(' ', '_')}.bin"), keys: g.ToList())).ToList();
@@ -1094,7 +1116,7 @@ namespace ArmFit.Pipe
             List<(string key, double hole, double poke, double edge)> Scores(string c, (string name, string bin, List<string> keys) group, List<string> keysHere, string kj, string poses, string tag)
             {
                 var list = new List<(string, double, double, double)>(); if (keysHere.Count == 0) return list;
-                bool perTop = c is "cur" or "thin" or "thinv" or "thinf" or "gen" or "body"; string name = tag + c + group.name; var sf = ScoreFile(dir, name);
+                bool perTop = c is "cur" or "thin" or "thinv" or "thinw" or "thinwv" or "thinf" or "gen" or "body"; string name = tag + c + group.name; var sf = ScoreFile(dir, name);
                 var kind = tag == "" ? "arm" : "armrough";
                 if (Only != null || !ScoresFor(sf, keysHere) || Need(sf, keysHere.Select(k => Path.Combine(dir, perTop ? $"{c}_{N(k)}.bin" : $"top_{N(k)}.bin")).Append(kj).Append(poses).Concat(perTop ? Array.Empty<string>() : new[] { CandFile(c) }).ToArray()))
                 {
@@ -1167,9 +1189,14 @@ namespace ArmFit.Pipe
                     var b0 = best;
                     best = c.Keys.Where(x => pk[x] <= pmin + 1500 && c[x] <= c[b0] * 1.25 + 20000).OrderBy(x => c[x]).DefaultIfEmpty(b0).First();
                 }
+                // the fitted hands arm when it is about as good as an arm with more skin: the score misses specks of covered
+                // skin poking through folds (a pixel counts only with its 4 neighbours)
+                var hands = new[] { "thinw", "thinwv" }.Where(c.ContainsKey).OrderBy(x => c[x]).FirstOrDefault();
+                if (C.HandsOnlyWithin > 0 && hands != null && best is ("thin" or "thinv" or "thinf" or "w4")
+                    && c[hands] <= c[best] * (1 + C.HandsOnlyWithin) + 2000 && pk[hands] <= pk[best] + 1500) best = hands;
                 // chest skin in the top's own V whenever it does not poke: the score cannot see an empty V when the top's
                 // own inside fills the view behind it
-                bool vPref = c.ContainsKey("thinv") && best is not ("thinv" or "thinf") && pk["thinv"] <= pmin + 1500 && c["thinv"] <= c[best] * 1.5 + 20000;
+                bool vPref = c.ContainsKey("thinv") && best is not ("thinv" or "thinf" or "thinw" or "thinwv") && pk["thinv"] <= pmin + 1500 && c["thinv"] <= c[best] * 1.5 + 20000;
                 if (vPref) best = "thinv";
                 if (Body.Women)
                 {
@@ -1385,7 +1412,7 @@ namespace ArmFit.Pipe
                 if (c.StartsWith("cust:")) { var p = c.Split(':'); armMap[k] = new object[] { p[1], int.Parse(p[2]), "custom torso" }; continue; }
                 if (f == null && !fixedOnes.Contains(c)) continue;
                 var spot = f != null ? torsos.Of(TorsoUse("arm", k)) : Fixed(c);
-                armMap[k] = new object[] { spot.Coll, spot.Index, c == "thin" ? "thin arms for this top" : c == "thinv" ? "thin arms + chest in the V, for this top" : c == "thinf" ? "thin arms + body, covered skin pushed in, for this top" : c == "body" ? Body.Women ? "whole body, covered skin pushed in, for this top" : "custom torso, covered skin pushed in, for this top" : c == "gen" ? "skin this top shows" : names.GetValueOrDefault(c, c) };
+                armMap[k] = new object[] { spot.Coll, spot.Index, c == "thin" ? "thin arms for this top" : c == "thinv" ? "thin arms + chest in the V, for this top" : c == "thinw" ? "hands + wrist, for this top" : c == "thinwv" ? "hands + wrist + neck and chest in the V, for this top" : c == "thinf" ? "thin arms + body, covered skin pushed in, for this top" : c == "body" ? Body.Women ? "whole body, covered skin pushed in, for this top" : "custom torso, covered skin pushed in, for this top" : c == "gen" ? "skin this top shows" : names.GetValueOrDefault(c, c) };
             }
             var torsoColls = torsos.Slots.Names.Where(n => torsos.Slots.Size(n) > 0).ToList();
             string Made(string hash) => Path.Combine(W, "export", "torso", hash + ".ydd");
