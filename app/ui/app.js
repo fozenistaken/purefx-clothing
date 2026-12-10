@@ -793,8 +793,10 @@ async function exportResult(c) {
   const row = (cls, text) => rows.appendChild(el('div', cls, `<i></i><span>${esc(text)}</span>`));
   if (waiting) row('warn', 'Nothing was exported yet. Look through the changes below, then export or cancel.');
   const one = (n, a, b) => n === 1 ? a : b;
-  if (d.emptied.length) row('bad', `${count(d.emptied.length, 'piece')} that players own would show nothing: the files are gone from your packs.`);
-  if (d.missing.length) row('bad', `${count(d.missing.length, 'piece')} ${one(d.missing.length, 'loses its', 'lose their')} place: the collection or number no longer exists.`);
+  const emptied = owned(d.emptied), missing = owned(d.missing), unused = [...d.emptied, ...d.missing].filter(isPicked);
+  if (emptied.length) row('bad', `${count(emptied.length, 'piece')} that players own would show nothing: the files are gone from your packs.`);
+  if (missing.length) row('bad', `${count(missing.length, 'piece')} ${one(missing.length, 'loses its', 'lose their')} place: the collection or number no longer exists.`);
+  if (unused.length) row('ok', `${count(unused.length, 'arm or undershirt', 'arms and undershirts')} PureFX made ${one(unused.length, 'is', 'are')} no longer worn with any top. The wardrobe picks the new ones.`);
   if (d.first) row('ok', 'First export: every piece gets its number now, and later exports keep it.');
   else if (moving(d)) row('warn', `${count(moving(d), 'piece')} ${one(moving(d), 'moves', 'move')} to a new number. Players' items, worn clothes and saved outfits move with ${one(moving(d), 'it', 'them')} once, the next time the server starts with no players online.`);
   else row('ok', '0 pieces move.');
@@ -805,8 +807,9 @@ async function exportResult(c) {
   if (ck.moved) row('ok', `${count(ck.moved, 'piece')} got new files from ${one(ck.moved, 'its', 'their')} creator. Your Library changes moved to the new version.`);
   if (ck.skipped.length) row('warn', `${count(ck.skipped.length, 'Library change')} could not be made.`);
   const list = (title, items) => { if (!items.length) return; c.appendChild(txt(el('span', 'label'), title)); const l = el('div', 'checks scrollbox'); for (const t of items) l.appendChild(txt(el('div'), t)); c.appendChild(l); };
-  list('Would show nothing', d.emptied.map(pieceOf));
-  list('Lose their place', d.missing.map(pieceOf));
+  list('Would show nothing', emptied.map(pieceOf));
+  list('Lose their place', missing.map(pieceOf));
+  list('No longer worn', unused.map(pieceOf));
   const who = m => m.g === 'f' ? 'female' : 'male';
   list('Move', [...d.moves.map(m => `${LIB.slotName(m.slot)}, ${who(m)}: ${m.from[0]} ${m.from[1]} → ${m.to[0]} ${m.to[1]}`),
     ...(d.slotMoves || []).map(m => `${LIB.slotName(m.slot)} → ${LIB.slotName(m.toSlot)}, ${who(m)}: ${m.from[0]} ${m.from[1]} → ${m.to[0]} ${m.to[1]}`)]);
@@ -1518,6 +1521,8 @@ const existing = async paths => { if (!paths.length) return []; const ok = await
 const baseName = p => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop();
 // pieces that move: to another number in the same slot, or to another slot
 const moving = d => d.moves.length + (d.slotMoves || []).length;
+// arms, undershirts and arms without hands that the wardrobe picks for a top: players never own them
+const isPicked = id => /^(handless|torso|shirt)\//.test(id), owned = ids => ids.filter(id => !isPicked(id));
 // the engine reads library.json; a project without Library changes gets an empty one
 const ensureLibrary = async () => { if (!(await existing([OUT.library()])).length) await call('writeText', { path: OUT.library(), text: JSON.stringify({ version: 1, pieces: {} }) }); };
 const stamp = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; };
@@ -1567,7 +1572,7 @@ async function checkExport() {
   // clothing loads in the locked order: the packs the live layout knows first, as they were, new packs last
   const live = ((await readJson(OUT.layout())) || {}).resources || [], names = packs.map(baseName);
   const order = [...live.filter(n => names.includes(n)), ...names.filter(n => !live.includes(n))];
-  exportCheck = { diff, moved, skipped: rep.skipped || [], order, needsYes: moving(diff) + diff.emptied.length + diff.missing.length > 0, confirmed: false };
+  exportCheck = { diff, moved, skipped: rep.skipped || [], order, needsYes: moving(diff) + owned(diff.emptied).length + owned(diff.missing).length > 0, confirmed: false };
   return 0;
 }
 
