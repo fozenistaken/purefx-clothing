@@ -2,10 +2,29 @@
 
 The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## [0.3.0] - 2026-12-12
+
+### Added
+
+- Export along the way: with the fit on, Run all fits the game's tops first and exports a working server, then fits,
+  pictures and exports every 50 of your own tops (Settings: Export along the way, Tops per export). Tops of later
+  batches stay hidden in game until their batch is fitted.
+- Demo site: the character creator, barber, plastic surgeon, tattoo parlour, outfits and Hide hair.
 
 ### Fixed
 
+- Closed tops (sweaters, jackets, hoodies) no longer show skin specks at the armpits and shoulders. Each top gets an
+  arm with only the hands and wrists fitted to it, plus one that keeps the neck and chest for tops open at the front,
+  and the fit wears it when it is about as good as the arm with more skin.
+- Thin arms stay inside the sleeves with the arms down and while jumping, and sleeve hems show no gap where the arm is
+  seen through them. A new full-body thin arm serves closed tops that lift.
+- Undershirts stay under jackets made on a slimmer chest instead of coming through their front. Tops open only a
+  little way down the front get a T-shirt only.
+- Tops open at the armpits but closed at the hips (track jackets) cut the undershirt at their hem, so it no longer
+  hangs out under the band.
+- Progress bars no longer sit at 99 % while thin arms, arm scoring, torso exports and Export's last steps run.
+- Export's check no longer lists arms and undershirts that no top wears any more as pieces players own, and no longer
+  waits for a yes for them.
 - Men's T-shirts: white again, without the dark band at the neck. They are made from the Valentines tee, the same
   model as base top 0 but without its palette colouring.
 - Undershirts keep their shape where the top leaves them room: they no longer sink 1 to 2.5 cm at the chest and
