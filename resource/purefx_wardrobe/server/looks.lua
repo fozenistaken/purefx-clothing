@@ -134,7 +134,7 @@ local function leaveBucket(src)
   local was = inside[src]
   if was == nil then return end
   inside[src] = nil
-  SetPlayerRoutingBucket(src, was)
+  if GetPlayerRoutingBucket(src) == Config.CreatorOptions.bucketFrom + src then SetPlayerRoutingBucket(src, was) end
 end
 
 function Looks.bucket(src, on)
@@ -173,7 +173,10 @@ AddEventHandler('onResourceStop', function(r)
 end)
 
 Bridge.onReady(function()
-  Bridge.framework.onUnloaded(function(src) open[src] = nil end)
+  Bridge.framework.onUnloaded(function(src)
+    open[src] = nil
+    leaveBucket(src)
+  end)
   Bridge.ui.register('lookSave', { rate = 1000 }, Looks.save)
   Bridge.ui.register('lookDraft', { rate = 500 }, Looks.keepDraft)
   Bridge.ui.register('lookBucket', { rate = 500, dead = true }, Looks.bucket)
