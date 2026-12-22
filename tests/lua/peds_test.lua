@@ -2,7 +2,7 @@ local H = require('harness')
 
 local function server(opts)
   opts = opts or {}
-  local saved, notes, sent = {}, {}, {}
+  local saved, notes, sent, unloaded = {}, {}, {}, nil
   local e = H.new({ files = { ['lists/peds.json'] = '["a_c_boar","s_m_y_cop_01"]' }, globals = {
     IsPlayerAceAllowed = function(src, ace) return src == 4 and ace == 'peds.vip' end,
   } })
@@ -16,6 +16,7 @@ local function server(opts)
   e.Bridge = {
     onReady = function(fn) fn() end,
     framework = {
+      onUnloaded = function(fn) unloaded = fn end,
       getCharId = function(src) return (src > 0 and src < 8 or src == 9) and ('C' .. src) or nil end,
       isAdmin = function(src) return src == 9 end,
       hasJob = function(src, job) return src == 3 and job == 'actor' end,
@@ -23,12 +24,12 @@ local function server(opts)
     ui = { register = function(n, _, fn) calls[n] = fn end, command = function(n, _, fn) commands[n] = fn end,
       notify = function(src, kind, key) notes[#notes + 1] = { src, key } end },
   }
-  e.Looks = { allow = function(src) allowed[#allowed + 1] = src end }
+  e.Looks = { allow = function(src, minutes) H.eq(minutes, 30) allowed[#allowed + 1] = src end }
   e.Audit = { add = function() end, admin = function() return 'x' end, person = function() return 'p' end }
   e.TriggerClientEvent = function(n, src) sent[#sent + 1] = n .. '>' .. src end
   e.L = function(k) return k end
   e.load('server/peds.lua')
-  return e, { calls = calls, commands = commands, allowed = allowed, sent = sent, saved = saved, notes = notes }
+  return e, { calls = calls, commands = commands, allowed = allowed, sent = sent, saved = saved, notes = notes, unload = function(src) unloaded(src) end }
 end
 
 H.test('pedmenu: staff open it for anyone, others only for themselves when the config lets them, the console needs an id', function()
@@ -66,7 +67,7 @@ H.test('pedmenu: a ped is saved only from an opened menu, only from the list, an
   H.ok(set(2, false))
   H.eq(get(2), false)
   t.commands.pedmenu(9, { id = 2 })
-  e.fire('playerDropped', 2)
+  t.unload(2)
   H.eq({ set(2, 'a_c_boar') }, { false, 'done' })
 end)
 
