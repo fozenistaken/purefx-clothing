@@ -23,6 +23,7 @@ local function world(opts)
     getHead = function(p) w.calls[#w.calls + 1] = { 'getHead', p } return e.Look.clean(h) end,
     setHead = function(p, head) w.peds[p] = head end,
     setTattoos = function(p, list) w.tattoos = { p, list } end,
+    tattoos = function(p) return w.tattoos and w.tattoos[1] == p and w.tattoos[2] or {} end,
     look = function() return { ['11'] = { '', w.comps['1:11'] and w.comps['1:11'][1] or 0, 0 } } end,
     gender = function(p) return p == 9 and nil or 'm' end,
     setModel = function(m) w.model = m return 1 end,
@@ -115,4 +116,15 @@ H.test('compat: nothing answers when the real resource runs, when compat is off,
   _, _, export = world({ creator = 'illenium-appearance' })
   H.eq(export('qb-clothing', 'getPedHair'), nil)
   H.eq(export('fivem-appearance', 'getPedHair'), nil)
+end)
+
+H.test('compat: the tattoos the ped has are read back, so putting a saved look on again keeps them', function()
+  local e, w, export = world()
+  local list = { { collection = 'c', name = 'T', zone = 'ZONE_TORSO' } }
+  w.tattoos = { 1, list }
+  local a = export('illenium-appearance', 'getPedAppearance')(1)
+  H.eq(#a.tattoos.ZONE_TORSO, 1)
+  export('illenium-appearance', 'setPedAppearance')(1, a)
+  H.eq({ #w.tattoos[2], w.tattoos[2][1].name }, { 1, 'T' })
+  H.eq(#export('fivem-appearance', 'getPedTattoos')().ZONE_TORSO, 1)
 end)
