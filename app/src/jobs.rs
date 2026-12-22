@@ -1,5 +1,6 @@
 //! Runs the engine (or another helper) for one job at a time: its output goes into the interface line by line, its
-//! end with the exit code. Cancel ends the whole process tree (the engine starts helpers of its own).
+//! end with the exit code. Cancel ends the whole process tree (the engine starts helpers of its own), and Windows ends
+//! it when the app dies.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::windows::process::CommandExt;
@@ -11,6 +12,7 @@ use serde_json::{json, Value};
 use tao::event_loop::EventLoopProxy;
 
 use crate::report::{rotate_logs, safe_name};
+use crate::system::EndWithApp;
 use crate::{data_dir, emit, UserEvent};
 
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -95,6 +97,7 @@ impl Logs {
 #[derive(Default)]
 pub struct Runner {
     child: Arc<Mutex<Option<Child>>>,
+    job: Option<EndWithApp>,
 }
 
 impl Runner {
@@ -152,6 +155,8 @@ impl Runner {
         }
         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).creation_flags(CREATE_NO_WINDOW);
         let mut child = cmd.spawn().map_err(|e| format!("Could not start {exe}: {e}"))?;
+        if self.job.is_none() { self.job = EndWithApp::new(); }
+        if !self.job.as_ref().is_some_and(|j| j.add(&child)) { logs.line("-- note: this step keeps running if PureFX is ended by force"); }
         let out = child.stdout.take();
         let err = child.stderr.take();
         *self.child.lock().unwrap() = Some(child);

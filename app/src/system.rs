@@ -1,12 +1,49 @@
+use std::os::windows::io::AsRawHandle;
+use std::process::Child;
+
 use serde_json::{json, Value};
-use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE, RECT};
+use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE, RECT};
 use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
+use windows_sys::Win32::System::JobObjects::{
+    AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+};
 use windows_sys::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_SYSTEM_REQUIRED};
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetShellWindow, GetWindowRect, GetWindowThreadProcessId};
 
 pub fn keep_awake(on: bool) {
     unsafe { SetThreadExecutionState(if on { ES_CONTINUOUS | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS }) };
+}
+
+/// A Windows job object: Windows ends every process in it, and the helpers those started, when the app is gone, however
+/// it ended.
+pub struct EndWithApp(HANDLE);
+
+impl EndWithApp {
+    pub fn new() -> Option<EndWithApp> {
+        unsafe {
+            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if job.is_null() {
+                return None;
+            }
+            let made = EndWithApp(job);
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let size = std::mem::size_of_val(&info) as u32;
+            (SetInformationJobObject(job, JobObjectExtendedLimitInformation, (&raw const info).cast(), size) != 0).then_some(made)
+        }
+    }
+
+    pub fn add(&self, child: &Child) -> bool {
+        unsafe { AssignProcessToJobObject(self.0, child.as_raw_handle()) != 0 }
+    }
+}
+
+impl Drop for EndWithApp {
+    fn drop(&mut self) {
+        unsafe { CloseHandle(self.0) };
+    }
 }
 
 fn is_game(exe: &str) -> bool {
@@ -77,6 +114,22 @@ mod tests {
         assert!(super::is_game("FiveM_b3258_GTAProcess.exe"));
         assert!(!super::is_game("FiveM.exe"));
         assert!(!super::is_game("FiveM_ChromeBrowser"));
+    }
+
+    #[test]
+    fn a_process_in_the_job_ends_with_it() {
+        use std::process::{Command, Stdio};
+        let job = super::EndWithApp::new().unwrap();
+        let mut child = Command::new("ping").args(["-n", "60", "127.0.0.1"]).stdout(Stdio::null()).spawn().unwrap();
+        assert!(job.add(&child));
+        assert!(child.try_wait().unwrap().is_none());
+        drop(job);
+        let ended = (0..100).any(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            child.try_wait().unwrap().is_some()
+        });
+        let _ = child.kill();
+        assert!(ended);
     }
 
     #[test]
