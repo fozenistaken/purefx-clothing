@@ -53,7 +53,7 @@ namespace ArmFit.Pipe
             public Config C;
             public List<Change> Changes = new(); public List<Skipped> Skips = new(); public SortedDictionary<string, JsonObject> Data = new(StringComparer.Ordinal);
             public List<Collection> Collections; public Dictionary<char, List<ItemRef>> Pieces = new(), Source = new();
-            public Layout Locked, Now; public Dictionary<PieceKey, ItemRef> MadeFrom = new(); public HashSet<string> Left = new(); public HashSet<PieceKey> LeftKeys = new(), Removed = new(); public List<(string id, PieceKey at, string[] files)> Made = new(); public HashSet<(string coll, string comp, int index)> Filled = new();
+            public Layout Locked, Now; public Dictionary<(string coll, string comp), int> Given; public Dictionary<PieceKey, ItemRef> MadeFrom = new(); public HashSet<string> Left = new(); public HashSet<PieceKey> LeftKeys = new(), Removed = new(); public List<(string id, PieceKey at, string[] files)> Made = new(); public HashSet<(string coll, string comp, int index)> Filled = new();
             public Trail Trail; public Dictionary<PieceKey, (PieceKey key, JsonObject edits)> Edited = new();
             public List<(string from, string to)> Folders = new(); public Dictionary<string, XmlDocument> Before = new();
             public Dictionary<char, MeshBin> Bodies = new(); public HashSet<Collection> Touched = new(); public Dictionary<ItemRef, Contents> Prints = new();
@@ -69,9 +69,9 @@ namespace ArmFit.Pipe
             foreach (var f in C.Pictures) if (!File.Exists(f)) return Views.Missing($"not found: {f}");
             string outDir = Path.GetFullPath(C.Out).TrimEnd('\\', '/');
             foreach (var p in C.Packs.Select(p => Path.GetFullPath(p).TrimEnd('\\', '/')))
-                if (Inside(p, outDir) || Inside(outDir, p)) return Views.Missing($"the output folder and the pack {p} must not be inside each other");
+                if (SafeFolder.Overlap(p, outDir)) return Views.Missing($"the output folder and the pack {p} must not be inside each other");
 
-            if (!File.Exists(Path.Combine(outDir, "progress.json")) && Directory.Exists(outDir) && Directory.EnumerateFileSystemEntries(outDir).Any())
+            if (!File.Exists(Path.Combine(outDir, "progress.json")) && Directory.Exists(outDir) && Directory.EnumerateFileSystemEntries(outDir).Any(f => !Path.GetFileName(f).StartsWith("progress.json.tmp")))
                 return Views.Missing($"{outDir} holds other files: pick an empty folder");
             Directory.CreateDirectory(outDir);
             var prog = new Progress(outDir);
@@ -79,9 +79,16 @@ namespace ArmFit.Pipe
             prog.Plan("pack", C.Packs.Count); prog.Plan("read", C.Packs.Count + 4); prog.Plan("edit", edits.Count); prog.Plan("ymt", C.Packs.Count);
             prog.Plan("files", 1); prog.Stage("apply"); prog.Start("pack");
             var j = new Journal(Path.Combine(outDir, "_resume"), Journal.Key(File.ReadAllText(args[1]), C.Packs.Append(C.Library)));
-            bool resume = j.Resumed && !j.Passed("edit");
-            j.Drop("edit");
+            // the copies are this job's own, and unedited, only between these two marks
+            bool resume = j.Passed("cleared") && !j.Passed("edit");
+            SafeFile.DeleteLeftovers(outDir);
             if (Room(C.Packs, outDir, C.Link, resume) is string full) return Views.Missing(full);
+            if (!resume)
+            {
+                j.Drop("cleared");
+                foreach (var p in C.Packs) SafeFolder.Delete(Path.Combine(outDir, Path.GetFileName(Path.GetFullPath(p).TrimEnd('\\', '/'))));
+                j.Drop("edit"); j.Pass("cleared");
+            }
             var J = new Job { C = C };
             foreach (var p in C.Packs) { J.Folders.Add((Path.GetFullPath(p).TrimEnd('\\', '/'), LinkPack(p, outDir, J, resume, out var copied))); if (copied) prog.Done("pack"); else prog.Skip("pack"); }
             j.Pass("edit");
@@ -95,7 +102,7 @@ namespace ArmFit.Pipe
                 J.Source[g] = Pictures.FromFolders((C.Sources ?? C.Packs).Where(Directory.Exists), g); prog.Done("read");
             }
             J.Trail = new Trail(C.Maps, C.Merges);
-            J.Locked = Layout.Load(C.Layout); J.Now = Layout.Load(C.Base);
+            J.Locked = Layout.Load(C.Layout); J.Now = Layout.Load(C.Base); J.Given = GivenOut(J.Locked);
 
             prog.Start("edit");
             var wishes = Wishes(J, edits).OrderBy(w => w.Text, StringComparer.Ordinal).ToList(); prog.Left("edit", wishes.Count);
@@ -130,8 +137,6 @@ namespace ArmFit.Pipe
             return 0;
         }
 
-        static bool Inside(string folder, string other) => other.Equals(folder, StringComparison.OrdinalIgnoreCase) || other.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-
         static string Room(List<string> packs, string outDir, bool link, bool resume)
         {
             long copied = 0;
@@ -140,15 +145,19 @@ namespace ArmFit.Pipe
                 var to = Path.Combine(outDir, Path.GetFileName(Path.GetFullPath(p).TrimEnd('\\', '/')));
                 var files = Packs.FilesOf(p).Where(f => !(resume && Same(Path.Combine(to, Path.GetRelativePath(p, f)), f))).ToList();
                 var probe = Path.Combine(outDir, "_link_probe");
-                if (files.Count > 0 && !(link && Link(probe, files[0]))) copied += files.Sum(f => new FileInfo(f).Length);
-                File.Delete(probe);
+                SafeFile.Delete(probe);
+                bool linked = link && files.FirstOrDefault(f => !SafeFile.ReadOnly(f)) is string one && Link(probe, one);
+                copied += files.Where(f => !linked || SafeFile.ReadOnly(f)).Sum(f => new FileInfo(f).Length);
+                SafeFile.Delete(probe);
             }
             long free = new DriveInfo(Path.GetPathRoot(outDir)).AvailableFreeSpace;
-            if (link && copied > 0) Console.WriteLine($"note: files on another drive than the output folder cannot be linked: {copied / 1073741824.0:F1} GB are copied");
+            if (link && copied > 0) Console.WriteLine($"note: read-only files, and files on another drive than the output folder, cannot be linked: {copied / 1073741824.0:F1} GB are copied");
             return copied + Reserve > free ? $"not enough space: {(copied + Reserve) / 1073741824.0:F1} GB are needed on {Path.GetPathRoot(outDir)}, {free / 1073741824.0:F1} GB are free" : null;
         }
 
-        static bool Link(string to, string from) => OperatingSystem.IsWindows() && CreateHardLink(to, from, IntPtr.Zero);
+        /// <summary>A hard link in place of a copy. Not for a read-only file: its names share the attribute, so the output
+        /// could not be edited without unprotecting the pack's own file.</summary>
+        static bool Link(string to, string from) => OperatingSystem.IsWindows() && !SafeFile.ReadOnly(from) && CreateHardLink(to, from, IntPtr.Zero);
 
         static void Save(string file, object o) => SafeFile.WriteAllText(file, JsonSerializer.Serialize(o, new JsonSerializerOptions(Detect.Json) { WriteIndented = true }));
 
@@ -164,13 +173,12 @@ namespace ArmFit.Pipe
             var name = Path.GetFileName(Path.GetFullPath(pack).TrimEnd('\\', '/'));
             var to = Path.Combine(outDir, name);
             if (J.Folders.Any(f => f.to.Equals(to, StringComparison.OrdinalIgnoreCase))) throw new Exception($"two packs are named {name}: rename one");
-            if (!resume && Directory.Exists(to)) Directory.Delete(to, true);
             foreach (var f in Packs.FilesOf(pack))
             {
                 var t = Path.Combine(to, Path.GetRelativePath(pack, f));
                 if (resume && Same(t, f)) continue;
                 Directory.CreateDirectory(Path.GetDirectoryName(t));
-                if (resume) File.Delete(t);
+                if (resume) SafeFile.Delete(t);
                 if (!(J.C.Link && Link(t, f))) SafeFile.Copy(f, t);
                 copied = true;
             }
@@ -381,8 +389,8 @@ namespace ArmFit.Pipe
                     foreach (var i in J.Source[g])
                         if (Exported(J, PieceKey.Of(i)) is ItemRef at) layout.Add(Layout.Id(Print(J, i), PieceKey.Of(i)), PieceKey.Of(at), ResourceOf(J, PieceKey.Of(at)), ContentsOf(J, i).Files);
                 layout.GameBuild = J.C.GameBuild; layout.Resources = J.Folders.Select(f => Path.GetFileName(f.to)).ToList();
-                foreach (var (id, p) in J.Locked?.Pieces.ToList() ?? new()) if (Layout.IsMade(id) && layout.Pieces.TryAdd(id, p)) p.Empty = true;
             }
+            foreach (var (id, p) in J.Locked?.Pieces.ToList() ?? new()) if (Layout.IsMade(id) && layout.Pieces.TryAdd(id, p)) p.Empty = true;
             foreach (var (id, at, files) in J.Made)
             {
                 if (J.Locked?.FindMade(id, files) is string was && was != id) layout.Pieces.Remove(was);
@@ -397,20 +405,38 @@ namespace ArmFit.Pipe
 
         static string ResourceOf(Job J, PieceKey at) => J.Collections.FirstOrDefault(c => c.Ped == Paths.Ped(at.Gender) && c.Name.Equals(at.Coll, StringComparison.OrdinalIgnoreCase))?.Resource;
 
+        /// <summary>The place the last export gave this piece, also past the end of the collection (Append fills the gap).
+        /// None when a piece of this run or the pack's own piece is there.</summary>
         static Target Reserved(Job J, string id, string[] files, char gender, string comp)
         {
             if (J.Locked?.FindMade(id, files) is not string was || J.Locked.Pieces[was] is not { } p || p.Comp != comp || p.G != gender.ToString()) return null;
             var c = J.Collections.FirstOrDefault(c => c.Ped == Paths.Ped(gender) && c.Name.Equals(p.Collection, StringComparison.OrdinalIgnoreCase));
-            return c != null && p.Index <= c.Drawables.GetValueOrDefault(comp) && p.Index < MaxPerSlot ? new Target(c, p.Index) : null;
+            return c != null && p.Index < MaxPerSlot && !Held(J, new PieceKey(gender, c.Name, comp, p.Index)) ? new Target(c, p.Index) : null;
         }
 
+        static bool Held(Job J, PieceKey at) => J.Made.Any(m => Lower(m.at) == Lower(at))
+            || J.Pieces[at.Gender].FirstOrDefault(i => i.Comp == at.Comp && Lower(PieceKey.Of(i)) == Lower(at)) is { } piece && !IsEmpty(piece)
+                && J.Source[at.Gender].Any(i => i.Comp == at.Comp && Lower(MovedTo(J, PieceKey.Of(i)) ?? PieceKey.Of(i)) == Lower(at));
+
+        static bool IsEmpty(ItemRef i)
+        {
+            var (d, e) = i.Ydd();
+            try { return MeshFacts.Of(d, e).Triangles < Detect.PlaceholderTriangles; } catch (Exception) { return false; }
+        }
+
+        /// <summary>The first number after every piece of the last collection that has the slot, and after every number the
+        /// last export gave out there.</summary>
         static Target Free(Job J, char gender, string comp)
         {
             var mine = J.Collections.Where(c => c.Ped == Paths.Ped(gender)).ToList();
-            int last = mine.FindLastIndex(c => c.Drawables.GetValueOrDefault(comp) > 0);
-            var c = mine.Skip(Math.Max(0, last)).FirstOrDefault(c => c.Drawables.GetValueOrDefault(comp) < MaxPerSlot);
-            return c == null ? null : new Target(c, c.Drawables.GetValueOrDefault(comp));
+            int Next(Collection c) => Math.Max(c.Drawables.GetValueOrDefault(comp), J.Given.GetValueOrDefault((c.Key, comp)));
+            int last = mine.FindLastIndex(c => Next(c) > 0);
+            var c = mine.Skip(Math.Max(0, last)).FirstOrDefault(c => Next(c) < MaxPerSlot);
+            return c == null ? null : new Target(c, Next(c));
         }
+
+        static Dictionary<(string coll, string comp), int> GivenOut(Layout locked) =>
+            locked?.Pieces.Values.Where(p => p.Comp != null).GroupBy(p => (Collection.KeyOf(Paths.Ped(p.G[0]), p.Collection), p.Comp)).ToDictionary(g => g.Key, g => g.Max(p => p.Index) + 1) ?? new();
 
         static string Append(Job J, ItemRef item, string madeId, string[] files, string comp, bool legs, out PieceKey newKey, out bool gotLegs)
         {
@@ -450,7 +476,11 @@ namespace ArmFit.Pipe
             }
             var piece = new YmtPiece(comp, lod, textures.Select(t => t.race).ToList());
             if (fill) { FillYmt(target.C, comp, target.Index, piece); J.Filled.Add((target.C.Key, comp, target.Index)); }
-            else { AddToYmt(target.C, comp, piece); target.C.Drawables[comp] = target.Index + 1; }
+            else
+            {
+                for (int i = target.C.Drawables.GetValueOrDefault(comp); i < target.Index; i++) { AddToYmt(target.C, comp, LockedCombine.EmptyPiece(comp)); LockedCombine.EmptyFiles(stem, comp, i); }
+                AddToYmt(target.C, comp, piece); target.C.Drawables[comp] = target.Index + 1;
+            }
             J.Touched.Add(target.C); gotLegs = withLegs;
             newKey = new PieceKey(item.Gender, target.C.Name, comp, target.Index);
             J.Made.Add((madeId, newKey, files)); J.MadeFrom[newKey] = item;

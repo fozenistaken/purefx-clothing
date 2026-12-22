@@ -424,6 +424,74 @@ class LockedLayout(unittest.TestCase):
         self.assertEqual(len(sources), len(set(sources)))
         self.assertEqual(len(d["slotMoves"]), 1)
 
+    def test_a_given_place_is_never_given_again(self):
+        optimised, _ = self.optimise([self.a, self.b], "first")
+        _, found = classify(self, self.root, [self.a, self.b], name="src")
+        source = {p["key"]: p for p in found["m"]["pieces"]}
+        coat, shirt, vest = "m:testpack_m:11:3", "m:testpack_m:11:0", "m:testpack_m:8:2"
+
+        def export(name, edits, live):
+            library = write_json(self.root / "project" / "library.json", {"version": 1, "pieces": {source[k]["fingerprint"]: {"key": k, "copies": {}, **e} for k, e in edits.items()}})
+            out = self.root / "project" / name
+            r = run_engine("apply", write_json(self.root / "apply.json", {
+                "library": library, "packs": [str(optimised / "all")], "sources": [str(self.a), str(self.b)], "maps": [str(optimised / "all" / "combine_map.json")], "out": str(out),
+                "layout": str(live), "base": str(optimised / "layout.json"), "gameBuild": 3570}))
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            report = read_json(out / "apply_report.json")
+            self.assertEqual(report["skipped"], [])
+            pieces = self.pieces(out, name + "_pieces")
+            self.assertEqual({k: p["fingerprint"] for k, p in pieces.items() if ":9:" not in k}.keys(), {k for k in self.pieces(optimised, "was")})
+            moved = {c["oldKey"]: c["newKey"] for c in report["changes"] if c["kind"] == "moved"} if edits else {}
+            return out / "layout.json", {k: p for k, p in pieces.items() if ":9:" in k}, report, moved
+
+        fp = lambda key: source[key]["fingerprint"]
+        kinds = lambda piece: [f["kind"] for f in piece["finds"]]
+        live, slot9, _, _ = export("p1", {coat: {"slot": 9}}, self.locked)
+        self.assertEqual({k: p["fingerprint"] for k, p in slot9.items()}, {"m:all_m1:9:0": fp(coat)})
+
+        both, slot9, _, _ = export("p2", {coat: {"slot": 9}, shirt: {"slot": 9}}, live)
+        self.assertEqual({k: p["fingerprint"] for k, p in slot9.items()}, {"m:all_m1:9:0": fp(coat), "m:all_m1:9:1": fp(shirt)})
+        self.assertEqual(self.diff(both, live)["moves"], [])
+
+        undone, slot9, _, _ = export("p3", {shirt: {"slot": 9}}, live)
+        self.assertEqual({k: p["fingerprint"] for k, p in slot9.items()}, {"m:all_m1:9:0": fp(coat), "m:all_m1:9:1": fp(shirt)})
+
+        removed, slot9, _, _ = export("p4", {coat: {"removed": True}, shirt: {"slot": 9}}, live)
+        self.assertEqual((kinds(slot9["m:all_m1:9:0"]), slot9["m:all_m1:9:1"]["fingerprint"]), (["empty"], fp(shirt)))
+
+        gone, slot9, _, _ = export("p5", {coat: {"removed": True}}, live)
+        self.assertEqual(slot9, {})
+        _, slot9, _, _ = export("p6", {coat: {"removed": True}, vest: {"slot": 9}}, gone)
+        self.assertEqual(slot9["m:all_m1:9:1"]["fingerprint"], fp(vest))
+
+        _, slot9, _, _ = export("p7", {vest: {"slot": 9}, shirt: {"slot": 9}}, both)
+        self.assertEqual({k: p["fingerprint"] for k, p in slot9.items()}, {"m:all_m1:9:0": fp(coat), "m:all_m1:9:1": fp(shirt), "m:all_m1:9:2": fp(vest)})
+
+    def test_a_place_the_pack_uses_itself_is_not_overwritten(self):
+        pack = self.a
+        _, found = classify(self, self.root, [pack], name="src")
+        source = {p["key"]: p for p in found["m"]["pieces"]}
+        coat = "m:testpack_m:11:3"
+        library = write_json(self.root / "project" / "library.json", {"version": 1, "pieces": {source[coat]["fingerprint"]: {"key": coat, "copies": {}, "slot": 8}}})
+
+        def export(name):
+            out = self.root / "project" / name
+            r = run_engine("apply", write_json(self.root / "apply.json", {"library": library, "packs": [str(pack)], "out": str(out), "layout": str(self.locked), "gameBuild": 3570}))
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            _, now = classify(self, self.root, [out / "testpack"], ("m",), name + "_now")
+            return out, {p["key"]: p["fingerprint"] for p in now["m"]["pieces"]}
+
+        out, pieces = export("one")
+        self.assertEqual(pieces["m:testpack_m:8:3"], source[coat]["fingerprint"])
+        layout = read_json(out / "layout.json")
+        made = next(i for i in layout["pieces"] if ">" in i)
+        layout["pieces"][made]["index"] = 1
+        write_json(self.locked, layout)
+        out, pieces = export("two")
+        self.assertEqual({k: pieces[k] for k in source}, {k: p["fingerprint"] for k, p in source.items()})
+        self.assertEqual(pieces["m:testpack_m:8:3"], source[coat]["fingerprint"])
+        self.assertEqual(len(self.diff(out / "layout.json")["moves"]), 1)
+
     def test_moved_pieces_keep_their_place_too(self):
         first_out, _ = self.optimise([self.a, self.b], "first")
         sources = [self.a, self.b]
