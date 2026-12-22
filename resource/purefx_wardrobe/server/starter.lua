@@ -14,7 +14,7 @@ local function give(src, charId)
   for _, piece in ipairs(row.outfit) do Store.mint(piece) end
   local saved = Records.save(row.outfit)
   for _, piece in ipairs(row.outfit) do
-    if not saved or not Worn.wearNew(src, piece) then Worn.park(charId, piece) end
+    if not saved or not Worn.wearNew(src, piece, piece.g) then Worn.park(charId, piece) end
   end
   Worn.push(src)
 end

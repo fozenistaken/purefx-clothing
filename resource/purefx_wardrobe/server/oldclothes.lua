@@ -191,10 +191,10 @@ function OldClothes.run(map)
     end
   end
   table.sort(rows, function(a, b) return a.charId < b.charId end)
+  c.chars = DB.grantsAdd(rows)
   c.backup = DB.oldOutfitsPut(rewrite)
   if not c.backup then return nil end
   c.outfits = #rewrite
-  c.chars = DB.grantsAdd(rows)
   local have = {}
   for _, m in ipairs(DB.oldBosses()) do
     if tostring(m.type):lower() ~= 'job' then
@@ -221,7 +221,7 @@ end
 
 local function give(src, charId)
   local row = DB.grant(charId)
-  if not row or not Worn.slots(src) or not DB.grantTake(charId) then return end
+  if not row or not Worn.slots(src) or not Worn.bag(src) or not DB.grantTake(charId) then return end
   local now, later = {}, {}
   for _, b in ipairs(row.worn or {}) do now[#now + 1] = Pieces.clean(row.g, b) end
   for _, b in ipairs(row.pieces or {}) do later[#later + 1] = Pieces.clean(row.g, b) end
@@ -231,7 +231,7 @@ local function give(src, charId)
   end
   local saved = Records.save(all)
   for _, p in ipairs(now) do
-    if not saved or not Worn.wearNew(src, p) then Worn.park(charId, p) end
+    if not saved or not Worn.wearNew(src, p, row.g) then Worn.park(charId, p) end
   end
   for _, p in ipairs(later) do
     if not saved or not Worn.give(src, p, false) then Worn.park(charId, p) end

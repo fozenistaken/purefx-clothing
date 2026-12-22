@@ -186,10 +186,10 @@ end
 
 local function pocket(src, piece) return Bridge.inventory.canCarry(src, { piece }) and Bridge.inventory.add(src, piece) end
 
-function Worn.wearNew(src, piece)
+function Worn.wearNew(src, piece, g)
   local s = current(src)
   if not s then return false end
-  local fits = piece.g == Worn.genderOf(src) and Pieces.SLOT[piece.slot] and Guard.before('wear', src, piece) and clear(src, s, piece.slot)
+  local fits = piece.g == (g or Worn.genderOf(src)) and Pieces.SLOT[piece.slot] and Guard.before('wear', src, piece) and clear(src, s, piece.slot)
   if fits and current(src) == s and putOn(src, s, piece, DB.retake(piece.uid, s.charId, piece.slot, piece)) then return true end
   return current(src) == s and pocket(src, piece)
 end
