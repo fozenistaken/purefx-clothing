@@ -921,6 +921,7 @@ namespace ArmFit.Pipe
                 }
                 else Prog.Skip("rockcut", keys.Count);
                 var cost = new Dictionary<string, Dictionary<string, double>>(); var pokes = new Dictionary<string, Dictionary<string, double>>();
+                bool unsure = false;
                 foreach (var c in Cands[st])
                 {
                     var sf = ScoreFile(dir, c);
@@ -928,7 +929,7 @@ namespace ArmFit.Pipe
                     if (Only != null || !ScoresFor(sf, keys) || Need(sf, keys.Select(k => Path.Combine(dir, perTop ? $"{c}_{N(k)}.bin" : $"top_{N(k)}.bin")).Append(kj).Concat(perTop ? Array.Empty<string>() : new[] { A($"torso_{c}.bin") }).ToArray()))
                     {
                         try { SelfP($"score_{st}_{c}", null, "score", "blobscore", G.ToString(), C.Poses, kj, dir, perTop ? c : "file:" + A($"torso_{c}.bin"), sf); }
-                        catch (Exception e) { Flag("*", "torso", $"scoring torso {c} ({st}) failed, left out of the choice: {e.Message}", skipped: false); }
+                        catch (Exception e) { Flag("*", "torso", $"scoring torso {c} ({st}) failed, left out of the choice: {e.Message}", skipped: false); unsure = true; continue; }
                     }
                     else Prog.Skip("score", keys.Count);
                     if (!File.Exists(sf)) continue;
@@ -947,6 +948,7 @@ namespace ArmFit.Pipe
                 }
                 foreach (var k in keys)
                 {
+                    if (unsure) Flag(k, "torso", $"a torso ({st}) could not be scored (see the log): it is picked again in the next run", skipped: false);
                     if (!cost.TryGetValue(k, out var c) || c.Count == 0)
                     {
                         picks[k][st] = Default[st] == "gen" ? "r8n" : Default[st];
@@ -1096,6 +1098,8 @@ namespace ArmFit.Pipe
             // custom torsos from the packs (skinny torsos and the like, config customArms "collection:index"): candidates for
             // every top, scored like the fixed ones; a pick is worn as that pack arm itself
             var custom = new Dictionary<string, string>();
+            // tops with a candidate that could not be made or scored: their pick holds for this run only
+            var unsure = new HashSet<string>();
             foreach (var ca in PackArms())
             {
                 var p = ca.Split(':'); if (p.Length != 2 || !int.TryParse(p[1], out var ci)) { Flag("*", "arms", $"customArms entry '{ca}' is not collection:index", skipped: false); continue; }
@@ -1117,7 +1121,7 @@ namespace ArmFit.Pipe
                 {
                     Prog.Left("armgen", ks.Count);
                     try { SelfP("rockcut_arms", new Dictionary<string, string> { ["ARMFIT_CUTPOKE"] = "1" }, "armgen", "rockcut", G.ToString(), C.Poses, kjAll, dir, "4", "0", "3", "gen"); }
-                    catch (Exception e) { Flag("*", "arms", $"generated torsos failed, left out: {e.Message}", skipped: false); }
+                    catch (Exception e) { Flag("*", "arms", $"generated torsos failed, left out: {e.Message}", skipped: false); unsure.UnionWith(ks); }
                 }
             }
             var bodyOf = Body.Women ? Bodies(ks, dir) : new();
@@ -1145,7 +1149,7 @@ namespace ArmFit.Pipe
                 if (Only != null || !ScoresFor(sf, keysHere) || Need(sf, keysHere.Select(k => Path.Combine(dir, perTop ? $"{c}_{N(k)}.bin" : $"top_{N(k)}.bin")).Append(kj).Append(poses).Concat(perTop ? Array.Empty<string>() : new[] { CandFile(c) }).ToArray()))
                 {
                     try { SelfP($"armscore_{name.Replace(':', '_')}", group.bin == null ? null : new Dictionary<string, string> { ["ARMFIT_BODY"] = group.bin }, kind, "blobscore", G.ToString(), poses, kj, dir, perTop ? c : "file:" + CandFile(c), sf); }
-                    catch (Exception e) { Flag("*", "arms", $"scoring arm {c} failed, left out: {e.Message}", skipped: false); return list; }
+                    catch (Exception e) { Flag("*", "arms", $"scoring arm {c} failed, left out: {e.Message}", skipped: false); unsure.UnionWith(keysHere); return list; }
                 }
                 else Prog.Skip(kind, keysHere.Count);
                 foreach (var line in File.ReadLines(sf))
@@ -1200,7 +1204,7 @@ namespace ArmFit.Pipe
             var showing = new Dictionary<string, string>();
             foreach (var k in ks)
             {
-                if (!cost.TryGetValue(k, out var scored) || scored.Count == 0) continue;
+                if (!cost.TryGetValue(k, out var scored)) { Flag(k, "arms", "no arm scores: it gets no arm of its own", skipped: false); continue; }
                 bool auto = !Body.Women && C.CustomArms == null;
                 var c = auto ? scored.Where(x => !custom.ContainsKey(x.Key)).ToDictionary(x => x.Key, x => x.Value) : scored;
                 if (c.Count == 0) continue;
@@ -1270,6 +1274,11 @@ namespace ArmFit.Pipe
                     res[k] = ("body", ArmFile(k, "body"));
                     if (every) known[mesh[k]] = "body";
                 }
+            }
+            foreach (var k in unsure)
+            {
+                Flag(k, "arms", "an arm could not be made or scored (see the log): its arm is picked again in the next run", skipped: false);
+                if (every) known.Remove(mesh[k]);
             }
             if (every) SafeFile.WriteAllText(knownFile, JsonSerializer.Serialize(known));
             if (Only == null) SafeFile.WriteAllText(Path.Combine(dir, "picks.json"), JsonSerializer.Serialize(res.ToDictionary(x => x.Key, x => x.Value.c), new JsonSerializerOptions { WriteIndented = true }));
