@@ -8,6 +8,9 @@ namespace ArmFit.Pipe
     /// Output: the template's layout with new positions (weights stay the template's; run WeightXfer afterwards).</summary>
     public static class ShirtLayer
     {
+        /// <summary>Changes whenever fitted shirts come out different (layer, weights, trim or cut), so older ones are made again.</summary>
+        public const string Version = "1";
+
         public sealed class Inputs
         {
             public MeshBin Top, Body, Template, Lowr, Head;

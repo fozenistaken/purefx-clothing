@@ -178,6 +178,23 @@ namespace ArmFit.Pipe
             return inputs.Any(i => File.Exists(i) && File.GetLastWriteTimeUtc(i) > t);
         }
 
+        /// <summary>What a work file was made from that its inputs' times do not tell (version, settings, source file), kept beside it.</summary>
+        static bool Noted(string f, string note) => File.Exists(f + ".v") && File.ReadAllText(f + ".v") == note;
+
+        /// <summary>Writes `f` and its note. A file that was made again only because of its note keeps its time when it comes
+        /// out the same, so the steps after it are not made again. Returns true when `f` changed.</summary>
+        static bool Save(string f, string note, bool needed, Action<string> write)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(f)); var fresh = f + ".new"; write(fresh);
+            bool same = !needed && File.ReadAllBytes(f).AsSpan().SequenceEqual(File.ReadAllBytes(fresh));
+            if (same) File.Delete(fresh); else File.Move(fresh, f, true);
+            SafeFile.WriteAllText(f + ".v", note);
+            return !same;
+        }
+
+        static bool Tucked(string k) => C.Tuck?.Contains(k, StringComparer.OrdinalIgnoreCase) == true;
+        static string ShirtNote(string k) => ShirtLayer.Version + (Tucked(k) ? " tucked" : "");
+
         static readonly HashSet<string> Calm = new() { "idle", "walk_0.00", "walk_0.25", "walk_0.50", "walk_0.75", "run_0.25", "run_0.75", "sprint_0.30" };
 
         /// <summary>Frames of the game's jump (move_jump, jump_launch_l) where the top swings off the body: a slit or a lifted
@@ -725,11 +742,11 @@ namespace ArmFit.Pipe
             foreach (var st in Styles)
                 keys = Each(keys, "fit", k =>
                 {
-                    if (!Need(F(st, "w1", k), TopBin(k), A($"{TplFile(st)}_s2.bin"))) { Prog.Skip("layer"); return; }
+                    var f = F(st, "w1", k); bool needed = Need(f, TopBin(k), A($"{TplFile(st)}_s2.bin"));
+                    if (!needed && Noted(f, ShirtNote(k))) { Prog.Skip("layer"); return; }
                     Prog.Start("layer");
                     var o = ShirtLayer.Run(In(st, k), out var info); Log($"{k} {st} layer 1: {info}");
-                    Directory.CreateDirectory(Path.GetDirectoryName(F(st, "w1", k)));
-                    WeightXfer.Run(MeshBin.Load(TopBin(k)), o).Save(F(st, "w1", k)); Prog.Done("layer");
+                    Save(f, ShirtNote(k), needed, to => WeightXfer.Run(MeshBin.Load(TopBin(k)), o).Save(to)); Prog.Done("layer");
                 });
             foreach (var st in Styles)
             {
@@ -782,13 +799,13 @@ namespace ArmFit.Pipe
             foreach (var st in Styles)
                 keys = Each(keys, "fit", k =>
                 {
-                    if (!Need(F(st, "trim", k), Seen(st, "seen1_calm", k), Seen(st, "seen1_all", k))) { Prog.Skip("layer2"); return; }
+                    var f = F(st, "trim", k); bool needed = Need(f, Seen(st, "seen1_calm", k), Seen(st, "seen1_all", k));
+                    if (!needed && Noted(f, ShirtNote(k))) { Prog.Skip("layer2"); return; }
                     Prog.Start("layer2");
                     var inp = In(st, k); inp.SeenCalm = ShirtCut.LoadSeen(Seen(st, "seen1_calm", k)); inp.SeenAll = ShirtCut.LoadSeen(Seen(st, "seen1_all", k));
                     var o = ShirtLayer.Run(inp, out var info); Log($"{k} {st} layer 2: {info}");
                     var top = MeshBin.Load(TopBin(k));
-                    Directory.CreateDirectory(Path.GetDirectoryName(F(st, "trim", k)));
-                    ShirtTrim.Run(top, WeightXfer.Run(top, o), tpl[st], head, neckClearance: !OpenNeck(st), tuck: C.Tuck?.Contains(k, StringComparer.OrdinalIgnoreCase) == true, waist: Body.Women ? lowr.P.Where((_, i) => i % 3 == 2).Max() : null).Save(F(st, "trim", k)); Prog.Done("layer2");
+                    Save(f, ShirtNote(k), needed, to => ShirtTrim.Run(top, WeightXfer.Run(top, o), tpl[st], head, neckClearance: !OpenNeck(st), tuck: Tucked(k), waist: Body.Women ? lowr.P.Where((_, i) => i % 3 == 2).Max() : null).Save(to)); Prog.Done("layer2");
                 });
             foreach (var st in Styles)
             {
@@ -798,14 +815,14 @@ namespace ArmFit.Pipe
             foreach (var st in Styles)
                 keys = Each(keys, "fit", k =>
                 {
-                    if (!Need(F(st, "shirt", k), F(st, "trim", k), Seen(st, "seen2_strict", k), Seen(st, "seen2_loose", k))) { Prog.Skip("cut"); return; }
+                    var f = F(st, "shirt", k); bool needed = Need(f, F(st, "trim", k), Seen(st, "seen2_strict", k), Seen(st, "seen2_loose", k));
+                    if (!needed && Noted(f, ShirtNote(k))) { Prog.Skip("cut"); return; }
                     Prog.Start("cut");
                     var top = MeshBin.Load(TopBin(k)); bool vest = IsVest(top);
                     var o = ShirtCut.Run(tpl[st], cids[st], MeshBin.Load(F(st, "trim", k)), ShirtCut.LoadSeen(Seen(st, "seen2_strict", k)), ShirtCut.LoadSeen(Seen(st, "seen2_loose", k)), top, cutSleeve: !vest, out var info, arms: vest ? MeshBin.Load(A("arm15.bin")) : null,
-                        collarSkin: OpenNeck(st) && !(Body.Women && st == "b") ? (collarSkin ??= CollarSkin()) : null, keepHem: C.Tuck?.Contains(k, StringComparer.OrdinalIgnoreCase) != true, lowr: lowrForCut ??= MeshBin.Load(A("lowr.bin")), skin: Body.Women ? MeshBin.Load(A("arm15.bin")) : null, overTrousers: Body.Women && st == "t", openNeck: !Body.Women && st == "b" ? MeshBin.Load(A("arm15.bin")) : null, head: !Body.Women && st == "b" ? MeshBin.Load(A("head.bin")) : null);
+                        collarSkin: OpenNeck(st) && !(Body.Women && st == "b") ? (collarSkin ??= CollarSkin()) : null, keepHem: !Tucked(k), lowr: lowrForCut ??= MeshBin.Load(A("lowr.bin")), skin: Body.Women ? MeshBin.Load(A("arm15.bin")) : null, overTrousers: Body.Women && st == "t", openNeck: !Body.Women && st == "b" ? MeshBin.Load(A("arm15.bin")) : null, head: !Body.Women && st == "b" ? MeshBin.Load(A("head.bin")) : null);
                     if (o.TC == 0) throw new Exception("nothing of the shirt is left after the cut");
-                    Directory.CreateDirectory(Path.GetDirectoryName(F(st, "shirt", k)));
-                    o.Save(F(st, "shirt", k)); Prog.Done("cut"); Log($"{k} {st} cut{(vest ? " (vest: sleeves kept)" : "")}: {info}");
+                    Save(f, ShirtNote(k), needed, to => o.Save(to)); Prog.Done("cut"); Log($"{k} {st} cut{(vest ? " (vest: sleeves kept)" : "")}: {info}");
                 });
             // shirt in front of its top's cloth shows through the top in game (`shirtcheck` fails on it)
             foreach (var k in keys)
