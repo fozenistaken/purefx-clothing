@@ -291,41 +291,44 @@ local function bringBack(src, s, row)
   local clash = Pieces.CLASH[piece.slot]
   if not s.slots[piece.slot] and not (clash and s.slots[clash]) and DB.run(DB.retake(row.uid, s.charId, piece.slot, piece)) then
     s.slots[piece.slot] = piece
-  elseif Bridge.inventory.canCarry(src, { piece }) then
-    local out = Records.fresh(piece)
-    if not DB.run({ DB.q.wornDrop(row.uid), DB.q.madePut(row.uid, out.stamp, out) }) then return end
-    if current(src) ~= s or not Bridge.inventory.add(src, out) then park(s.charId, out) end
+    return true
   end
+  if not Bridge.inventory.canCarry(src, { piece }) then return row.parked or park(s.charId, piece) end
+  local out = Records.fresh(piece)
+  if not DB.run({ DB.q.wornDrop(row.uid), DB.q.madePut(row.uid, out.stamp, out) }) then return false end
+  if current(src) ~= s or not Bridge.inventory.add(src, out) then park(s.charId, out) end
+  return true
 end
 
 local function settleRow(src, s, row, has)
   local real = has and DB.made(row.uid)
-  if current(src) ~= s then return end
-  if has and (not real or Records.same(real, has.piece)) then
-    DB.run({ DB.q.wornDrop(row.uid) })
-  elseif not has or Bridge.inventory.take(src, has.slot, row.uid) then
-    bringBack(src, s, row)
+  if current(src) ~= s then return false end
+  if has and (not real or Records.same(real, has.piece)) then return DB.run({ DB.q.wornDrop(row.uid) }) end
+  return (not has or Bridge.inventory.take(src, has.slot, row.uid)) and bringBack(src, s, row)
+end
+
+function Worn.bag(src)
+  local s = current(src)
+  for _ = 1, s and LOAD_TRIES or 0 do
+    local list = Bridge.inventory.list(src)
+    if list then return list end
+    Wait(500)
+    if current(src) ~= s then return nil end
   end
 end
 
 function Worn.settle(src)
   local s = current(src)
   if not s or #s.loose == 0 then return end
-  local list
-  for _ = 1, LOAD_TRIES do
-    list = Bridge.inventory.list(src)
-    if list then break end
-    Wait(500)
-    if current(src) ~= s then return end
-  end
+  local list = Worn.bag(src)
   if not list then return end
-  local has = {}
+  local has, left = {}, {}
   for _, x in ipairs(list) do has[x.piece.uid] = x end
   for _, row in ipairs(s.loose) do
-    settleRow(src, s, row, has[row.uid])
+    if not settleRow(src, s, row, has[row.uid]) then left[#left + 1] = row end
     if current(src) ~= s then return end
   end
-  s.loose = {}
+  s.loose = left
 end
 
 function Worn.load(src)
@@ -402,7 +405,12 @@ Bridge.onReady(function()
     local s = state[src]
     state[src], numbers[src] = nil, nil
     Guard.drop(src)
-    if not Bridge.closed then DB.wornAwayDelete(charId or s and s.charId) end
+    if Bridge.closed or not s then return end
+    local keep = {}
+    for _, row in ipairs(s.loose) do
+      if not awaySince[row.uid] then keep[#keep + 1] = row.uid end
+    end
+    DB.wornAwayDelete(charId or s.charId, keep)
   end)
 
   Bridge.inventory.onUse(function(src, slot)

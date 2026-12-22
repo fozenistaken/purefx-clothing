@@ -180,8 +180,9 @@ function DB.wornRow(uid)
   return r and { char = r.char_id, slot = r.slot } or nil
 end
 
-function DB.wornAwayDelete(charId)
-  MySQL.update.await('DELETE FROM `purefx_worn` WHERE `char_id` = ? AND `slot` IS NULL AND `parked` = 0', { charId })
+function DB.wornAwayDelete(charId, keep)
+  local but = #keep > 0 and ' AND `uid` NOT IN (' .. ('?, '):rep(#keep - 1) .. '?)' or ''
+  MySQL.update.await('DELETE FROM `purefx_worn` WHERE `char_id` = ? AND `slot` IS NULL AND `parked` = 0' .. but, { charId, table.unpack(keep) })
 end
 
 function DB.wornAwayDeleteOne(uid)
