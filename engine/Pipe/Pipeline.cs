@@ -67,6 +67,9 @@ namespace ArmFit.Pipe
             // layout.json of the last export: every shirt and arm in it keeps its collection and number. A path that does not
             // exist yet starts a new one. Empty = no layout is kept. Example: "layout.json" in the project folder
             public string Layout { get; set; }
+            // folder of the torsos shaped in the Library (shapes_<g>.json, models/): each keeps its number in every run, and a
+            // new one gets its number here. Example: "shaped" in the project folder
+            public string Shaped { get; set; }
             // pack torsos ("collection:index") the arm check may pick. Empty = every custom torso found in the packs
             public List<string> CustomArms { get; set; }
             // tops whose movement is repaired before they are fitted. Example: ["f:my_pack_f1:25"]
@@ -1447,6 +1450,10 @@ namespace ArmFit.Pipe
                 ["thin"] = "thin arms (inside slim sleeves)", ["thinn"] = "thin arms + collar skin (generated)",
             };
             var torsos = new FitTorsos(locked, G, C.TorsoResource, i => Coll(C.TorsoCollection, i), MaxDrawables);
+            string Made(string hash) => Path.Combine(W, "export", "torso", hash + ".ydd");
+            var shapes = string.IsNullOrEmpty(C.Shaped) ? new() : ShapeEdit.Shapes(C.Shaped, G);
+            foreach (var s in shapes.Where(s => s.Model == null)) Log($"shaped torso {s.Id}: its model file is missing, {(s.At == null ? "left out" : "its number keeps the last fit's copy or the game's bare arms")}");
+            torsos.Hold(shapes, hash => File.Exists(Made(hash)), Base("uppr", 15));
             if (!Body.HasArm8) names["r8"] = "forearms + hands";
             bool game8(string c) => c == "r8" && Body.HasArm8;
             var fixedOnes = names.Keys.Where(c => !c.EndsWith("n") && c != "thin").ToList();   // button-up torsos are per top
@@ -1489,7 +1496,6 @@ namespace ArmFit.Pipe
                 armMap[k] = new object[] { spot.Coll, spot.Index, c == "thin" ? "thin arms for this top" : c == "thinv" ? "thin arms + chest in the V, for this top" : c == "thinw" ? "hands + wrist, for this top" : c == "thinwv" ? "hands + wrist + neck and chest in the V, for this top" : c == "thinf" ? "thin arms + body, covered skin pushed in, for this top" : c == "body" ? Body.Women ? "whole body, covered skin pushed in, for this top" : "custom torso, covered skin pushed in, for this top" : c == "gen" ? "skin this top shows" : names.GetValueOrDefault(c, c) };
             }
             var torsoColls = torsos.Slots.Names.Where(n => torsos.Slots.Size(n) > 0).ToList();
-            string Made(string hash) => Path.Combine(W, "export", "torso", hash + ".ydd");
             torsos.KeepOld(hash => File.Exists(Made(hash)));
             Prog.Left("export", torsoColls.SelectMany(coll => Enumerable.Range(0, torsos.Slots.Size(coll)).Select(i => torsos.At(new(coll, i))))
                 .Where(x => x.hash != null && !File.Exists(Made(x.hash)) && !File.Exists(Path.ChangeExtension(x.mesh, ".ydd"))).Select(x => x.hash).Distinct().Count());
@@ -1524,6 +1530,7 @@ namespace ArmFit.Pipe
                 var fit = new FitPart(); fit.Take(shirts.Part()); fit.Take(torsos.Slots.Part());
                 new Layout { Fit = fit }.Save(Path.Combine(C.Out, "layout.json"));
             }
+            if (!string.IsNullOrEmpty(C.Shaped)) ShapeEdit.Placed(C.Shaped, G, shapes);
             var jo = new JsonSerializerOptions { WriteIndented = false };
             SafeFile.WriteAllText(Path.Combine(C.Out, "shirt_map.json"), JsonSerializer.Serialize(shirtMap, jo));
             SafeFile.WriteAllText(Path.Combine(C.Out, "shirt_torso.json"), JsonSerializer.Serialize(torsoMap, jo));
