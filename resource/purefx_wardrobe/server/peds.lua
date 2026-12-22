@@ -43,7 +43,7 @@ local function open(src, args)
     if src > 0 then Bridge.ui.notify(src, 'error', 'player_not_found') end
     return
   end
-  Looks.allow(target)
+  Looks.allow(target, Config.PedMenu.minutes)
   granted[target] = GetGameTimer() + Config.PedMenu.minutes * 60000
   Audit.add(src > 0 and Audit.admin(src) or 'console', 'pedmenu', { n = 0 }, Audit.person(target))
   TriggerClientEvent(RES .. ':pedMenu', target)
@@ -58,9 +58,9 @@ local function set(src, model)
   return DB.pedPut(cid, name)
 end
 
-AddEventHandler('playerDropped', function() granted[source] = nil end)
-
 Bridge.onReady(function()
+  Bridge.framework.onUnloaded(function(src) granted[src] = nil end)
+
   Bridge.ui.register('pedGet', { rate = 1000, dead = true }, function(src)
     local cid = Bridge.framework.getCharId(src)
     return cid and DB.ped(cid) or false

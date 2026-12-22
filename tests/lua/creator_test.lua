@@ -34,7 +34,8 @@ local function server(framework, opts)
   e.Bridge = {
     names = { framework = framework, creator = opts.creator or 'purefx' },
     onReady = function(fn) fn() end,
-    framework = { getCharId = function(src) return src and ('C' .. src) or nil end, isAdmin = function(src) return src == 9 end, getName = function() return 'Dee Novak' end },
+    framework = { getCharId = function(src) return src and ('C' .. src) or nil end, isAdmin = function(src) return src == 9 end, getName = function() return 'Dee Novak' end,
+      onUnloaded = function(fn) opts.unloaded = fn end },
     ui = { register = function(n, o, fn) registered[n] = { o, fn } end, command = function(n, o, fn) commands[n] = fn end, notify = function() end },
   }
   e.Starter = { needed = function(src) return src == 5 end }
@@ -74,10 +75,24 @@ H.test('looks: a look opened by staff saves once', function()
   local e, log, reg = server('esx', { db = db })
   db.single = saved(e)
   H.eq({ reg.lookSave[2](4, head(e)) }, { false, 'done' })
-  e.Looks.allow(4)
+  e.Looks.allow(4, 30)
   H.eq({ reg.lookSave[2](4, head(e)) }, { true })
   H.eq(log[#log][2], 'UPDATE `users` SET `skin` = ? WHERE `identifier` = ?')
   H.eq({ reg.lookSave[2](4, head(e)) }, { false, 'done' })
+end)
+
+H.test('looks: what staff opened ends with its minutes and with the character', function()
+  local opts = { db = { single = { skin = '{}' }, update = 1 } }
+  local e, _, reg = server('esx', opts)
+  e.Looks.allow(4, 30)
+  e.advance(31 * 60000)
+  H.eq({ reg.lookSave[2](4, head(e)) }, { false, 'done' })
+  e.Looks.allow(4, 30)
+  opts.unloaded(4)
+  H.eq({ reg.lookSave[2](4, head(e)) }, { false, 'done' })
+  e.Looks.allow(4, 30)
+  e.advance(29 * 60000)
+  H.eq({ reg.lookSave[2](4, head(e)) }, { true })
 end)
 
 H.test('looks: a wrong look, a non-freemode ped or a failed write is refused', function()

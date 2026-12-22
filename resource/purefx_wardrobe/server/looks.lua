@@ -81,7 +81,7 @@ function Looks.put(src, head, kind)
   return store().put(src, head, kind)
 end
 
-function Looks.allow(src) open[src] = true end
+function Looks.allow(src, minutes) open[src] = GetGameTimer() + minutes * 60000 end
 
 local function handedOff(src)
   local sheet = Bridge.names.framework == 'whip' and Whip.core:GetPlayer(src)
@@ -94,7 +94,7 @@ end
 
 local function creating(src) return Bridge.names.creator == 'purefx' and (handedOff(src) or Starter.needed(src) or faceless(src)) end
 
-function Looks.mayEdit(src) return open[src] == true or creating(src) end
+function Looks.mayEdit(src) return (open[src] or 0) >= GetGameTimer() or creating(src) end
 
 Drafts = {}
 
@@ -173,6 +173,7 @@ AddEventHandler('onResourceStop', function(r)
 end)
 
 Bridge.onReady(function()
+  Bridge.framework.onUnloaded(function(src) open[src] = nil end)
   Bridge.ui.register('lookSave', { rate = 1000 }, Looks.save)
   Bridge.ui.register('lookDraft', { rate = 500 }, Looks.keepDraft)
   Bridge.ui.register('lookBucket', { rate = 500, dead = true }, Looks.bucket)
