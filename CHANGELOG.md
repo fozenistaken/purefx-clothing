@@ -2,6 +2,35 @@
 
 The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Fixed
+
+- Projects stay apart. A project can't be switched, renamed or given another output folder while a run is going, and a
+  check that waits for your yes on the Export page no longer follows you into another project, where Export anyway
+  shipped old clothing with the first project's number changes.
+- Export along the way goes on after Export anyway. Before, the first export that waited for your yes ended the run, and
+  the tops of later batches stayed hidden. After Cancel, Continue checks the export again.
+- An export that fails after Export anyway is checked again the next time, instead of shipping the old copy.
+- Renaming a project only in upper or lower case no longer deletes its settings.
+- Settings and Library changes survive a power cut while they are saved. A file that can't be read is kept as `.bad` and
+  PureFX says so, instead of starting over without a word.
+- Picking another output folder reads that folder's Library first, so its changes are no longer overwritten.
+- When PureFX crashes or is ended in Task Manager, the running step ends too.
+- Stopping Item pictures in the women's half keeps the women's pictures and items of the run before.
+- Only these tops with men's tops only no longer fits every women's top, and the other way round. A project for women's
+  clothing only gets its gloves.
+- Analyse says so when it could not list your clothing, and Export when it could not make the menu pictures. Notes about
+  gloves that were left out no longer get lost in long runs.
+- Packs with the older `__resource.lua` are exported without Optimise too. A folder that is not one resource stops the
+  export with its name; it was left out without a word.
+- The server folder no longer keeps models, textures and `_part` resources of earlier exports.
+- An output folder on a network share works. PureFX dropped one of the two backslashes at its start and wrote to a folder
+  on the current drive.
+- An update no longer restarts PureFX in the middle of a run that started while it was downloading, two quick clicks on
+  Run everything no longer leave a run that never ends, and closing PureFX while paused no longer blocks the pictures the
+  Library makes after the next start.
+
 ## [0.3.0] - 2026-12-12
 
 ### Added
