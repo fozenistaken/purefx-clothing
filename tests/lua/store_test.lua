@@ -5,6 +5,7 @@ local json = require('json')
 local FILES = {
   ['data/script_data.json'] = '{"pieces":{"m:pack_m1:11:8":{"job":"police"},"m:pack_m1:11:9":{"price":40},"m:pack_m1:11:6":{"hidden":true}}}',
 }
+FILES['data/items_m.json'] = '{"pieces":[{"key":"m:pack_m1:11:40","hidden":true,"aliasOf":"x","aliasKey":"m:pack_m1:11:8"}]}'
 for _, f in ipairs({ 'match_m', 'match_f', 'gloves_m', 'gear_m', 'handless_m', 'items' }) do FILES['data/' .. f .. '.json'] = '{}' end
 
 local function setup(opts)
@@ -86,6 +87,12 @@ H.test('what must be refused is refused and costs nothing', function()
   H.eq({ t.ui.call('buy', 1, { top(1) }, 'cash', false) }, { false, 'far' })
   H.eq(t.fw.money[1], { cash = 1000, bank = 500 })
   H.eq(#t.fw.charges, 0)
+end)
+
+H.test('the old place of a moved piece is not sold, it would become the new piece when it is worn', function()
+  local t = setup()
+  H.eq({ t.ui.call('buy', 1, { top(40) }, 'cash', false) }, { false, 'basket' })
+  H.eq({ t.fw.money[1].cash, #t.inv.uids(1) }, { 1000, 0 })
 end)
 
 H.test('a basket that is not a list is refused', function()
