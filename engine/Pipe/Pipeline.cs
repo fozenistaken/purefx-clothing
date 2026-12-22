@@ -192,6 +192,10 @@ namespace ArmFit.Pipe
             return !same;
         }
 
+        /// <summary>Size and time of a source file. A changed one only means the file is read again: Save compares the mesh, so
+        /// a pack or game data copied anew (same models, other times) refits nothing.</summary>
+        static string SourceNote(string file) { var f = new FileInfo(file); return $"{f.Length}|{f.LastWriteTimeUtc.Ticks}"; }
+
         static bool Tucked(string k) => C.Tuck?.Contains(k, StringComparer.OrdinalIgnoreCase) == true;
         static string ShirtNote(string k) => ShirtLayer.Version + (Tucked(k) ? " tucked" : "");
 
@@ -625,16 +629,18 @@ namespace ArmFit.Pipe
             foreach (var k in keys)
             {
                 bool repair = C.Repair?.Contains(k, StringComparer.OrdinalIgnoreCase) == true; var repaired = TopBin(k) + ".repaired";
-                if (!Need(TopBin(k)) && repair == File.Exists(repaired)) { Prog.Skip("top"); ok.Add(k); continue; }
+                bool needed = Need(TopBin(k)) || repair != File.Exists(repaired); tops.TryGetValue(k, out var t);
+                if (!needed && t?.File != null && Noted(TopBin(k), SourceNote(t.File))) { Prog.Skip("top"); ok.Add(k); continue; }
                 Prog.Start("top");
                 try
                 {
-                    if (!tops.TryGetValue(k, out var t)) { Flag(k, "tops", "not in the clothing list"); continue; }
+                    if (t == null) { Flag(k, "tops", "not in the clothing list"); continue; }
                     if (t.File == null) { Empty.Add(k); Flag(k, "tops", "no drawable: an empty placeholder model or a missing file (the game shows nothing new for it)"); continue; }
                     var m = SkinMesh.Load(t.File);
                     if (m == null || m.TriCount == 0) { Empty.Add(k); Flag(k, "tops", "the model has no triangles"); continue; }
                     if (repair) Rerig.Fix(m, body ??= MeshBin.Merge(MeshBin.Load(A("arm15.bin")), MeshBin.Load(A("lowr.bin"))));
-                    SaveSkin(m, TopBin(k)); ok.Add(k);
+                    if (Save(TopBin(k), SourceNote(t.File), needed, f => SaveSkin(m, f)) && !needed) Log($"{k}: its model changed, fitted again");
+                    ok.Add(k);
                     if (repair) SafeFile.WriteAllText(repaired, ""); else File.Delete(repaired);
                 }
                 catch (Exception e) { Flag(k, "tops", "unreadable model: " + e.Message); }
@@ -1018,6 +1024,7 @@ namespace ArmFit.Pipe
             bool every = C.ArmCheck == "all";
             var cur = new Dictionary<string, string>(); var mesh = new Dictionary<string, string>(); var known = new Dictionary<string, string>();
             var knownFile = Path.Combine(dir, "known.json");
+            ReadChangedTorsos(dir, knownFile);
             if (every)
             {
                 if (File.Exists(knownFile)) known = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(knownFile));
@@ -1093,7 +1100,7 @@ namespace ArmFit.Pipe
             {
                 var p = ca.Split(':'); if (p.Length != 2 || !int.TryParse(p[1], out var ci)) { Flag("*", "arms", $"customArms entry '{ca}' is not collection:index", skipped: false); continue; }
                 var bin = Path.Combine(dir, $"cust_{p[0]}_{ci}.bin");
-                try { if (!File.Exists(bin)) Self($"arm_cust_{p[0]}_{ci}", null, "ydd2bin", Catalog.Resolve(G, p[0], "uppr", ci), bin); custom[$"cust:{p[0]}:{ci}"] = bin; }
+                try { if (!File.Exists(bin)) TorsoBin(bin, Catalog.Resolve(G, p[0], "uppr", ci)); custom[$"cust:{p[0]}:{ci}"] = bin; }
                 catch (Exception e) { Flag("*", "arms", $"custom torso {ca} not readable, left out: {e.Message}", skipped: false); }
             }
             if (Body.Women)
@@ -1103,7 +1110,7 @@ namespace ArmFit.Pipe
                 {
                     if (arms[i].TriCount < 1000) continue;
                     var bin = Path.Combine(dir, $"game_{ids[i]}.bin");
-                    if (!File.Exists(bin)) SaveSkin(arms[i], bin);
+                    if (!File.Exists(bin)) TorsoBin(bin, Catalog.Resolve(G, "", "uppr", ids[i]));
                     custom[$"game:{ids[i]}"] = bin;
                 }
                 if (ks.Any(k => Need(Path.Combine(dir, $"gen_{N(k)}.bin"), Path.Combine(dir, $"top_{N(k)}.bin"))))
@@ -1267,6 +1274,23 @@ namespace ArmFit.Pipe
             if (every) SafeFile.WriteAllText(knownFile, JsonSerializer.Serialize(known));
             if (Only == null) SafeFile.WriteAllText(Path.Combine(dir, "picks.json"), JsonSerializer.Serialize(res.ToDictionary(x => x.Key, x => x.Value.c), new JsonSerializerOptions { WriteIndented = true }));
             return res;
+        }
+
+        static bool TorsoBin(string bin, string file)
+        {
+            bool needed = !File.Exists(bin);
+            return (needed || !Noted(bin, SourceNote(file))) && Save(bin, SourceNote(file), needed, f => SaveSkin(SkinMesh.Load(file), f));
+        }
+
+        /// <summary>Pack and game torsos whose model changed since the last run are read again. The arms picked so far were
+        /// compared with the old one, so they are picked again.</summary>
+        static void ReadChangedTorsos(string dir, string knownFile)
+        {
+            var bins = PackArms().Select(a => a.Split(':')).Where(p => p.Length == 2 && int.TryParse(p[1], out _)).Select(p => (bin: $"cust_{p[0]}_{int.Parse(p[1])}.bin", file: Catalog.Resolve(G, p[0], "uppr", int.Parse(p[1]))))
+                .Concat(Enumerable.Range(0, 16).Select(i => (bin: $"game_{i}.bin", file: Catalog.Resolve(G, "", "uppr", i))));
+            foreach (var (bin, file) in bins)
+                try { if (file != null && File.Exists(Path.Combine(dir, bin)) && TorsoBin(Path.Combine(dir, bin), file)) { File.Delete(knownFile); Log($"{bin[..^4]}: its model changed, every top's arm is picked again"); } }
+                catch (Exception e) { Flag("*", "arms", $"torso {bin[5..^4]} not readable: {e.Message}", skipped: false); }
         }
 
         static Dictionary<string, BodyPick.BodyModel> Bodies(List<string> ks, string dir)
