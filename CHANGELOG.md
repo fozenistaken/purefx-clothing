@@ -30,6 +30,29 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - An update no longer restarts PureFX in the middle of a run that started while it was downloading, two quick clicks on
   Run everything no longer leave a run that never ends, and closing PureFX while paused no longer blocks the pictures the
   Library makes after the next start.
+- ESX with ox_inventory: clothes, haircuts and tattoos can't be bought by bank without the money any more. Older ESX
+  versions no longer take the money without giving the clothes.
+- New characters no longer get stuck in the character creator when the first outfit is turned off or already taken. The
+  creator keeps an unfinished face after a reconnect, and the first outfit is offered again when it could not open.
+- Logging out or restarting the script with the creator or a menu open no longer leaves players frozen or in a private
+  world of their own.
+- Opening a job changing room no longer changes the arms, hands or undershirt of the uniform. Saved uniforms and outfits
+  no longer show invisible arms after the clothes were fitted again.
+- When clothing moves to new numbers, job uniforms, personal outfits and imported old clothes that wait move too. A
+  server where such a move already ran gets one line in the console: outfits that look wrong have to be saved again.
+- Clothes taken off just before a crash are no longer lost when the pockets are full or the inventory loads slowly.
+- Imported old clothes go on at login for women too, wait for the inventory, and survive an interrupted import.
+- Stores, changing rooms, the clothing screen and the inventory view no longer open over the creator or a shop, and
+  opening and closing the inventory quickly no longer leaves players frozen.
+- Every haircut is charged. A cancelled change at the barber, surgeon or tattoo shop no longer comes back on the next
+  visit.
+- A ped that loads slowly no longer appears after another one was picked, cancelling right after a change of parents
+  brings the own face back, and tattoos stay when another script saves and restores the appearance.
+- The permission `/pedmenu` gives ends after its minutes and at logout.
+
+### Changed
+
+- The `isOpen` export also returns `'creator'` while the character creator or a barber, surgeon or tattoo shop is open.
 
 ## [0.3.0] - 2026-12-12
 
