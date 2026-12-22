@@ -17,8 +17,8 @@ local function numbers(over)
   return out
 end
 
-local function setup(framework)
-  local e = H.new({ files = {}, globals = { GetPlayerPed = function(s) return s end, GetEntityModel = function() return H.joaat('mp_m_freemode_01') end } })
+local function setup(framework, ped)
+  local e = H.new({ files = {}, globals = { GetPlayerPed = function(s) return s end, GetEntityModel = function() return H.joaat(ped or 'mp_m_freemode_01') end } })
   for _, f in ipairs({ 'config.lua', 'shared/locale.lua', 'shared/pieces.lua', 'shared/live.lua', 'server/guard.lua' }) do e.load(f) end
   local t = { e = e, db = F.db(e), inv = F.inventory(e), fw = F.framework(e), ui = F.ui(e) }
   e.Bridge = { framework = t.fw.impl, inventory = t.inv.impl, ui = t.ui.impl, onReady = function(fn) fn() end, names = { framework = framework or 'qbox' } }
@@ -106,6 +106,46 @@ H.test('oldclothes: the grant is given once at load; worn pieces go on, outfit p
   for _, fn in ipairs(t.fw.loaded) do fn(1, 'A') end
   t.e.advance(5000)
   H.eq(#gotGiven(t), 1)
+end)
+
+H.test('oldclothes: a character is dressed for its own body while the ped of the login is still another one', function()
+  local t = setup('qbcore', 'player_zero')
+  t.db.grants.A = { g = 'f', given = false, worn = { { cat = 'tops', slot = 'top', coll = 'pack_f1', li = 1, tex = 0 } }, pieces = { { cat = 'legs', slot = 'pants', coll = '', li = 7, tex = 0 } } }
+  for _, fn in ipairs(t.fw.loaded) do fn(1, 'A') end
+  t.e.advance(5000)
+  local worn, held = {}, {}
+  for _, r in pairs(t.db.worn) do if r.slot then worn[r.slot] = r.piece.g .. r.piece.li end end
+  for _, x in ipairs(t.inv.impl.list(1)) do held[#held + 1] = x.piece.slot end
+  H.eq({ worn, held }, { { top = 'f1' }, { 'pants' } })
+end)
+
+H.test('oldclothes: a grant waits for the inventory, and for the next login when that does not load', function()
+  local t = setup()
+  t.db.grants.A = { g = 'm', given = false, worn = {}, pieces = { { cat = 'hats', slot = 'hat', coll = '', li = 7, tex = 1 } } }
+  t.inv.loaded = false
+  for _, fn in ipairs(t.fw.loaded) do t.e.spawn(fn, 1, 'A') end
+  t.e.advance(60000)
+  H.eq({ t.db.grants.A.given, next(t.db.worn) }, { false })
+  for _, fn in ipairs(t.fw.loaded) do t.e.spawn(fn, 1, 'A') end
+  t.e.advance(2000)
+  t.inv.loaded = true
+  t.e.advance(2000)
+  H.eq({ t.db.grants.A.given, #t.inv.impl.list(1), next(t.db.worn) }, { true, 1 })
+end)
+
+H.test('oldclothes: a run that stops before the outfits are marked loses none of their pieces', function()
+  local t = setup()
+  t.db.oldOutfits = { { id = 3, citizenid = 'B', model = 'mp_m_freemode_01', components = t.e.json.encode({ comp(11, 302) }), props = '[]' } }
+  local put = t.e.DB.oldOutfitsPut
+  t.e.DB.oldOutfitsPut = function() return nil end
+  H.no(t.e.OldClothes.run(t.e.OldClothes.read(numbers())))
+  t.e.DB.oldOutfitsPut = put
+  t.e.DB.grantsAdd, put = function() error('no database') end, t.e.DB.grantsAdd
+  t.db.grants = {}
+  H.no(pcall(t.e.OldClothes.run, t.e.OldClothes.read(numbers())))
+  t.e.DB.grantsAdd = put
+  H.eq(t.e.OldClothes.run(t.e.OldClothes.read(numbers())).outfits, 1)
+  H.eq(#t.db.grants.B.pieces, 1)
 end)
 
 H.test('oldclothes: only an admin in game who was asked may send the numbers', function()
