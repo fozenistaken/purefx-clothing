@@ -196,8 +196,11 @@ namespace ArmFit.Pipe
         /// a pack or game data copied anew (same models, other times) refits nothing.</summary>
         static string SourceNote(string file) { var f = new FileInfo(file); return $"{f.Length}|{f.LastWriteTimeUtc.Ticks}"; }
 
+        static bool Repaired(string k) => C.Repair?.Contains(k, StringComparer.OrdinalIgnoreCase) == true;
+        /// <summary>The cloth a body is fitted to when the top's own file is not the model that is worn (repaired movement).</summary>
+        static MeshBin RepairedCloth(string k) => Repaired(k) ? MeshBin.Load(TopBin(k)) : null;
         static bool Tucked(string k) => C.Tuck?.Contains(k, StringComparer.OrdinalIgnoreCase) == true;
-        static string ShirtNote(string k) => ShirtLayer.Version + (Tucked(k) ? " tucked" : "");
+        static string ShirtNote(string k) => ShirtLayer.Version + (Tucked(k) ? " tucked" : "") + (Repaired(k) ? " repaired" : "");
 
         static readonly HashSet<string> Calm = new() { "idle", "walk_0.00", "walk_0.25", "walk_0.50", "walk_0.75", "run_0.25", "run_0.75", "sprint_0.30" };
 
@@ -632,7 +635,7 @@ namespace ArmFit.Pipe
             var ok = new List<string>(); MeshBin body = null;
             foreach (var k in keys)
             {
-                bool repair = C.Repair?.Contains(k, StringComparer.OrdinalIgnoreCase) == true; var repaired = TopBin(k) + ".repaired";
+                bool repair = Repaired(k); var repaired = TopBin(k) + ".repaired";
                 bool needed = Need(TopBin(k)) || repair != File.Exists(repaired); tops.TryGetValue(k, out var t);
                 if (!needed && t?.File != null && Noted(TopBin(k), SourceNote(t.File))) { Prog.Skip("top"); ok.Add(k); continue; }
                 Prog.Start("top");
@@ -664,7 +667,7 @@ namespace ArmFit.Pipe
             var todo = keys.Where(k => Need(Seen(st, name, k), shirt(k))).ToList(); Prog.Skip("seen", keys.Count - todo.Count); if (todo.Count == 0) return;
             var job = Path.Combine(SeenDir(st, name), "jobs.json"); Directory.CreateDirectory(SeenDir(st, name));
             Jobs(job, todo.Select(k => (k, shirt(k))));
-            var env = new Dictionary<string, string> { ["TEEFIT_SEENONLY"] = "1" }; if (strict) env["TEEFIT_NOTRIM"] = "1"; if (views != null) env["ARMFIT_VIEWS"] = views;
+            var env = new Dictionary<string, string> { ["TEEFIT_SEENONLY"] = "1", ["TEEFIT_TOPDIR"] = Path.Combine(W, "tops") }; if (strict) env["TEEFIT_NOTRIM"] = "1"; if (views != null) env["ARMFIT_VIEWS"] = views;
             SelfP($"seen_{st}_{name}", env, "seen", "teefit", G.ToString(), poses, job, SeenDir(st, name));
         }
 
@@ -756,7 +759,7 @@ namespace ArmFit.Pipe
                     if (!needed && Noted(f, ShirtNote(k))) { Prog.Skip("layer"); return; }
                     Prog.Start("layer");
                     var o = ShirtLayer.Run(In(st, k), out var info); Log($"{k} {st} layer 1: {info}");
-                    Save(f, ShirtNote(k), needed, to => WeightXfer.Run(MeshBin.Load(TopBin(k)), o).Save(to)); Prog.Done("layer");
+                    Save(f, ShirtNote(k), needed || Repaired(k), to => WeightXfer.Run(MeshBin.Load(TopBin(k)), o).Save(to)); Prog.Done("layer");
                 });
             foreach (var st in Styles)
             {
@@ -1036,7 +1039,7 @@ namespace ArmFit.Pipe
                 if (File.Exists(knownFile)) known = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(knownFile));
                 foreach (var k in keys.Where(k => !picks.ContainsKey(k)))
                 {
-                    mesh[k] = $"{Convert.ToHexString(System.Security.Cryptography.MD5.HashData(File.ReadAllBytes(TopBin(k))))}|{string.Join(",", PackArms())}{(Body.Women ? "|body1" : "")}|thin{ThinArm.Version}|hands3:{C.HandsOnlyWithin}:{C.ArmVChest}";
+                    mesh[k] = $"{Convert.ToHexString(System.Security.Cryptography.MD5.HashData(File.ReadAllBytes(TopBin(k))))}|{string.Join(",", PackArms())}{(Body.Women ? "|body1" : "")}|thin{ThinArm.Version}|hands3:{C.HandsOnlyWithin}:{C.ArmVChest}{(Repaired(k) ? "|repaired" : "")}";
                     if (!(Force && (Only == null || Only.Contains(k))) && known.TryGetValue(mesh[k], out var c) && (ArmFile(k, c) is not string f || File.Exists(f))) res[k] = (c, ArmFile(k, c));
                     else cur[k] = null;
                 }
@@ -1261,7 +1264,7 @@ namespace ArmFit.Pipe
                     var p = pick.Split(':'); var torso = Catalog.Resolve(G, p[1], "uppr", int.Parse(p[2])); string bin = ArmFile(k, "body"), ydd = Path.ChangeExtension(bin, ".ydd");
                     try
                     {
-                        var (moved, most) = FitArm.Make(torso, files[k], ydd, 0.004, poses, keepEdges: true, coveredEdgesMove: true);
+                        var (moved, most) = FitArm.Make(torso, files[k], ydd, 0.004, poses, keepEdges: true, cloth: RepairedCloth(k), coveredEdgesMove: true);
                         if (CustomTorsos.Texture(textures, torso) is string t) SafeFile.WriteAllText(bin + ".tex", t); else File.Delete(bin + ".tex");
                         SaveSkin(SkinMesh.Load(ydd), bin); made.Add(k);
                         Log($"{k} {pick}: {moved} covered skin vertices pushed in (at most {most * 1000:F1} mm)");
@@ -1325,12 +1328,12 @@ namespace ArmFit.Pipe
             foreach (var k in ks)
             {
                 string ydd = Path.ChangeExtension(ArmFile(k, "body"), ".ydd"), bin = ArmFile(k, "body"); var body = chosen[k];
-                var note = $"{body.Name}|{SourceNote(body.Ydd)}";
+                var note = $"{body.Name}|{SourceNote(body.Ydd)}{(Repaired(k) ? "|repaired" : "")}";
                 if ((!Need(bin, TopBin(k)) && Noted(bin, note)) || !files.TryGetValue(k, out var top) || top == null) { Prog.Skip("body"); continue; }
                 Prog.Start("body");
                 try
                 {
-                    var (moved, most) = FitArm.Make(body.Ydd, top, ydd, 0.004, poses, keepEdges: true);
+                    var (moved, most) = FitArm.Make(body.Ydd, top, ydd, 0.004, poses, keepEdges: true, cloth: RepairedCloth(k));
                     if (body.Texture != null) SafeFile.WriteAllText(bin + ".tex", body.Texture); else File.Delete(bin + ".tex");
                     SaveSkin(SkinMesh.Load(ydd), bin); SafeFile.WriteAllText(bin + ".v", note);
                     Log($"{k} body {body.Name}: {moved} covered skin vertices pushed in (at most {most * 1000:F1} mm)");
