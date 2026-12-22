@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace ArmFit.Pipe
 {
     /// <summary>
@@ -17,13 +19,29 @@ namespace ArmFit.Pipe
         /// <summary>How many parts a resource of `bytes` needs at `partBytes` each (1 = leave it whole).</summary>
         public static int PartsFor(long bytes, long partBytes) => partBytes <= 0 || bytes <= partBytes ? 1 : (int)Math.Ceiling(bytes / (double)partBytes);
 
+        static readonly Regex Part = new(@"^(.+)_part(\d+)$", RegexOptions.IgnoreCase);
+
+        /// <summary>A part's resource and number (`tops_part2` -> tops, 2); null for any other name.</summary>
+        public static (string of, int number)? PartName(string name) => Part.Match(name) is { Success: true } m && int.TryParse(m.Groups[2].Value, out int n) ? (m.Groups[1].Value, n) : null;
+
+        /// <summary>The part folders beside a resource folder.</summary>
+        public static List<string> PartsOf(string dir)
+        {
+            var name = Path.GetFileName(dir); var parent = Path.GetDirectoryName(dir);
+            return !Directory.Exists(parent) ? new() : Directory.GetDirectories(parent, name + "_part*").Where(d => PartName(Path.GetFileName(d)) is { } p && p.of.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        /// <summary>Removes a resource an earlier run made, with its parts.</summary>
+        public static void Clear(string dir)
+        {
+            foreach (var d in PartsOf(dir).Append(dir)) SafeFolder.Delete(d);
+        }
+
         public static void Join(string dir)
         {
-            var name = Path.GetFileName(dir.TrimEnd('\\', '/')); var parent = Path.GetDirectoryName(dir.TrimEnd('\\', '/'));
             // parts from an earlier run go back into the resource first (their files are its files)
-            foreach (var old in Directory.GetDirectories(parent, name + "_part*"))
+            foreach (var old in PartsOf(dir.TrimEnd('\\', '/')))
             {
-                if (!int.TryParse(Path.GetFileName(old)[(name.Length + 5)..], out _)) continue;
                 var os = Path.Combine(old, "stream");
                 if (Directory.Exists(os))
                     foreach (var f in Directory.GetFiles(os, "*", SearchOption.AllDirectories))
@@ -32,7 +50,7 @@ namespace ArmFit.Pipe
                         Directory.CreateDirectory(Path.GetDirectoryName(t));
                         File.Move(f, t, true);
                     }
-                Directory.Delete(old, true);
+                SafeFolder.Delete(old);
             }
         }
 
@@ -110,7 +128,7 @@ namespace ArmFit.Pipe
             foreach (var dir in all)
             {
                 var name = Path.GetFileName(dir); string part = "1";
-                if (System.Text.RegularExpressions.Regex.Match(name, @"^(.+)_part(\d+)$") is { Success: true } m && names.Contains(m.Groups[1].Value)) { name = m.Groups[1].Value; part = m.Groups[2].Value; }
+                if (PartName(name) is { } p && names.Contains(p.of)) { name = p.of; part = p.number.ToString(); }
                 var stream = Path.Combine(dir, "stream");
                 if (!Directory.Exists(stream)) continue;
                 if (!result.TryGetValue(name, out var parts)) result[name] = parts = new();
@@ -129,7 +147,7 @@ namespace ArmFit.Pipe
             // one spelling per folder (lists mix / and \): part entries of an earlier run are then recognised as parts
             var list = File.ReadAllLines(listFile).Select(x => x.Trim().TrimEnd('\\', '/')).Where(x => x.Length > 0).Select(x => Path.GetFullPath(x).TrimEnd('\\', '/')).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             // parts listed by an earlier run belong to their resource (Split takes them back)
-            bool IsPart(string d) => System.Text.RegularExpressions.Regex.Match(d, @"^(.*)_part\d+$") is { Success: true } m && list.Contains(m.Groups[1].Value, StringComparer.OrdinalIgnoreCase);
+            bool IsPart(string d) => PartName(d) is { } p && list.Contains(p.of, StringComparer.OrdinalIgnoreCase);
             foreach (var d in list.Where(d => !IsPart(d) && Directory.Exists(d)))
                 outList.AddRange(Split(d, (long)(gb * 1073741824), (k, r) => flags.Add(new() { ["key"] = k, ["reason"] = r })));
             SafeFile.WriteAllLines(listFile, outList);

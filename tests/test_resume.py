@@ -111,6 +111,47 @@ class Resume(unittest.TestCase):
         self.assertEqual(r.returncode, 0)
         self.same_output(self.root / "whole", self.root / "cut")
 
+    def stop_early(self, args):
+        self.pause.touch()
+        p = start(args, self.env)
+        self.assertTrue(until_paused(p))
+        p.kill(); p.wait(); p.stdout.close()
+        self.pause.unlink()
+
+    def finished(self, *args):
+        r = run_engine(*args)
+        self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
+
+    def test_an_optimise_stopped_early_keeps_nothing_of_the_last_result(self):
+        self.finished("optimise", self.optimise_job("cut"))
+        for f in self.a.rglob("*_diff_*.ytd"):
+            f.write_bytes(f.read_bytes() + b"\0")
+        next(self.a.rglob("*accs_002*.ydd")).unlink()
+        self.stop_early(["optimise", self.optimise_job("cut")])
+        self.finished("optimise", self.optimise_job("cut"))
+        self.finished("optimise", self.optimise_job("whole"))
+        self.same_output(self.root / "whole", self.root / "cut")
+
+    def test_an_apply_stopped_early_keeps_nothing_of_the_last_result(self):
+        _, found = classify(self, self.root, [self.a, self.b], name="cls")
+        coat = next(p for p in found["m"]["pieces"] if ":11:" in p["key"])
+        edits = {coat["fingerprint"]: {"key": coat["key"], "copies": {}, "slot": 8}}
+        moved, none = (write_json(self.root / f"{name}.json", {"version": 1, "pieces": pieces}) for name, pieces in (("moved", edits), ("none", {})))
+        job = lambda name, lib: write_json(self.root / f"apply_{name}.json", {"library": lib, "packs": [str(self.b), str(self.a)], "out": str(self.root / name)})
+        self.finished("apply", job("cut", moved))
+        self.stop_early(["apply", job("cut", none)])
+        self.finished("apply", job("cut", none))
+        self.finished("apply", job("whole", none))
+        self.same_output(self.root / "whole", self.root / "cut")
+
+    def test_a_first_apply_stopped_at_its_first_write_starts_again(self):
+        library = write_json(self.root / "library.json", {"version": 1, "pieces": {}})
+        out = self.root / "cut"
+        out.mkdir()
+        (out / "progress.json.tmp.1.1.tmp").write_text("{", encoding="utf8")
+        self.finished("apply", write_json(self.root / "apply.json", {"library": library, "packs": [str(self.a)], "out": str(out)}))
+        self.assertEqual(list(out.glob("*.tmp")), [])
+
     def test_classify_reuses_finished_pieces(self):
         _, first = classify(self, self.root, [self.a, self.b], name="cls")
         cache = self.root / "project" / "cls" / "_classify" / "pieces_m.jsonl"

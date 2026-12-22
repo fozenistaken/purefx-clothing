@@ -61,6 +61,10 @@ namespace ArmFit.Pipe
             var prog = new Progress(C.Out); prog.Stage("reading");
 
             var res = Packs.Read(C.Packs, Flag);
+            // combined: one resource of merged collections. Not combined: every pack copied under its own name (its
+            // collections, file names and numbers unchanged) and the same fixes applied to the copies
+            var outDirs = (C.Combine ? new[] { C.OutName } : res.Select(r => r.Name)).Select(n => Path.Combine(C.Out, n)).ToList();
+            if (!C.Analyse && NotUsable(C, res, outDirs) is string problem) return Views.Missing(problem);
             var j = new Journal(Path.Combine(C.Out, "_resume"), Journal.Key(File.ReadAllText(args[1]), C.Packs.Append(C.Layout)));
             var colls = res.SelectMany(r => r.Collections).ToList();
             Console.WriteLine($"optimise: {res.Count} resource{(res.Count == 1 ? "" : "s")}, {colls.Count} collections, {colls.Sum(c => c.Files.Count)} clothing files");
@@ -104,7 +108,7 @@ namespace ArmFit.Pipe
             if (C.Analyse)
             {
                 long partBytes = (long)(C.PartGB * 1073741824);
-                var sizes = res.ToDictionary(r => r.Name, r => Parcel.Size(r.Dir));
+                var sizes = res.ToDictionary(r => r.Name, r => r.Parts.Prepend(r.Dir).Sum(Parcel.Size));
                 foreach (var r in res)
                 {
                     int parts = Parcel.PartsFor(sizes[r.Name], partBytes > 0 ? partBytes : 5L * 1073741824);
@@ -135,17 +139,22 @@ namespace ArmFit.Pipe
             var found = flags.ToList(); flags.Clear();
             SafeFile.WriteAllText(Path.Combine(C.Out, "flags_input.json"), JsonSerializer.Serialize(found.OrderBy(f => f["key"], StringComparer.OrdinalIgnoreCase), new JsonSerializerOptions { WriteIndented = true }));
             {
-                // combined: one resource of merged collections. Not combined: every pack copied under its own name (its
-                // collections, file names and numbers unchanged) and the same fixes applied to the copies
-                List<string> outDirs; Dictionary<string, Combine.Placement> place = null; string dir = null;
+                Dictionary<string, Combine.Placement> place = null; string dir = null;
                 var prints = string.IsNullOrEmpty(C.Layout) ? null : ArmFit.Pipe.Layout.Prints(C.Packs.Where(Directory.Exists));
-                outDirs = C.Combine ? new() { Path.Combine(C.Out, C.OutName) } : res.Select(r => Path.Combine(C.Out, r.Name)).ToList();
-                bool resume = j.Resumed;
-                if (resume) { foreach (var d in outDirs.Where(Directory.Exists)) Parcel.Join(d); Leftovers(C.Out); }
+                // files in the output are this job's own only after its first clearing: a run can stop before that
+                bool resume = j.Passed("cleared");
+                if (resume) foreach (var d in outDirs.Where(Directory.Exists)) Parcel.Join(d);
+                if (j.Resumed) SafeFile.DeleteLeftovers(C.Out);
                 var combined = new ConcurrentQueue<(string key, string reason)>();
                 while (true)
                 {
                     int copied = 0; combined.Clear();
+                    if (!resume)
+                    {
+                        j.Drop("cleared", "copy", "texture", "fix", "weights", "recheck");
+                        foreach (var d in outDirs) Parcel.Clear(d);
+                        j.Pass("cleared");
+                    }
                     if (C.Combine)
                     {
                         prog.Stage("combining");
@@ -160,9 +169,9 @@ namespace ArmFit.Pipe
                         for (int ri = 0; ri < res.Count; ri++)
                         {
                             var r = res[ri]; var to = outDirs[ri];
-                            foreach (var f in Packs.FilesOf(r.Dir))
+                            foreach (var (f, inside) in r.Files())
                             {
-                                var t = Path.Combine(to, Path.GetRelativePath(r.Dir, f));
+                                var t = Path.Combine(to, inside);
                                 Directory.CreateDirectory(Path.GetDirectoryName(t));
                                 if (!(resume && File.Exists(t))) { SafeFile.Copy(f, t, true); copied++; }
                                 Combine.Copies[f] = t;
@@ -172,7 +181,7 @@ namespace ArmFit.Pipe
                     }
                     if (!(resume && j.Passed("copy") && copied > 0)) break;
                     Console.WriteLine($"resume: {copied} output files were missing, the output is made again");
-                    j.Drop("copy", "texture", "fix", "weights", "recheck"); resume = false;
+                    resume = false;
                 }
                 foreach (var (k, r) in combined) Flag(k, r);
                 j.Pass("copy");
@@ -299,9 +308,19 @@ namespace ArmFit.Pipe
             if (n[1] > 0) NeedSplit[f] = true;
         }
 
-        static void Leftovers(string dir)
+        /// <summary>Why the output folders cannot be written: they are made again on every run, so none may be, hold or lie
+        /// in one of the packs, reach out of the output folder, or serve two packs.</summary>
+        static string NotUsable(Config C, List<PackResource> res, List<string> outDirs)
         {
-            foreach (var f in Directory.EnumerateFiles(dir, "*.tmp", SearchOption.AllDirectories).Where(f => System.Text.RegularExpressions.Regex.IsMatch(f, @"\.\d+\.\d+\.tmp$")).ToList()) File.Delete(f);
+            string root = Path.GetFullPath(C.Out).TrimEnd('\\', '/');
+            var sources = C.Packs.Where(Directory.Exists).Concat(res.SelectMany(r => r.Parts.Prepend(r.Dir))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            foreach (var d in outDirs)
+            {
+                if (!string.Equals(Path.GetDirectoryName(Path.GetFullPath(d)), root, StringComparison.OrdinalIgnoreCase)) return $"not a folder name for the result: {Path.GetFileName(d)}";
+                foreach (var o in Parcel.PartsOf(d).Append(d))
+                    if (sources.FirstOrDefault(s => SafeFolder.Overlap(s, o)) is string pack) return $"the pack {pack} is where the result {o} goes: pick another output folder or name";
+            }
+            return outDirs.GroupBy(d => d, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice ? $"two packs are named {Path.GetFileName(twice.Key)}: rename one" : null;
         }
 
         static readonly ConcurrentDictionary<string, bool> NeedSplit = new(), NeedMips = new();

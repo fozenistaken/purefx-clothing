@@ -47,16 +47,13 @@ namespace ArmFit.Pipe
         public static Dictionary<string, Placement> Run(List<PackResource> res, string outDir, Options o, Action<string, string> flag)
         {
             var colls = res.SelectMany(r => r.Collections).Where(c => c.Ymt != null).ToList();
-            var alternates = res.SelectMany(r => r.Alternates).ToList();
+            var alternates = res.SelectMany(r => r.Alternates.Select(f => (r, doc: Packs.ReadData(r, f, flag)))).Where(a => a.doc != null).ToList();
             // switches per target collection (alternates are counted where they apply)
             var switches = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);   // ped|collection -> switches
-            foreach (var a in alternates)
-            {
-                var d = new XmlDocument(); d.Load(a);
+            foreach (var (_, d) in alternates)
                 foreach (XmlElement ped in d.SelectNodes("//peds/Item"))
                     foreach (XmlElement s in ped.SelectNodes("switches/Item"))
                     { var n = s["dlcNameHash"]?.InnerText.Trim(); if (n != null) { var k = Collection.KeyOf(ped["name"]?.InnerText.Trim() ?? "", n); switches[k] = switches.GetValueOrDefault(k) + 1; } }
-            }
 
             // plan: per ped, neighbours merged while every slot fits
             var place = new Dictionary<string, Placement>(StringComparer.OrdinalIgnoreCase);
@@ -104,6 +101,7 @@ namespace ArmFit.Pipe
                 List<Collection> cur = null; Dictionary<string, int> tot = null; int alt = 0;
                 foreach (var c in colls.Where(c => c.Ped == ped))
                 {
+                    if (place.ContainsKey(c.Key)) { flag(c.Name, "collection name used twice for one ped: the second copy is left out"); continue; }
                     var need = c.Drawables.Concat(c.Props).ToList();
                     int calt = switches.GetValueOrDefault(c.Key);
                     bool fits = cur != null && need.All(kv => tot.GetValueOrDefault(kv.Key) + kv.Value <= o.MaxPerCollection) && alt + calt <= o.MaxAlternatesPerCollection;
@@ -115,8 +113,7 @@ namespace ArmFit.Pipe
                     var p = new Placement { NewName = chunks[^1].name };
                     foreach (var (k, v) in need) { p.Offset[k] = tot.GetValueOrDefault(k); tot[k] = p.Offset[k] + v; }
                     alt += calt; cur.Add(c);
-                    if (place.ContainsKey(c.Key)) flag(c.Name, "collection name used twice for one ped: the second copy is left out");
-                    else { place[c.Key] = p; if (!blocks.ContainsKey(p.NewName)) blocks[p.NewName] = new(); foreach (var (k, _) in need) blocks[p.NewName].Add((c, k)); }
+                    place[c.Key] = p; if (!blocks.ContainsKey(p.NewName)) blocks[p.NewName] = new(); foreach (var (k, _) in need) blocks[p.NewName].Add((c, k));
                 }
             }
 
@@ -124,7 +121,7 @@ namespace ArmFit.Pipe
             var creatures = Creatures(res, place, read, flag);
             string CreatureOf(string ped, string name) => creatures.TryGetValue(Body(ped), out var cr) && cr.Users.Contains(name) ? CreatureMeta.NameOf(Body(ped), o.OutName) : "";
 
-            if (!o.Resume && Directory.Exists(outDir)) Directory.Delete(outDir, true);
+            if (!o.Resume) SafeFolder.Delete(outDir);
             var stream = Path.Combine(outDir, "stream"); Directory.CreateDirectory(stream);
             var metas = new List<string>(); var written = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var (body, cr) in creatures.Where(x => x.Value.Users.Count > 0))
@@ -160,27 +157,25 @@ namespace ArmFit.Pipe
             }
             // data files that refer to collections: renamed and renumbered
             var alts = new List<string>();
-            for (int i = 0; i < alternates.Count; i++)
+            foreach (var (r, d) in alternates)
             {
-                var d = new XmlDocument(); d.PreserveWhitespace = true; d.Load(alternates[i]);
                 foreach (XmlElement it in d.SelectNodes("//*[dlcNameHash]"))
                 {
                     // the ped this entry is for: the nearest peds/Item ancestor's <name>
                     XmlNode a = it.ParentNode; while (a != null && !(a is XmlElement ae && ae.Name == "Item" && ae.ParentNode?.Name == "peds")) a = a.ParentNode;
                     var pedName = (a as XmlElement)?["name"]?.InnerText.Trim() ?? "";
                     var dn = it["dlcNameHash"]; if (!place.TryGetValue(Collection.KeyOf(pedName, dn.InnerText.Trim()), out var p)) continue;
-                    int comp = int.Parse(it["component"].GetAttribute("value"));
-                    var idx = it["index"]; string pre = Packs.CompPrefix[comp];
-                    if (p.At(pre, int.Parse(idx.GetAttribute("value"))) is not { } to) { if (p.Pieces == null) dn.InnerText = p.Name(pre); continue; }
+                    if (Packs.Names(it) is not { } named) { flag(r.Name, "an alternates entry names no component and drawable: kept as it is"); continue; }
+                    string pre = Packs.CompPrefix[named.comp];
+                    if (p.At(pre, named.index) is not { } to) { if (p.Pieces == null) dn.InnerText = p.Name(pre); continue; }
                     dn.InnerText = to.name;
-                    idx.SetAttribute("value", to.index.ToString());
+                    it["index"].SetAttribute("value", to.index.ToString());
                 }
-                var f = $"alternates_{i + 1}.meta"; SafeFile.Save(d, Path.Combine(outDir, f)); alts.Add(f);
+                var f = $"alternates_{alts.Count + 1}.meta"; SafeFile.Save(d, Path.Combine(outDir, f)); alts.Add(f);
             }
-            var fps = new List<string>(); int fpi = 0;
-            foreach (var fp in res.SelectMany(r => r.FirstPerson))
+            var fps = new List<string>();
+            foreach (var d in res.SelectMany(r => r.FirstPerson.Select(f => Packs.ReadData(r, f, flag))).Where(d => d != null))
             {
-                var d = new XmlDocument(); d.PreserveWhitespace = true; d.Load(fp);
                 foreach (XmlElement an in d.SelectNodes("//assetName"))
                 {
                     var v = an.InnerText.Trim(); int sl = v.IndexOf('/'); if (sl < 0) continue;
@@ -191,7 +186,7 @@ namespace ArmFit.Pipe
                     var to = p.At(prefix, index) ?? (p.Name(prefix), index);
                     an.InnerText = $"{c.Ped}_{to.name}/{rest[..at]}{to.index:000}{rest[(at + 3)..]}";
                 }
-                var f = $"first_person_{++fpi}.meta"; SafeFile.Save(d, Path.Combine(outDir, f)); fps.Add(f);
+                var f = $"first_person_{fps.Count + 1}.meta"; SafeFile.Save(d, Path.Combine(outDir, f)); fps.Add(f);
             }
             // streamed files that belong to no collection (models, maps): carried over as they are
             foreach (var f in res.SelectMany(r => r.OtherFiles))
