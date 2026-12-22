@@ -17,8 +17,8 @@ local function numbers(over)
   return out
 end
 
-local function setup(framework, ped)
-  local e = H.new({ files = {}, globals = { GetPlayerPed = function(s) return s end, GetEntityModel = function() return H.joaat(ped or 'mp_m_freemode_01') end } })
+local function setup(framework, ped, files)
+  local e = H.new({ files = files or {}, globals = { GetPlayerPed = function(s) return s end, GetEntityModel = function() return H.joaat(ped or 'mp_m_freemode_01') end } })
   for _, f in ipairs({ 'config.lua', 'shared/locale.lua', 'shared/pieces.lua', 'shared/live.lua', 'server/guard.lua' }) do e.load(f) end
   local t = { e = e, db = F.db(e), inv = F.inventory(e), fw = F.framework(e), ui = F.ui(e) }
   e.Bridge = { framework = t.fw.impl, inventory = t.inv.impl, ui = t.ui.impl, onReady = function(fn) fn() end, names = { framework = framework or 'qbox' } }
@@ -117,6 +117,22 @@ H.test('oldclothes: a character is dressed for its own body while the ped of the
   for _, r in pairs(t.db.worn) do if r.slot then worn[r.slot] = r.piece.g .. r.piece.li end end
   for _, x in ipairs(t.inv.impl.list(1)) do held[#held + 1] = x.piece.slot end
   H.eq({ worn, held }, { { top = 'f1' }, { 'pants' } })
+end)
+
+H.test('oldclothes: a waiting piece whose place moved since is still given', function()
+  local MOVED = '{"pieces":[{"key":"m:pack_m1:11:1","aliasOf":"x","aliasKey":"m:pack_m1:9:4"}]}'
+  local t = setup(nil, nil, { ['data/items_m.json'] = MOVED })
+  local old = { cat = 'tops', slot = 'top', coll = 'pack_m1', li = 1, tex = 2 }
+  t.db.grants.A = { g = 'm', given = false, worn = { old }, pieces = { old } }
+  for _, fn in ipairs(t.fw.loaded) do fn(1, 'A') end
+  t.e.advance(5000)
+  H.eq({ select(2, next(t.db.worn)).piece.li, #t.inv.impl.list(1) }, { 1, 1 })
+  t = setup(nil, nil, { ['data/items_m.json'] = MOVED, ['data/script_data.json'] = '{"pieces":{"m:pack_m1:11:1":{"hidden":true}}}' })
+  t.db.grants.A = { g = 'm', given = false, worn = { old }, pieces = {} }
+  for _, fn in ipairs(t.fw.loaded) do fn(1, 'A') end
+  t.e.advance(5000)
+  local p = select(2, next(t.db.worn)).piece
+  H.eq({ p.slot, p.li, p.tex }, { 'vest', 4, 2 })
 end)
 
 H.test('oldclothes: a grant waits for the inventory, and for the next login when that does not load', function()

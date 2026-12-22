@@ -400,8 +400,7 @@ function Pieces.clean(g, b, groups)
   local li, tex, coll = whole(b.li, 0, 4095), whole(b.tex, 0, 25), Pieces.coll(b.coll)
   if not slot or not li or not tex or not coll then return nil end
   local part = Pieces.partOf(cat)
-  local gone = Pieces.aliases(g)[part]
-  if Pieces.hidden(g, part, coll, li, tex) or (gone and gone[key(coll, li)]) then return nil end
+  if Pieces.hidden(g, part, coll, li, tex) then return nil end
   local job = Pieces.jobGroup(g, part, coll, li)
   if job and not (groups and groups[job]) then return nil end
   if cat.comp == 10 and (cat.gloves == true) ~= (Pieces.gloves(g).set[key(coll, li)] == true) then return nil end

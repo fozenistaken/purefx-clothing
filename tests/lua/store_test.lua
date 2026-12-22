@@ -92,7 +92,14 @@ end)
 H.test('the old place of a moved piece is not sold, it would become the new piece when it is worn', function()
   local t = setup()
   H.eq({ t.ui.call('buy', 1, { top(40) }, 'cash', false) }, { false, 'basket' })
-  H.eq({ t.fw.money[1].cash, #t.inv.uids(1) }, { 1000, 0 })
+  t.e.Store.grant(1)
+  H.eq({ t.ui.call('buy', 1, { top(40) }, 'cash', false, true) }, { false, 'basket' })
+  t.e.Config.Starter = { enabled = true, required = {} }
+  H.eq({ t.ui.call('starter', 1, { top(40) }) }, { false, 'basket' })
+  H.eq({ t.fw.money[1].cash, #t.inv.uids(1), next(t.db.worn) }, { 1000, 0 })
+  t.e.Audit = { person = function() end, add = function() end }
+  local r = t.e.spawn(t.e.ownExports.give, 1, { g = 'm', cat = 'tops', coll = 'pack_m1', li = 40 }, false)
+  H.eq({ r.values[1] ~= false, #t.inv.uids(1) }, { true, 1 })
 end)
 
 H.test('a basket that is not a list is refused', function()

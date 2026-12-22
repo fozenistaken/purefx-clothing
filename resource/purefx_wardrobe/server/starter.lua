@@ -37,7 +37,7 @@ local function read(src, list)
   local g, out, used = Worn.genderOf(src), {}, {}
   for i = 1, #list do
     local piece = Pieces.clean(g, list[i])
-    if not piece or used[piece.slot] or Pieces.CAT[list[i].cat].off or not Pieces.forSale(piece) then return nil, 'basket' end
+    if not piece or Pieces.now(piece) ~= piece or used[piece.slot] or Pieces.CAT[list[i].cat].off or not Pieces.forSale(piece) then return nil, 'basket' end
     used[piece.slot] = true
     out[i] = piece
   end
