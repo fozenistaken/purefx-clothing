@@ -451,3 +451,42 @@ H.test('the page sets prices only for an admin with a menu open', function()
     end
   end
 end)
+
+local function inRoom(civil, look)
+  local t, ped = new()
+  t.worn(civil)
+  t.e.Dress.uniform(look)
+  local function on() return { ped.comps[3][1], ped.comps[3][2], ped.comps[8][1], ped.comps[8][2] } end
+  local before = on()
+  openRoom(t)
+  nui(t, 'match')
+  nui(t, 'wear', { cat = 'shoes', coll = '', li = 5, tex = 0 })
+  local inside = on()
+  nui(t, 'close')
+  return before, inside, on(), t, ped
+end
+
+H.test('room: opening it in a uniform changes neither its arms nor its undershirt', function()
+  local shirt = { 'pack_m2', 20, 0 }
+  local before, inside, after = inRoom({ top = { 'pack_m1', 2, 0, 'none', 0 }, gloves = { 'pack_m3', 2, 0 } }, { ['11'] = { 'pack_m1', 30, 0 }, ['3'] = { '', 4, 0 }, ['8'] = shirt, ['10'] = { '', 0, 0 } })
+  H.eq({ before, inside, after }, { { '', 4, 'pack_m2', 20 }, { '', 4, 'pack_m2', 20 }, { '', 4, 'pack_m2', 20 } })
+  before, inside, after = inRoom({ top = { 'pack_m1', 2, 0, 'none', 0 } }, { ['11'] = { 'pack_m1', 30, 0 }, ['3'] = { 'pack_m4', 1, 0 }, ['8'] = shirt, ['10'] = { 'pack_m3', 2, 0 } })
+  H.eq({ before, inside, after }, { { 'pack_m4', 1, 'pack_m2', 20 }, { 'pack_m4', 1, 'pack_m2', 20 }, { 'pack_m4', 1, 'pack_m2', 20 } })
+end)
+
+H.test('room: a new top over a uniform brings its own undershirt', function()
+  local _, _, _, t, ped = inRoom({}, { ['11'] = { 'pack_m1', 30, 0 }, ['3'] = { '', 4, 0 }, ['8'] = { '', 15, 0 } })
+  openRoom(t)
+  nui(t, 'wear', { cat = 'tops', coll = 'pack_m1', li = 2, tex = 0 })
+  H.eq({ ped.comps[8][1], ped.comps[8][2] }, { 'pack_m2', 10 })
+end)
+
+H.test('store: gloves tried on over a uniform do not follow it out', function()
+  local t, ped = new()
+  t.worn({ top = { 'pack_m1', 2, 0, 'none', 0 } })
+  t.e.Dress.uniform({ ['11'] = { 'pack_m1', 30, 0 }, ['3'] = { '', 4, 0 }, ['8'] = { '', 15, 0 }, ['10'] = { '', 0, 0 } })
+  openStore(t)
+  nui(t, 'wear', { cat = 'gloves', coll = 'pack_m3', li = 2, tex = 0 })
+  nui(t, 'close')
+  H.eq({ ped.comps[3], t.e.Match.state.glove }, { { '', 4, 0 }, nil })
+end)

@@ -283,6 +283,33 @@ function Pieces.handless(g)
   end)
 end
 
+local function fitted(g)
+  return once('fitted_' .. g, function()
+    local out = { ['3'] = {}, ['8'] = {} }
+    local function add(part, v)
+      if v then out[part][key(v[1], v[2])] = true end
+    end
+    for _, e in pairs(Pieces.match(g).tops) do
+      for _, field in ipairs({ 'a', 'ta', 'ba', 'ca' }) do add('3', e[field]) end
+      for _, shirt in pairs(e.s or {}) do add('8', shirt) end
+    end
+    for arm, copy in pairs(Pieces.handless(g).to) do
+      out['3'][arm] = true
+      add('3', copy)
+    end
+    for top in pairs(scripted(g)['11'] or {}) do
+      local coll, li = top:match('^(.*):(%d+)$')
+      add('3', Pieces.topChoice(g, coll, math.tointeger(tonumber(li))).arm)
+    end
+    return out
+  end)
+end
+
+function Pieces.emptied(g, part, coll, li)
+  local kind = coll:lower():match('^purefx_(%a+)_')
+  return (kind == 'arms' or kind == 'shirts') and next(Pieces.match(g).tops) ~= nil and not fitted(g)[part][key(coll, li)]
+end
+
 function Pieces.packLabel(coll)
   if coll == nil or coll == '' then return L('ui_rockstar') end
   for _, p in ipairs(Config.PackLabels) do

@@ -324,6 +324,7 @@ RegisterNUICallback('wear', function(d, cb)
   else Ped.setComp(p, cat.comp, '', (Config.Off[g] or {})[cat.comp] or 0, 0) end
   if cat.gloves then Match.state.glove = not d.none and { coll, li, tex } or nil
   elseif cat.comp == 10 then Match.state.glove = nil end
+  if cat.comp == 11 and Match.state.shirt == 'manual' then Match.state.shirt, Match.state.shirtTex = 'auto', 0 end
   local info = Match.auto(p)
   local count = d.none and 0 or texCount(p, cat, coll, li)
   cb({ texCount = count, skip = hiddenColours(p, cat, coll, li, count), match = info, state = matchState(), strip = stripState() })
