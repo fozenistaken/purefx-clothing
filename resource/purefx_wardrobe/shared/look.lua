@@ -210,12 +210,20 @@ end
 
 local function fadeKey(f) return f and Look.tattooKey(f) or '' end
 
+local function hairColl(h) return h.coll and (h.coll == '' and 'base' or h.coll:lower()) end
+
+local function hairSame(s, a, b)
+  if s.also and a.coll and b.coll then return hairColl(a) == hairColl(b) and a.li == b.li and a.texture == b.texture end
+  for _, k in ipairs(s.hair or {}) do
+    if a[k] ~= b[k] then return false end
+  end
+  return true
+end
+
 local function serviceSame(s, from, to)
   if s.fade and fadeKey(from.fade) ~= fadeKey(to.fade) then return false end
   if s.tattoos and not sameTattoos(from.tattoos, to.tattoos) then return false end
-  for _, k in ipairs(s.hair or {}) do
-    if from.hair[k] ~= to.hair[k] then return false end
-  end
+  if not hairSame(s, from.hair, to.hair) then return false end
   for _, k in ipairs(s.overlays or {}) do
     if not overlaySame(from.headOverlays[k], to.headOverlays[k]) then return false end
   end
@@ -236,8 +244,10 @@ end
 function Look.take(kind, from, to)
   local out = Look.clean(from)
   for _, s in ipairs(Look.SHOPS[kind] or {}) do
-    for _, k in ipairs(s.hair or {}) do out.hair[k] = to.hair[k] end
-    for _, k in ipairs(s.also or {}) do out.hair[k] = to.hair[k] end
+    if not hairSame(s, from.hair, to.hair) then
+      for _, k in ipairs(s.hair) do out.hair[k] = to.hair[k] end
+      for _, k in ipairs(s.also or {}) do out.hair[k] = to.hair[k] end
+    end
     for _, k in ipairs(s.overlays or {}) do
       local o = to.headOverlays[k]
       out.headOverlays[k] = { style = o.style, opacity = o.opacity, color = o.color, secondColor = o.secondColor }

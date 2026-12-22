@@ -45,6 +45,7 @@ local function server(opts)
     names = { framework = 'qbox', creator = 'purefx' },
     onReady = function(fn) fn() end,
     framework = {
+      onUnloaded = function() end,
       getCharId = function(src) return 'C' .. src end,
       isCurrent = function() return w.current end,
       charge = function(src, account, amount)
@@ -275,4 +276,20 @@ H.test('shops client: a cancel right after the last change asks again until the 
   H.eq({ #calls, calls[2][2], calls[2][3], calls[2][1] - calls[1][1] >= 500 }, { 2, 'barber', false, true })
   e.spawn(started.onClose, true)
   H.eq(#calls, 2)
+end)
+
+H.test('shops: another haircut under the old hair number is paid like any other, and one that is not paid is not saved', function()
+  local e, w, call = server()
+  local to = head(e)
+  to.hair.coll, to.hair.li = 'mp_m_x', 5
+  to.hair.color = to.hair.color + 1
+  H.ok(call('shopPay', 5, 'barber', to, 'cash'))
+  H.eq(e.json.decode(w.skin).hair.coll, nil)
+  to.hair.style = to.hair.style + 1
+  H.ok(call('shopPay', 5, 'barber', to, 'cash'))
+  H.eq({ e.json.decode(w.skin).hair.coll, e.json.decode(w.skin).hair.li }, { 'mp_m_x', 5 })
+  local paid = #w.charged
+  to.hair.li = 6
+  H.ok(call('shopPay', 5, 'barber', to, 'cash'))
+  H.eq({ #w.charged, e.json.decode(w.skin).hair.li }, { paid + 1, 6 })
 end)
