@@ -60,7 +60,7 @@ H.test('fades: the parlour tells the ped which tattoos are saved when it opens, 
   e.Ped = { gender = function() return 'm' end, getHead = function() return e.Look.clean(head) end, headChoices = function() return {} end,
     knowTattoos = function(_, list) known = list end, setHead = function(_, h) put = h end }
   e.Menu = { isOpen = function() return false end }
-  e.Bridge = { ui = { clearPrompt = function() end, screen = function() end } }
+  e.Bridge = { onReady = function() end, ui = { clearPrompt = function() end, screen = function() end } }
   e.Camera = { on = function() end, off = function() end, preset = function() end }
   e.Hair = { pause = function() end }
   e.load('client/creator.lua')

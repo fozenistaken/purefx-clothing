@@ -3,14 +3,17 @@ Ped = { COMPS = { 1, 3, 4, 5, 6, 7, 8, 9, 10, 11 }, PROPS = { 0, 1, 2, 6, 7 } }
 local RES = GetCurrentResourceName()
 local MODEL_WAIT = 5000
 local catalogue, fadeBy, currentFade
+local asked = 0
 
 function Ped.setModel(model)
+  asked = asked + 1
+  local mine = asked
   local hash = type(model) == 'string' and joaat(model) or model
   if type(hash) ~= 'number' or GetEntityModel(PlayerPedId()) == hash or not IsModelInCdimage(hash) then return PlayerPedId() end
   RequestModel(hash)
   local stop = GetGameTimer() + MODEL_WAIT
-  while not HasModelLoaded(hash) and GetGameTimer() < stop do Wait(0) end
-  if HasModelLoaded(hash) then
+  while mine == asked and not HasModelLoaded(hash) and GetGameTimer() < stop do Wait(0) end
+  if mine == asked and HasModelLoaded(hash) then
     SetPlayerModel(PlayerId(), hash)
     SetModelAsNoLongerNeeded(hash)
     SetPedDefaultComponentVariation(PlayerPedId())
@@ -112,10 +115,10 @@ local function waitBlend(p)
   while not HasPedHeadBlendFinished(p) and GetGameTimer() < stop do Wait(0) end
 end
 
-function Ped.setHead(p, head, blendOnly)
+function Ped.setHead(p, head, blendOnly, now)
   local hb = head.headBlend
   SetPedHeadBlendData(p, hb.shapeFirst, hb.shapeSecond, hb.shapeThird, hb.skinFirst, hb.skinSecond, hb.skinThird, hb.shapeMix + 0.0, hb.skinMix + 0.0, hb.thirdMix + 0.0, false)
-  waitBlend(p)
+  if not now then waitBlend(p) end
   if blendOnly then return end
   for i, k in ipairs(Look.FEATURES) do SetPedFaceFeature(p, i - 1, head.faceFeatures[k] + 0.0) end
   for i, k in ipairs(Look.OVERLAYS) do

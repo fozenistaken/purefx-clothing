@@ -43,6 +43,7 @@ function Peds.become(model, head)
   local home = LocalPlayer.state[HOME]
   if not home then return p end
   p = Ped.setModel(home)
+  if GetEntityModel(p) ~= home then return p end
   if head then Ped.setHead(p, head) end
   Dress.again()
   return p
@@ -61,16 +62,16 @@ local function applySaved()
 end
 
 local function openMenu()
-  local now = saved()
+  local now, info = saved(), nil
   if not Ped.gender(PlayerPedId()) then
     if not LocalPlayer.state[HOME] then
       Bridge.ui.notify('error', 'only_freemode')
       return
     end
-    local info = Bridge.ui.call('lookGet')
-    Peds.become(false, type(info) == 'table' and Look.clean(info.head) or nil)
+    info = Creator.info()
+    Peds.become(false, Look.clean(info.head))
   end
-  Creator.edit(true, nil, { peds = Peds.list(), ped = now })
+  Creator.edit(true, nil, { peds = Peds.list(), ped = now }, info)
 end
 
 RegisterNetEvent(RES .. ':pedMenu', function()

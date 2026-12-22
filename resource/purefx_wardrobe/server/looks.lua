@@ -88,7 +88,11 @@ local function handedOff(src)
   return sheet and sheet.metadata and sheet.metadata.creatorPending == true or false
 end
 
-local function creating(src) return Bridge.names.creator == 'purefx' and (handedOff(src) or Starter.needed(src)) end
+local function faceless(src)
+  return Bridge.names.framework ~= 'whip' and Bridge.framework.getCharId(src) ~= nil and Looks.get(src) == nil
+end
+
+local function creating(src) return Bridge.names.creator == 'purefx' and (handedOff(src) or Starter.needed(src) or faceless(src)) end
 
 function Looks.mayEdit(src) return open[src] == true or creating(src) end
 
@@ -177,6 +181,7 @@ Bridge.onReady(function()
     return Drafts.drop(src, 'creator')
   end)
   Bridge.ui.register('lookGet', { rate = 1000 }, function(src)
-    return { head = Looks.get(src) or false, draft = creating(src) and Looks.draft(src) or false, name = Bridge.framework.getName(src) }
+    local create = creating(src)
+    return { head = Looks.get(src) or false, create = create, draft = create and Looks.draft(src) or false, name = Bridge.framework.getName(src) }
   end)
 end)

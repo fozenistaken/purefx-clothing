@@ -11,6 +11,8 @@ local function head(e)
   return h
 end
 
+local function saved(e) return { id = 1, skin = e.json.encode(head(e)) } end
+
 local function server(framework, opts)
   opts = opts or {}
   local log, registered, commands = {}, {}, {}
@@ -43,10 +45,12 @@ local function server(framework, opts)
 end
 
 H.test('looks: nobody may save a free face unless the creator is due or an admin opened it', function()
-  local e, log, reg = server('qbox')
+  local db = {}
+  local e, log, reg = server('qbox', { db = db })
+  db.single = saved(e)
   local save = reg.lookSave[2]
   H.eq({ save(1, head(e)) }, { false, 'done' })
-  H.eq(#log, 0)
+  H.eq(#log, 1)
   e.Bridge.names.creator = 'whip'
   H.eq({ save(5, head(e)) }, { false, 'done' })
 end)
@@ -66,7 +70,9 @@ H.test('looks: a new character on Qbox gets a playerskins row; an old row keeps 
 end)
 
 H.test('looks: a look opened by staff saves once', function()
-  local e, log, reg = server('esx', { db = { single = { skin = '{}' }, update = 1 } })
+  local db = { update = 1 }
+  local e, log, reg = server('esx', { db = db })
+  db.single = saved(e)
   H.eq({ reg.lookSave[2](4, head(e)) }, { false, 'done' })
   e.Looks.allow(4)
   H.eq({ reg.lookSave[2](4, head(e)) }, { true })
@@ -107,7 +113,7 @@ H.test('creator bridge: the whole contract; a saved face is put on at login, no 
   e.Bridge.onReady = function(fn) fn() end
   local answer = { head = false, name = 'Dee' }
   e.Bridge.ui = { call = function(n) return n == 'lookGet' and answer or nil end }
-  e.Creator = { open = false, edit = function(cancel, onClose) opened = opened + 1 e.closeIt = onClose return true end }
+  e.Creator = { open = false, info = function() return answer end, edit = function(cancel, onClose) opened = opened + 1 e.closeIt = onClose return true end }
   e.Ped = { setHead = function(_, h) setHead = h end }
   e.load('bridge/creator/purefx.lua')
   local b = e.Bridge.build('creator', 'purefx', 'client')
@@ -139,6 +145,7 @@ local function draftDb(rows)
   return {
     single = function(sql, v)
       if sql:find('purefx_drafts', 1, true) then return rows[v[1] .. '|' .. v[2]] end
+      return rows.look
     end,
     update = function(sql, v)
       if sql:find('INSERT INTO `purefx_drafts`', 1, true) then rows[v[1] .. '|' .. v[2]] = { data = v[3] } return 1 end
@@ -154,6 +161,7 @@ H.test('drafts: each change of a new character is kept, a drop mid-step resumes 
   local e, _, reg = server('qbox', { db = draftDb(rows) })
   local h = head(e)
   h.faceFeatures.noseWidth = 0.7
+  rows.look = saved(e)
   H.eq({ reg.lookDraft[2](1, h, 'hair') }, { false, 'done' })
   H.ok(reg.lookDraft[2](5, h, 'hair'))
   e.fire('playerDropped', 5)
@@ -195,8 +203,7 @@ H.test('creator bridge: a draft reopens the creator at login, even over a saved 
   e.Bridge.names = { framework = 'qbox' }
   e.Bridge.framework = { onLoaded = function(fn) loaded = fn end }
   e.Bridge.onReady = function(fn) fn() end
-  e.Bridge.ui = { call = function() return { head = head(e), draft = { head = head(e), step = 'face' }, name = 'Dee' } end }
-  e.Creator = { open = false, edit = function() opened = opened + 1 e.Creator.open = true return true end }
+  e.Creator = { open = false, info = function() return { head = head(e), draft = { head = head(e), step = 'face' }, name = 'Dee' } end, edit = function() opened = opened + 1 e.Creator.open = true return true end }
   e.Ped = { setHead = function() end }
   e.load('bridge/creator/purefx.lua')
   local b = e.Bridge.build('creator', 'purefx', 'client')
@@ -239,7 +246,7 @@ local function handoff(info)
   e.Bridge.onReady = function(fn) fn() end
   e.Bridge.ui = { call = function(n, ...) calls[#calls + 1] = { n, ... } return n == 'lookGet' and info or true end }
   e.Whip = { core = setmetatable({}, { __index = function(_, n) return function(_, ...) whip[#whip + 1] = { n, ... } if n == 'FinishNewCharacter' then return true end end end }) }
-  e.Creator = { open = false, edit = function(cancel, onClose) log[#log + 1] = 'creator' e.closeIt = onClose return true end }
+  e.Creator = { open = false, info = function() return info end, edit = function(cancel, onClose) log[#log + 1] = 'creator' e.closeIt = onClose return true end }
   e.Ped = { setHead = function() end }
   e.load('bridge/creator/purefx.lua')
   local b = e.Bridge.build('creator', 'purefx', 'client')
@@ -289,7 +296,9 @@ local function buckets(log)
 end
 
 H.test('looks: a new character is made in a bucket of its own and goes back when the look is saved', function()
-  local e, log, reg = server('qbox', { db = { insert = function() return 1 end } })
+  local db = { insert = function() return 1 end, update = 1 }
+  local e, log, reg = server('qbox', { db = db })
+  db.single = saved(e)
   local bucket = reg.lookBucket[2]
   H.eq({ bucket(1, true) }, { false, 'done' })
   H.ok(bucket(5, true))
@@ -329,7 +338,7 @@ local function creatorClient(options, radarHidden, wasSafe)
   local h = head(e)
   e.Ped = { gender = function() return 'm' end, getHead = function() return e.Look.clean(h) end, headChoices = function() return {} end, setHead = function() end }
   e.Menu = { isOpen = function() return false end }
-  e.Bridge = { ui = { clearPrompt = function() end, screen = function() end, call = function(n, on) log[#log + 1] = n .. ' ' .. tostring(on) return true end } }
+  e.Bridge = { onReady = function(fn) fn() end, framework = { onUnloaded = function(fn) e.unload = fn end }, ui = { clearPrompt = function() end, screen = function() end, call = function(n, on) log[#log + 1] = n .. ' ' .. tostring(on) return true end } }
   e.Camera = { on = function() end, off = function() end, preset = function() end }
   e.Hair = { pause = function() end }
   e.load('client/creator.lua')
@@ -351,4 +360,130 @@ H.test('creator client: a shop gets no bucket and no step list; a hidden radar o
   H.eq(e.nuiMessages[#e.nuiMessages].steps, nil)
   e.callNui('creatorExit')
   H.eq(log, {})
+end)
+
+H.test('looks: a character without a saved look may save one, once, with the first outfit off or already taken', function()
+  local db = { single = nil, update = 1 }
+  local e, _, reg = server('qbox', { db = db })
+  db.insert = function(_, v) db.single = { id = 1, skin = v[3] } return 1 end
+  H.eq(reg.lookGet[2](1).create, true)
+  H.eq({ reg.lookBucket[2](1, true) }, { true })
+  H.eq({ reg.lookSave[2](1, head(e)) }, { true })
+  H.eq({ reg.lookGet[2](1).create, reg.lookGet[2](1).draft }, { false, false })
+  H.eq({ reg.lookSave[2](1, head(e)) }, { false, 'done' })
+  H.eq({ reg.lookDraft[2](1, head(e), 'hair') }, { false, 'done' })
+  e.Bridge.framework.getCharId = function() return nil end
+  db.single = nil
+  H.eq({ reg.lookSave[2](1, head(e)) }, { false, 'done' })
+  local w, _, whip = server('whip', { core = { GetPlayer = function() return { metadata = {} } end } })
+  H.eq({ whip.lookSave[2](1, head(w)) }, { false, 'done' })
+end)
+
+local function login(db, needed)
+  local s, _, reg = server('qbox', { db = db })
+  s.Starter.needed = function() return needed == true end
+  s.load('server/guard.lua')
+  local t = { closed = 0, applied = 0, busy = 0 }
+  local e = H.new({ side = 'client', globals = { PlayerPedId = function() return 1 end, PlayerId = function() return 0 end, FreezeEntityPosition = function(_, on) t.frozen = on end, ClearPedTasks = function() end,
+    RequestStreamedTextureDict = function() end, HasStreamedTextureDictLoaded = function() return true end, SetStreamedTextureDictAsNoLongerNeeded = function() end } })
+  e.Config, e.Texts = { Locale = 'en', CreatorOptions = { steps = {}, bucket = true } }, {}
+  e.load('shared/bridge.lua')
+  e.load('shared/look.lua')
+  e.load('bridge/framework/common.lua')
+  e.Ped = { gender = function() return 'm' end, getHead = function() return e.Look.clean(head(e)) end, headChoices = function() return {} end, setHead = function() end }
+  e.Menu = { isOpen = function() return false end }
+  e.Camera = { on = function() end, off = function() end, preset = function() end }
+  e.Hair = { pause = function() end }
+  local loaded
+  e.Bridge.names = { framework = 'qbox', creator = 'purefx' }
+  e.Bridge.onReady = function(fn) fn() end
+  e.Bridge.framework = { onLoaded = function(fn) loaded = fn end, onUnloaded = function() end }
+  e.Bridge.ui = { clearPrompt = function() end, screen = function() end, call = function(n, ...)
+    s.now = e.now
+    if not s.Guard.rate(1, n, reg[n][1].rate) then
+      t.busy = t.busy + 1
+      return false, 'busy'
+    end
+    return reg[n][2](1, ...)
+  end }
+  e.load('client/creator.lua')
+  e.load('bridge/creator/purefx.lua')
+  e.Bridge.build('creator', 'purefx', 'client').onDone(function() t.closed = t.closed + 1 end)
+  t.login = function()
+    e.spawn(loaded)
+    return e.nuiMessages[#e.nuiMessages]
+  end
+  return e, t
+end
+
+H.test('creator at login: with the first outfit turned off a new character can still save and get out', function()
+  local db = { update = 1 }
+  db.insert = function(_, v) db.single = { id = 1, skin = v[3] } return 1 end
+  local e, t = login(db)
+  H.eq({ t.login().exit, t.frozen, e.nuiFocus }, { false, true, true })
+  H.eq(e.callNui('creatorSave', { head = head(e) }).ok, true)
+  H.eq({ e.Creator.open, t.frozen, e.nuiFocus, t.closed }, { false, false, false, 1 })
+end)
+
+H.test('creator at login: the name and the draft of last time are there, asked for once', function()
+  local rows = {}
+  local db = draftDb(rows)
+  local e, t = login(db, true)
+  local h = head(e)
+  h.faceFeatures.noseWidth = 0.7
+  rows['C1|creator'] = { data = e.json.encode({ head = h, step = 'hair' }) }
+  local m = t.login()
+  H.eq({ m.name, m.step, m.head.faceFeatures.noseWidth, t.busy }, { 'Dee Novak', 'hair', 0.7, 0 })
+end)
+
+H.test('creator: opened by a script for someone who has a look, it can be left', function()
+  local db = { update = 1 }
+  local e, t = login(db)
+  db.single = saved(e)
+  e.spawn(e.Creator.edit, false, function(done) t.saved = done end)
+  H.eq(e.nuiMessages[#e.nuiMessages].exit, true)
+  H.eq(e.callNui('creatorSave', { head = head(e) }).why, 'done')
+  e.callNui('creatorExit')
+  H.eq({ e.Creator.open, t.frozen, e.nuiFocus, t.saved }, { false, false, false, false })
+end)
+
+H.test('creator: a refused first question is asked again, so nobody is locked in or loses the draft', function()
+  local db = { update = 1 }
+  local e, t = login(db)
+  db.single = saved(e)
+  e.Bridge.ui.call('lookGet')
+  e.spawn(e.Creator.edit, false)
+  e.advance(1500)
+  H.eq({ t.busy, e.nuiMessages[#e.nuiMessages].exit, e.nuiMessages[#e.nuiMessages].name }, { 1, true, 'Dee Novak' })
+end)
+
+H.test('creator client: a stop of the resource gives everything back at once, a logout too', function()
+  local options = { steps = {}, bucket = false, invincible = true, hideRadar = true }
+  local e, log = creatorClient(options, false, false)
+  e.Ped.setHead = function(_, _, _, now) log[#log + 1] = 'head' if not now then e.Wait(0) end log[#log + 1] = 'head done' end
+  H.ok(e.Creator.start({ exit = true, onSave = function() return true end }))
+  local wait = e.Wait
+  e.Wait = function() error('no wait on a stop') end
+  e.fire('onResourceStop', '', 'purefx_wardrobe')
+  e.Wait = wait
+  H.eq(log, { 'radar false', 'safe true', 'radar true', 'safe false', 'head', 'head done' })
+  H.eq({ e.Creator.open, e.nuiFocus }, { false, false })
+  e, log = creatorClient(options, false, false)
+  H.ok(e.Creator.start({ exit = false, onSave = function() return true end, onClose = function() log[#log + 1] = 'closed' end }))
+  e.unload()
+  H.eq(log, { 'radar false', 'safe true', 'radar true', 'safe false' })
+  H.eq({ e.Creator.open, e.nuiFocus }, { false, false })
+  H.ok(e.Creator.start({ exit = false, onSave = function() return true end }))
+end)
+
+H.test('creator client: a logout while the creator still loads its pictures keeps the mouse free', function()
+  local e = creatorClient({ steps = {} }, true, true)
+  local loaded = false
+  e.HasStreamedTextureDictLoaded = function() return loaded end
+  e.spawn(e.Creator.start, { exit = false, onSave = function() return true end })
+  H.ok(e.Creator.open)
+  e.unload()
+  loaded = true
+  e.advance(1000)
+  H.eq({ e.Creator.open, e.nuiFocus }, { false, false })
 end)
