@@ -130,6 +130,39 @@ namespace ArmFit.Pipe
         static int Number(string coll) { int d = coll.Length; while (d > 0 && char.IsDigit(coll[d - 1])) d--; return d < coll.Length ? int.Parse(coll[d..]) : 0; }
         static string Safe(string id) => string.Concat(id.Select(c => char.IsLetterOrDigit(c) ? c : '_'));
 
+        static string RowsFile(string shaped, char g) => Path.Combine(shaped, $"shapes_{g}.json");
+        static JsonArray Rows(string file) => File.Exists(file) ? JsonNode.Parse(File.ReadAllText(file))["pieces"].AsArray() : new JsonArray();
+        static void SaveRows(string file, JsonArray rows) =>
+            SafeFile.WriteAllText(file, new JsonObject { ["pieces"] = rows.DeepClone() }.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+
+        /// <summary>The saved shapes of one body for the fit: each with its number (none while pending) and its model (none when
+        /// the file is gone).</summary>
+        public static List<FitTorsos.Shape> Shapes(string shaped, char g)
+        {
+            var list = new List<FitTorsos.Shape>();
+            foreach (var row in Rows(RowsFile(shaped, g)).OfType<JsonObject>())
+            {
+                string ydd = Path.Combine(shaped, Text(row, "ydd")), ytd = Path.Combine(shaped, Text(row, "ytd"));
+                if (File.Exists(ytd)) SafeFile.WriteAllText(ydd + ".tex", ytd); else File.Delete(ydd + ".tex");
+                bool placed = row["pending"] == null && Text(row, "coll") != null && row["index"] != null;
+                list.Add(new() { Id = Text(row, "id"), At = placed ? new(Text(row, "coll"), row["index"].GetValue<int>()) : null, Model = File.Exists(ydd) ? ydd : null });
+            }
+            return list;
+        }
+
+        /// <summary>Writes the numbers the fit gave the shapes into shapes_&lt;g&gt;.json, where the Library reads them.</summary>
+        public static void Placed(string shaped, char g, List<FitTorsos.Shape> shapes)
+        {
+            var file = RowsFile(shaped, g); var rows = Rows(file); bool changed = false;
+            foreach (var row in rows.OfType<JsonObject>())
+            {
+                if (shapes.FirstOrDefault(s => s.Id == Text(row, "id"))?.At is not { } at) continue;
+                if (row["pending"] == null && Text(row, "coll") == at.Coll && row["index"]?.GetValue<int>() == at.Index) continue;
+                row.Remove("pending"); row["coll"] = at.Coll; row["index"] = at.Index; changed = true;
+            }
+            if (changed) SaveRows(file, rows);
+        }
+
         static int Save(JsonObject job)
         {
             var shaped = Path.GetFullPath(Text(job, "out")); Directory.CreateDirectory(shaped);
@@ -148,8 +181,7 @@ namespace ArmFit.Pipe
             try { model = Build(y, edit, game.Skeleton(g).S.Bones.Items.Select(b => b.Name).ToArray()); }
             catch (Exception ex) { return Views.Missing(ex.Message); }
 
-            var rowsFile = Path.Combine(shaped, $"shapes_{g}.json");
-            var rows = File.Exists(rowsFile) ? JsonNode.Parse(File.ReadAllText(rowsFile))["pieces"].AsArray() : new JsonArray();
+            var rowsFile = RowsFile(shaped, g); var rows = Rows(rowsFile);
             var project = Layout.Load(Text(job, "layout"));
             bool Exported(string id) => project?.Fit?.Pieces.Values.Any(p => p.Files.Contains("use:" + LayoutId(id))) == true;
             var last = rows.OfType<JsonObject>().Where(r => Text(r, "top") == top.ToString()).OrderBy(r => Version(Text(r, "id"))).LastOrDefault();
@@ -177,7 +209,7 @@ namespace ArmFit.Pipe
             if (pending)
             {
                 row.Remove("coll"); row.Remove("index"); row["pending"] = true;
-                SafeFile.WriteAllText(rowsFile, new JsonObject { ["pieces"] = rows.DeepClone() }.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                SaveRows(rowsFile, rows);
                 Console.WriteLine($"shape pending: {id}"); Console.WriteLine("done");
                 return 0;
             }
@@ -204,7 +236,7 @@ namespace ArmFit.Pipe
             fit.Fit.Pieces[SlotId(coll.Name, index)] = new Layout.Place { G = g.ToString(), Slot = 3, Collection = coll.Name, Index = index, Resource = coll.Resource, Files = new[] { "mesh:" + hash, "use:" + LayoutId(id) } };
             fit.Save(fitFile);
             row.Remove("pending"); row["coll"] = coll.Name; row["index"] = index;
-            SafeFile.WriteAllText(rowsFile, new JsonObject { ["pieces"] = rows.DeepClone() }.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            SaveRows(rowsFile, rows);
             Console.WriteLine($"shape: {g}:{coll.Name}:3:{index}"); Console.WriteLine("done");
             return 0;
         }

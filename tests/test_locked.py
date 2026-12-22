@@ -562,9 +562,29 @@ class Torsos(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix="purefx-torsos-")
         self.root = Path(self.tmp.name)
         self.layout = self.root / "layout.json"
+        self.shaped = self.root / "shaped"
+        (self.shaped / "models").mkdir(parents=True)
+        (self.root / "bare.ydd").write_bytes(b"bare")
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def shape(self, id, at=None, model=b"shaped"):
+        name = id.replace(":", "_").replace("#", "_")
+        row = {"id": id, "top": id.split("#")[0], "ydd": f"models/{name}.ydd", "ytd": f"models/{name}.ytd", **({"coll": at[0], "index": at[1]} if at else {"pending": True})}
+        if model:
+            (self.shaped / row["ydd"]).write_bytes(model)
+            (self.shaped / row["ytd"]).write_bytes(b"skin")
+        file = self.shaped / "shapes_m.json"
+        write_json(file, {"pieces": (read_json(file)["pieces"] if file.exists() else []) + [row]})
+
+    def shapes(self):
+        return {r["id"]: "pending" if r.get("pending") else f"{r['coll']}:{r['index']}" for r in read_json(self.shaped / "shapes_m.json")["pieces"]}
+
+    def model_at(self, coll, index):
+        place = read_json(self.layout)["fit"]["pieces"][f"torso/slot/{coll}:{index}#{coll}:{index}"]
+        self.assertFalse(place.get("empty"))
+        return place["files"][0]
 
     def place(self, kept=(), max=4, **uses):
         rows = []
@@ -573,7 +593,8 @@ class Torsos(unittest.TestCase):
             file.write_text(mesh, encoding="utf8")
             rows.append({"id": id, "files": files.split(), "mesh": str(file)})
         out = self.root / "new.json"
-        job = {"layout": str(self.layout), "out": str(out), "max": max, "uses": rows, "kept": [hashlib.md5(k.encode()).hexdigest().upper() for k in kept]}
+        job = {"layout": str(self.layout), "out": str(out), "max": max, "uses": rows, "kept": [hashlib.md5(k.encode()).hexdigest().upper() for k in kept],
+               "shaped": str(self.shaped), "bare": str(self.root / "bare.ydd")}
         r = run_engine("torsocheck", write_json(self.root / "job.json", job))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.empty = sorted(f"{p['collection']}:{p['index']}" for p in read_json(out)["fit"]["pieces"].values() if p.get("empty"))
@@ -603,6 +624,41 @@ class Torsos(unittest.TestCase):
     def test_a_full_collection_continues_in_the_next(self):
         self.place(a=("A", "fa"), b=("B", "fb"), c=("C", "fc"), d=("D", "fd"))
         self.assertEqual(self.place(e=("E", "fe"), d=("D", "fd"), c=("C", "fc"), b=("B", "fb"), a=("A", "fa"))["e"], "arms_m2:0")
+
+    SHAPED, BARE = (f"mesh:{hashlib.md5(m).hexdigest().upper()}" for m in (b"shaped", b"bare"))
+
+    def test_a_shaped_torso_keeps_its_number(self):
+        self.shape("m:x:11:1#1", ("arms_m1", 2))
+        self.assertEqual(self.place(max=9, a=("A", "fa"), b=("B", "fb"), c=("C", "fc")), {"a": "arms_m1:0", "b": "arms_m1:1", "c": "arms_m1:3"})
+        self.assertEqual(self.model_at("arms_m1", 2), self.SHAPED)
+        self.assertEqual(self.place(max=9, d=("D", "fd"), a=("A2", "fa")), {"a": "arms_m1:0", "d": "arms_m1:4"})
+        self.assertEqual(self.model_at("arms_m1", 2), self.SHAPED)
+        self.assertEqual(self.shapes(), {"m:x:11:1#1": "arms_m1:2"})
+
+    def test_a_number_another_torso_took_moves_the_shape(self):
+        self.place(a=("A", "fa"), b=("B", "fb"))
+        self.shape("m:x:11:1#1", ("arms_m1", 1))
+        self.assertEqual(self.place(a=("A", "fa"), b=("B", "fb")), {"a": "arms_m1:0", "b": "arms_m1:1"})
+        self.assertEqual(self.shapes(), {"m:x:11:1#1": "arms_m1:2"})
+
+    def test_a_pending_shape_gets_its_number_in_the_next_fit(self):
+        self.shape("m:x:11:1#1")
+        self.shape("m:x:11:2#1", model=None)
+        self.place(a=("A", "fa"), b=("B", "fb"))
+        self.assertEqual(self.shapes(), {"m:x:11:1#1": "arms_m1:2", "m:x:11:2#1": "pending"})
+        self.assertEqual(self.model_at("arms_m1", 2), self.SHAPED)
+
+    def test_a_shape_without_its_model_never_turns_empty(self):
+        self.shape("m:x:11:1#1")
+        self.place(a=("A", "fa"))
+        (self.shaped / "models" / "m_x_11_1_1.ydd").unlink()
+        self.place(kept=["shaped"], a=("A", "fa"))
+        self.assertEqual(self.model_at("arms_m1", 1), self.SHAPED)
+        self.place(a=("A", "fa"))
+        self.assertEqual(self.model_at("arms_m1", 1), self.BARE)
+        (self.shaped / "shapes_m.json").unlink()
+        self.place(a=("A", "fa"))
+        self.assertEqual(self.model_at("arms_m1", 1), self.BARE)
 
 
 if __name__ == "__main__":
