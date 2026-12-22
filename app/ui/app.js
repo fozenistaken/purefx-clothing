@@ -40,7 +40,8 @@ const $ = id => document.getElementById(id);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const txt = (e, t) => { e.textContent = t; return e; };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const join = (...p) => p.filter(Boolean).join('\\').replace(/[\\/]+/g, '\\');
+// one separator between the parts; a network path keeps the two it starts with
+const join = (...p) => { const t = p.filter(Boolean).join('\\'); return (/^[\\/]{2}[^\\/]/.test(t) ? '\\' : '') + t.replace(/[\\/]+/g, '\\'); };
 const fileUrl = p => location.origin + '/file/' + encodeURIComponent(p);
 const remPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 const rem = px => (px / remPx()) + 'rem';
@@ -72,11 +73,13 @@ async function checkUpdates(byHand) {
 }
 async function installUpdate() {
   if (UPD.busy || !UPD.latest) return;
-  if (job) { toast('Wait for the running step to finish, then update.', true); return; }
+  const wait = 'Wait for the running step to finish, then update.';
+  if (RUN.going) { toast(wait, true); return; }
   UPD.busy = true; UPD.pct = 0; drawUpdate();
   try {
     const r = await call('updateDownload');
     if (!r.version) { UPD.busy = false; UPD.latest = null; drawUpdate(); return; }
+    if (RUN.going) { UPD.busy = false; drawUpdate(); toast(wait, true); return; }
     UPD.pct = 100; drawUpdate();
     await call('updateApply');
   } catch (e) {
@@ -149,7 +152,8 @@ let S = DEFAULTS(), ENV = null, page = 'library', NAME = 'Default';
 
 function merge(a, b) { for (const k in b) { if (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && a[k] && typeof a[k] === 'object') merge(a[k], b[k]); else a[k] = b[k]; } return a; }
 let saveT = 0;
-function save() { clearTimeout(saveT); saveT = setTimeout(() => call('saveSettings', { name: NAME, settings: S }).catch(e => toast('Could not save the settings: ' + e.message, true)), 300); }
+function save() { clearTimeout(saveT); saveT = setTimeout(saveNow, 300); }
+function saveNow() { clearTimeout(saveT); saveT = 0; return call('saveSettings', { name: NAME, settings: S }).catch(e => toast('Could not save the settings: ' + e.message, true)); }
 function set(path, v) { const ks = path.split('.'); let o = S; for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]]; o[ks[ks.length - 1]] = v; save(); }
 function get(path) { return path.split('.').reduce((o, k) => (o == null ? o : o[k]), S); }
 
@@ -201,7 +205,9 @@ function pathField(label, key, opts = {}) {
   const f = el('div', 'field'); f.appendChild(txt(el('span', 'label'), label));
   const r = el('div', 'row'); const v = get(key) || '';
   const b = el('button', 'btn', `<span>${v ? 'Change' : opts.file ? 'Choose file' : 'Choose folder'}</span>`);
+  if (opts.held) b.disabled = !!job;
   b.onclick = async () => {
+    if (opts.held && held()) return;
     const start = (get(key) || '').replace(/[\\/][^\\/]*$/, '');
     const r2 = opts.file ? await call('pickFile', { title: label, start, ext: opts.ext, extName: opts.extName }) : await call('pickFolder', { title: label, start: get(key) || '' });
     if (r2) { set(key, r2); (opts.onPick || render)(); }
@@ -503,7 +509,7 @@ const RENDER = {
 
     const c = card('Folders');
     c.appendChild(pathField('GTA V folder', 'gta', { hint: 'Read only. Clothing models and pictures are made from your own game files; nothing of Rockstar ships with the app.' }));
-    c.appendChild(pathField('Output folder', 'output', { hint: 'Every step writes here. Your packs are only read.' }));
+    c.appendChild(pathField('Output folder', 'output', { held: true, onPick: () => freshProject().then(render), hint: 'Every step writes here. Your packs are only read.' }));
     cards.appendChild(c);
 
     const gm = card('Game');
@@ -522,13 +528,30 @@ const RENDER = {
     pj.appendChild(note('One project per server: its folders, settings and results. Switch any time; nothing is lost.'));
     const names = (await call('listProjects')) || [];
     if (!names.includes(NAME)) names.push(NAME);
+    const taken = n => names.some(x => x.toLowerCase() === n.toLowerCase()), isThis = n => n.toLowerCase() === NAME.toLowerCase();
     const row = el('div', 'row');
-    const dd = dropdown(names.sort().map(n => [n, n]), null, async n => { if (n !== NAME) { await openProject(n); save(); render(); } }, NAME); dd.style.flex = '1';
-    const nb = btn('New project', 'plus', async () => { let i = names.length + 1, n; do n = 'Project ' + i++; while (names.includes(n)); S = DEFAULTS(); NAME = n; fillDefaults(); gameDataReady = false; save(); LIB.reload(); openGuide(); render(); });
+    const dd = dropdown(names.sort().map(n => [n, n]), null, async n => {
+      if (n === NAME) return;
+      if (!held()) try { await openProject(n); save(); } catch (e) { toast(`Could not open ${n}: ${e.message}`, true); }
+      render();
+    }, NAME); dd.style.flex = '1'; dd.firstChild.disabled = !!job;
+    const nb = btn('New project', 'plus', async () => {
+      if (held()) return;
+      let i = names.length + 1, n; do n = 'Project ' + i++; while (taken(n));
+      if (saveT) await saveNow();
+      S = DEFAULTS(); NAME = n; fillDefaults(); save(); await freshProject(); openGuide(); render();
+    });
     nb.disabled = !!job;
     row.append(dd, nb); pj.appendChild(field('Open project', row));
     const ni = el('input', 'input'); ni.value = NAME; ni.disabled = !!job;
-    ni.onchange = async () => { const n = ni.value.trim().replace(/[\\/:*?"<>|]/g, '_'); if (!n || n === NAME || names.includes(n)) { ni.value = NAME; return; } const old = NAME; NAME = n; await call('saveSettings', { name: NAME, settings: S }); await call('deleteProject', { name: old }); render(); };
+    ni.onchange = async () => {
+      const n = ni.value.trim().replace(/[\\/:*?"<>|]/g, '_'), old = NAME, sameFile = isThis(n);
+      if (!n || n === NAME || (taken(n) && !sameFile) || held()) { ni.value = NAME; return; }
+      NAME = n;
+      await call('saveSettings', { name: NAME, settings: S });
+      if (!sameFile) await call('deleteProject', { name: old });
+      render();
+    };
     pj.appendChild(field('Project name', ni));
     cards.appendChild(pj);
 
@@ -823,10 +846,19 @@ async function exportResult(c) {
   }
   if (waiting) {
     const r = el('div', 'row');
-    r.appendChild(btn('Export anyway', 'play', () => { exportCheck.confirmed = true; runSteps(['export']); }, 'primary'));
+    r.appendChild(btn('Export anyway', 'play', exportAnyway, 'primary'));
     r.appendChild(btn('Cancel', null, () => { exportCheck = null; dock('', 'Export cancelled', 'Nothing was exported', 0, ''); render(); }));
     c.appendChild(r);
   }
+}
+
+// the export of the check on screen, after the yes: with the rest of its run when that waits at the export
+async function exportAnyway() {
+  if (RUN.going || !exportCheck) return;
+  exportCheck.confirmed = true;
+  const next = nextStep();
+  await (next && stepBase(next) === 'export' ? continueRun() : runSteps(['export']));
+  if (exportCheck) exportCheck.confirmed = false;
 }
 
 // ---- merge review: one row per item of the added packs, its colours next to the matching item of yours
@@ -914,7 +946,7 @@ async function render() {
   const p = $('page'); p.innerHTML = ''; p.scrollTop = 0; p.classList.remove('page-in'); void p.offsetWidth; p.classList.add('page-in');
   if (page !== 'library') LIB.closePanel(true);
   const box = el('div'); box.style.display = 'contents'; p.appendChild(box);
-  await RENDER[page](box);
+  try { await RENDER[page](box); } catch (e) { box.appendChild(errorRow(e.message)); }
   if (seq !== renderSeq) return;
   glideAll(p);
 }
@@ -993,7 +1025,7 @@ async function guideTo(i) {
     body.appendChild(note('The order decides the item numbers players see. Only add packs you have the right to use.'));
   } else if (gstep === 2) {
     h('Where should the results go?');
-    body.appendChild(pathField('Output folder', 'output', { onPick: again, hint: 'Every step writes here. Your packs are only read.' }));
+    body.appendChild(pathField('Output folder', 'output', { held: true, onPick: () => freshProject().then(again), hint: 'Every step writes here. Your packs are only read.' }));
   } else if (gstep === 3) {
     h('Which game build does your server enforce?');
     body.appendChild(field('Game build', dropdown(BUILDS.map(([n, t]) => [n, n ? `${n} · ${t}` : t]), 'gameBuild'), 'sv_enforceGameBuild in server.cfg'));
@@ -1028,6 +1060,7 @@ function dock(state, name, phase, p, eta) {
 }
 function onLine(d) {
   log(d.text);
+  if (job && job.onText) job.onText(d.text);
   if (d.text === 'paused' || d.text === 'resumed') { if (job && d.text === 'paused' && RUN.paused) RUN.paused = 'on'; if (job) dockJob(); return; }
   const m = /progress:\s*(.+?)\s+(\d+)%(?:,\s*about\s+(\S+)\s+left)?/.exec(d.text);
   if (m && job) { job.p = +m[2] / 100; job.eta = m[3]; job.phase = `${job.sub || ''}${m[1]} ${m[2]}%`; dockJob(); }
@@ -1035,10 +1068,14 @@ function onLine(d) {
 }
 
 // ================================================================= the open run: Continue, Pause, keep-awake
-// run.json lists the steps of the last run and the ones done; the engine keeps each step's own finished items
-const RUN = { steps: null, done: [], paused: '', auto: '', let: '', stopped: false, at: null };
+// run.json lists the steps of the last run and the ones done; the engine keeps each step's own finished items. going:
+// from the click that starts a run to its end, the moments between two steps included
+const RUN = { going: false, steps: null, done: [], paused: '', auto: '', let: '', stopped: false, at: null };
 const runFile = () => join(OUT.jobs(), 'run.json'), pauseFile = () => join(OUT.jobs(), 'pause');
 const stepBase = s => s.split('@')[0], stepAt = s => s.includes('@') ? +s.split('@')[1] : null;
+const nextStep = () => RUN.steps && RUN.steps.find(s => !RUN.done.includes(s));
+// a run reads the open project until it ends, so the project and its output folder can't change under it
+const held = () => { if (RUN.going) toast('Wait for the running step to finish, or stop it.', true); return RUN.going; };
 const secsKey = s => stepAt(s) ? stepBase(s) + '@' : s;
 // the chunk plan of the last run that exports along the way: chunks[0] the GTA tops and tops fitted before, then the
 // other tops in groups; tops of the chunks after `fitted` stay hidden in every export until their chunk is fitted
@@ -1074,14 +1111,16 @@ async function watchBusy() {
 }
 async function loadRun() {
   RUN.steps = null; RUN.done = []; CHUNKS = null;
-  if (!S.output) return;
+  if (S.output) await readRun();
+  if (!RUN.going) dock('', RUN.steps ? `Stopped at ${stepLabel(nextStep())}` : 'Ready', setUp() ? '' : 'Pick your folders under Project, then run the steps.', 0, '');
+}
+async function readRun() {
   try {
     const r = JSON.parse(await call('readText', { path: runFile() }) || 'null');
     if (r && Array.isArray(r.steps) && Array.isArray(r.done) && r.steps.some(s => !r.done.includes(s) && STEPS[stepBase(s)])) { RUN.steps = r.steps.filter(s => STEPS[stepBase(s)]); RUN.done = r.done; }
   } catch (e) { }
   let c = null; try { c = JSON.parse(await call('readText', { path: chunkFile() }) || 'null'); } catch (e) { }
   if (c && Array.isArray(c.chunks) && c.chunks.every(Array.isArray) && Number.isInteger(c.fitted)) CHUNKS = c;
-  if (RUN.steps && !job) { const s = RUN.steps.find(x => !RUN.done.includes(x)); dock('', `Stopped at ${stepLabel(s)}`, '', 0, ''); }
 }
 const continueRun = () => runSteps(RUN.steps.filter(s => !RUN.done.includes(s)), true);
 let doneResolve = null, lastRun = { job: '', code: null }, lastStep = '', lastErr = '', SYSINFO = {};
@@ -1129,10 +1168,11 @@ async function packsIn() {
 // Library
 async function glovesFor(g, o, env) {
   const gd = OUT.gloves(g), outRes = join(gd, o.res), sex = g === 'f' ? ['--gender', 'f'] : [];
-  const from = logLines.length;
-  const code = await engine('gloves ' + g, ['glovelayer', S.gta, o.list, o.template, o.shirts, outRes, join(gd, 'map.json'), '--layout', OUT.layout(), ...sex], null, env);
   // designs the engine left out (costume hands with fewer fingers, no glove cloth) go to Problems, under Notes
-  const flags = logLines.slice(from).map(l => /^design skipped:\s*([^:]+:\d+):\s*(.+)$/.exec(l)).filter(Boolean).map(m => ({ key: m[1], reason: m[2], result: 'left out' }));
+  const flags = [];
+  job.onText = t => { const m = /^design skipped:\s*([^:]+:\d+):\s*(.+)$/.exec(t); if (m) flags.push({ key: m[1], reason: m[2], result: 'left out' }); };
+  const code = await engine('gloves ' + g, ['glovelayer', S.gta, o.list, o.template, o.shirts, outRes, join(gd, 'map.json'), '--layout', OUT.layout(), ...sex], null, env);
+  job.onText = null;
   await call('writeText', { path: join(gd, 'flags.json'), text: JSON.stringify(flags, null, 1) });
   if (code !== 0) return code;
   const [match] = await existing([join(S.output, 'fit', `match_${g}.json`)]);
@@ -1156,8 +1196,7 @@ async function womenGloveList() {
 // the packs pictures are taken from: the optimised ones once they are all made, else the packs as they are
 async function picturePacks() {
   const opt = await optPacks();
-  const done = await call('exists', { paths: opt.map(d => join(d, 'fxmanifest.lua')) });
-  return done.length && done.every(Boolean) ? opt : await packsIn();
+  return (await noResources(opt)).length ? await packsIn() : opt;
 }
 async function optPacks() {
   const t = S.output ? await call('readText', { path: join(OUT.optimised(), 'resources.txt') }) : null;
@@ -1171,6 +1210,7 @@ let gameDataReady = false;
 const GAME_DATA = 3;
 const gameStamp = packs => JSON.stringify({ data: GAME_DATA, gta: S.gta, packs, build: +S.gameBuild || 0, genders: genders().join('') });
 async function checkGameData() {
+  gameDataReady = false;
   const t = S.output ? await call('readText', { path: join(OUT.gamedata(), 'stamp.json') }) : null;
   gameDataReady = !!t && t === gameStamp(await packsIn());
   return gameDataReady;
@@ -1219,15 +1259,16 @@ const STEPS = {
     const cfg = { packs: await packsIn(), out: OUT.analyse(), analyse: true, checkFiles: true, combine: !!S.optimise.combine, maxCollections: +S.analyse.maxCollections || 10, partGB: partGB(), load: S.load };
     const path = join(OUT.jobs(), 'analyse.json');
     const code = await engine('analyse', ['optimise', path], { path, text: JSON.stringify(cfg, null, 2) });
-    if (code === 0) await LIB.classify();
+    if (code !== 0) return code;
+    const listed = await LIB.classify(); if (listed !== 0) return listed;
     // in Run all the export comes next, with nobody to answer Problems: take Analyse's sure answers
-    if (code === 0 && S.run.answerSure !== false && RUN.steps && RUN.steps.some(s => stepBase(s) === 'export')) {
+    if (S.run.answerSure !== false && RUN.steps && RUN.steps.some(s => stepBase(s) === 'export')) {
       const { done, left } = await LIB.answerSure(SURE);
       const list = Object.entries(done).map(([k, n]) => `${n} ${FIND_LOG[k] || k}`);
       if (list.length) log('-- answered with Analyse\'s suggestion: ' + list.join(', ') + ' (Problems shows them; Undo takes one back)');
       if (left) log(`-- ${left} piece${left === 1 ? '' : 's'} still wait for your answer in Problems`);
     }
-    return code;
+    return 0;
   },
   async optimise() {
     const cfg = { packs: await packsIn(), out: OUT.optimised(), outName: S.optimise.outName || 'purefx_clothes', combine: !!S.optimise.combine, maxPerCollection: +S.optimise.maxPerCollection || 255,
@@ -1244,7 +1285,9 @@ const STEPS = {
     await ensureGameData();
     const d = OUT.gamedata(), data = ENV.data || {};
     const chunk = !fitOnce && RUN.at != null && CHUNKS ? CHUNKS.chunks[RUN.at] : null;
-    const gs = genders().filter(g => fitOnce ? fitOnce.only.startsWith(g + ':') : !chunk || chunk.some(k => k.startsWith(g + ':')));
+    const typed = String(S.fit.only || '').split(/[\s,]+/).filter(Boolean), asked = fitOnce ? [fitOnce.only] : chunk || (typed.length ? typed : null);
+    const keysOf = g => (asked || []).filter(k => k.toLowerCase().startsWith(g + ':')), gs = genders().filter(g => !asked || keysOf(g).length);
+    if (asked === typed && !gs.length) throw new Error('None of "Only these tops" is a top of the clothing this project makes. A key looks like m:base:4 or f:my_pack_f1:5.');
     let code = 0;
     for (let i = 0; i < gs.length; i++) {
       const g = gs[i]; job.base = i; job.parts = gs.length; job.sub = '';
@@ -1254,8 +1297,7 @@ const STEPS = {
         repair: LIB.repairs(g), skipTorsos: String(S.fit.skipTorsos || '').split(/[\s,]+/).filter(Boolean) };
       const path = join(OUT.jobs(), `fit_${g}.json`);
       const args = ['run', path]; if (S.fit.onlyNew === false || (fitOnce && fitOnce.force)) args.push('--force');
-      const only = (fitOnce ? [fitOnce.only] : chunk || String(S.fit.only || '').split(/[\s,]+/)).filter(k => k.startsWith(g + ':'));
-      for (const part of onlyParts(only)) {
+      for (const part of onlyParts(keysOf(g))) {
         code = await engine('fit ' + g, part.length ? [...args, '--only', part.join(',')] : args, { path, text: JSON.stringify(cfg, null, 2) });
         if (code !== 0) break;
       }
@@ -1266,16 +1308,20 @@ const STEPS = {
   },
   async gloves() {
     await ensureGameData();
-    const [madeShirts] = await call('exists', { paths: [join(OUT.fit('m'), 'purefx_shirts', 'fxmanifest.lua')] });
-    if (madeShirts && !S.gloves.ownShirts) S.gloves.shirts = join(OUT.fit('m'), 'purefx_shirts');
-    const need = [['gloves.list', 'the glove list'], ['gloves.template', 'the collection template'], ['gloves.shirts', 'the shirt resource']].filter(([k]) => !get(k));
-    if (need.length) throw new Error('Gloves need ' + need.map(x => x[1]).join(', ') + '.');
     // each glove's whole hand, worn with arms without hands (GLOVE_V2), cleared against
     // Rockstar's own arm styles only (generated arms carry cloth cuffs that push gloves out)
     const env = g => ({ GLOVE_V2: '1', GLOVE_ARMS: 'rockstar', ARMFIT_POSES_CALM: (g === 'm' ? S.pictures.posesM : S.pictures.posesF) || '' });
-    let code = await glovesFor('m', { list: S.gloves.list, template: S.gloves.template, shirts: S.gloves.shirts, res: 'purefx_shirts', torsos: 'purefx_torsos' }, env('m'));
-    if (code !== 0 || !S.genders.f) return code;
+    if (S.genders.m) {
+      const [madeShirts] = await call('exists', { paths: [join(OUT.fit('m'), 'purefx_shirts', 'fxmanifest.lua')] });
+      if (madeShirts && !S.gloves.ownShirts) S.gloves.shirts = join(OUT.fit('m'), 'purefx_shirts');
+      const need = [['gloves.list', 'the glove list'], ['gloves.template', 'the collection template'], ['gloves.shirts', 'the shirt resource']].filter(([k]) => !get(k));
+      if (need.length) throw new Error('Gloves need ' + need.map(x => x[1]).join(', ') + '.');
+      const code = await glovesFor('m', { list: S.gloves.list, template: S.gloves.template, shirts: S.gloves.shirts, res: 'purefx_shirts', torsos: 'purefx_torsos' }, env('m'));
+      if (code !== 0) return code;
+    }
+    if (!S.genders.f) return 0;
     const [shirtsF] = await existing([join(OUT.fit('f'), 'purefx_shirts_f')]);
+    if (!shirtsF && !S.genders.m && RUN.at == null) throw new Error('Gloves need the women\'s shirts. Run Shirts and arms first.');
     if (!shirtsF) { log('-- gloves: women\'s gloves wait for the women\'s Shirts and arms'); return 0; }
     const list = await womenGloveList();
     if (!list) return 1;
@@ -1294,11 +1340,11 @@ const STEPS = {
         kinds: (S.pictures.kinds || []).length ? S.pictures.kinds : null, only, load: S.load };
       const path = join(OUT.jobs(), `pictures_${g}.json`);
       code = await engine('pictures ' + g, ['pictures', path].concat(S.pictures.redo ? ['--force'] : []), { path, text: JSON.stringify(cfg, null, 2) });
-      // the engine writes pictures.json / picture_flags.json per run: keep one per gender
+      if (code !== 0) break;
+      // the engine writes pictures.json / picture_flags.json when a run ends: keep one per gender
       for (const [a, b] of [['pictures.json', `pictures_${g}.json`], ['picture_flags.json', `picture_flags_${g}.json`]]) {
         const t = await call('readText', { path: join(OUT.pictures(), a) }); if (t) await call('writeText', { path: join(OUT.pictures(), b), text: t });
       }
-      if (code !== 0) break;
     }
     if (code === 0) await LIB.loadPictures(OUT.pictures());
     return code;
@@ -1311,13 +1357,14 @@ const STEPS = {
       const code = await checkExport(); if (code !== 0) return code;
       if (exportCheck.needsYes) return WAIT;
     }
+    // the check is used up here: an export that fails is checked again
+    const check = lastExport = exportCheck; exportCheck = null;
     // items after apply, so a moved piece gets one item, at its new place; on WHIP the script adds its item itself
     if (!['none', 'whip'].includes(S.items.inventory)) {
       const list = await existing(genders().map(g => join(OUT.applied(), `items_${g}.json`)));
       if (list.length) await writeItems(); else log('-- export: no item pictures yet, so no items were written (run Item pictures first)');
     }
-    await exportServer();
-    lastExport = exportCheck; exportCheck = null;
+    await exportServer(check);
     return enhancedTarget() ? exportEnhanced() : 0;
   },
   import: () => LIB.runImport(),
@@ -1326,7 +1373,11 @@ const STEPS = {
 const STEP_LABEL = { parcel: 'Parcel', mergeplan: 'Compare packs', mergeapply: 'Add packs', import: 'Add clothing', refit: 'Refit top' };
 let fitOnce = null;
 async function runSteps(steps, continued) {
-  if (job) return;
+  if (RUN.going) return;
+  RUN.going = true;
+  try { return await runEach(steps, continued); } finally { RUN.going = false; }
+}
+async function runEach(steps, continued) {
   await LIB.stopPictures();
   if (LIB.busy()) { toast('A view of a piece is still being made: try again in a moment.'); return; }
   const pre = (await checks()).filter(x => x.s === 'bad');
@@ -1349,7 +1400,7 @@ async function runSteps(steps, continued) {
     if (RUN.stopped) { ok = false; err = 'stopped'; }
     const whole = !job.paused && !(continued && step === steps[0]);
     if (code === WAIT || !ok) await unpause();
-    if (code === WAIT) { job = null; RUN.steps = null; awake(false); await call('removeFile', { path: runFile() }).catch(() => { }); railStates(); dock('', label + ': check the changes', 'Nothing was exported yet', 0, ''); if (page === base) render(); else go(base); return false; }
+    if (code === WAIT) { job = null; awake(false); railStates(); dock('', label + ': check the changes', 'Nothing was exported yet', 0, ''); if (page === base) render(); else go(base); return false; }
     S.status[base] = { ok, at: Date.now(), err }; lastStep = base; lastErr = ok ? '' : err;
     if (ok && whole) S.run.secs[secsKey(step)] = Math.round((Date.now() - job.t0) / 1000);
     save();
@@ -1437,7 +1488,7 @@ async function unpause() {
   if (S.output) await call('removeFile', { path: pauseFile() }).catch(() => { });
 }
 function stopRun() {
-  if (job) RUN.stopped = true;
+  if (RUN.going) RUN.stopped = true;
   call('cancelJob').then(() => log('-- cancelled'));
 }
 // findings Run all answers by itself: wrong slots by shape, duplicates, empty pieces, legless shorts and job words are
@@ -1454,7 +1505,8 @@ async function runAll() {
   const at = S.fit.on && S.fit.chunks !== false ? s => s + '@0' : s => s;
   if (S.fit.on) steps.push(at('fit'));
   // the fit makes the shirt resource the gloves go into, so a new project has none yet when Run all starts
-  if (S.gloves.on && S.gloves.list && (S.gloves.shirts || (S.fit.on && S.genders.m !== false))) steps.push(at('gloves'));
+  const shirts = S.genders.m ? S.gloves.shirts : (await existing([join(OUT.fit('f'), 'purefx_shirts_f')])).length;
+  if (S.gloves.on && (S.gloves.list || !S.genders.m) && (shirts || S.fit.on)) steps.push(at('gloves'));
   if (S.pictures.on) steps.push(at('pictures'));
   steps.push(at('export'));
   if (await runSteps(steps)) {
@@ -1518,6 +1570,8 @@ const WAIT = 'wait';
 let exportCheck = null, lastExport = null;
 const readJson = async path => { const t = await call('readText', { path }); try { return t ? JSON.parse(t) : null; } catch { return null; } };
 const existing = async paths => { if (!paths.length) return []; const ok = await call('exists', { paths }); return paths.filter((_, i) => ok[i]); };
+// the folders without a manifest of their own (fxmanifest.lua, or the older __resource.lua that servers start too)
+const noResources = async dirs => { const ok = await call('exists', { paths: dirs.flatMap(d => [join(d, 'fxmanifest.lua'), join(d, '__resource.lua')]) }); return dirs.filter((_, i) => !ok[2 * i] && !ok[2 * i + 1]); };
 const baseName = p => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop();
 // pieces that move: to another number in the same slot, or to another slot
 const moving = d => d.moves.length + (d.slotMoves || []).length;
@@ -1541,9 +1595,11 @@ async function layoutDiff(name, newFile, out) {
 //    fingerprint, so their Library edits move to it; 2. apply: the Library's edits into a copy of the packs (applied\),
 //    with the fit's and the gloves' layouts; 3. apply's layout against the live one: the check the user confirms
 async function checkExport() {
+  exportCheck = null;
   const opt = await optPacks(), src = await packsIn();
-  const optDone = opt.length > 0 && (await existing(opt.map(d => join(d, 'fxmanifest.lua')))).length === opt.length;
-  const packs = optDone ? opt : src;
+  const optDone = opt.length > 0 && !(await noResources(opt)).length;
+  const packs = optDone ? opt : src, none = optDone ? [] : await noResources(src);
+  if (none.length) throw new Error(`No fxmanifest.lua in ${none.map(baseName).join(', ')}. Every pack must be one resource: for a folder that holds several, add each of them under Project.`);
   await ensureLibrary();
   const [base] = optDone ? await existing([join(OUT.optimised(), 'layout.json')]) : [];
   let moved = 0;
@@ -1576,12 +1632,20 @@ async function checkExport() {
   return 0;
 }
 
-async function exportServer() {
-  const res = join(OUT.server(), 'resources', S.export.folder || '[purefx]'), whip = S.items.framework === 'whip';
+async function exportServer(check) {
+  const folder = S.export.folder || '[purefx]', res = join(OUT.server(), 'resources', folder), whip = S.items.framework === 'whip';
   const ensure = [];
-  const copyRes = async (from, name) => { const [ok] = await call('exists', { paths: [join(from, 'fxmanifest.lua')] }); if (!ok) return false; txt($('jobPhase'), 'Copying ' + name); const n = await call('copy', { from, to: join(res, name) }); log(`-- export: ${name} (${n} files)`); ensure.push(name); return true; };
+  // the models and textures of the export before go first: one that left the resource or went to another part would
+  // still be streamed
+  const copyRes = async (from, name) => {
+    if ((await noResources([from])).length) return false;
+    txt($('jobPhase'), 'Copying ' + name);
+    if (name !== 'purefx_wardrobe' && !(await call('clearStream', { server: OUT.server(), folder, name, from }))) log(`-- export: ${name} is not inside the output folder, so its old files stay`);
+    const n = await call('copy', { from, to: join(res, name) }); log(`-- export: ${name} (${n} files)`); ensure.push(name); return true;
+  };
+  for (const n of await call('clearParts', { server: OUT.server(), folder, names: check.order })) log(`-- export: ${n} is not part of this export any more: removed`);
   // clothing: the packs with the Library's edits, in the locked order
-  for (const n of exportCheck.order) await copyRes(join(OUT.applied(), n), n);
+  for (const n of check.order) if (!(await copyRes(join(OUT.applied(), n), n))) throw new Error(`${n} is missing in ${OUT.applied()}.`);
   const clothing = ensure.length;
   // shirts with gloves (or the shirts as made), then the arms the shirts step made
   // the shirts with the arms without hands, else with gloves, else as the fit made them
@@ -1603,7 +1667,8 @@ async function exportServer() {
       txt($('jobPhase'), 'Making menu pictures');
       for (const g of ['m', 'f']) {
         const [has] = await call('exists', { paths: [join(OUT.pictures(), g)] }); if (!has) continue;
-        await engine('menu pictures ' + g, ['thumbs', join(OUT.pictures(), g), join(picsTo, g), String(+S.export.thumbSize || 256), String(+S.export.thumbQuality || 75)]);
+        const code = await engine('menu pictures ' + g, ['thumbs', join(OUT.pictures(), g), join(picsTo, g), String(+S.export.thumbSize || 256), String(+S.export.thumbQuality || 75)]);
+        if (code !== 0) throw new Error(`the menu pictures were not made: the engine ended with code ${code}`);
       }
     }
     const old = await call('readText', { path: join(picsTo, 'index.json') }); let idx = []; try { idx = JSON.parse(old || '[]'); } catch { }
@@ -1622,9 +1687,9 @@ async function exportServer() {
       log('-- export: purefx_wardrobe uses its WHIP manifest');
     }
   }
-  const mig = exportCheck.diff.migration;
+  const mig = check.diff.migration;
   if (mig) await call('copy', { from: mig, to: join(OUT.migrations(), baseName(mig)) });
-  if (exportCheck.diff.index) await call('copy', { from: exportCheck.diff.index, to: join(OUT.migrations(), 'index.json') });
+  if (check.diff.index) await call('copy', { from: check.diff.index, to: join(OUT.migrations(), 'index.json') });
   if (ensure.includes('purefx_wardrobe') && (await existing([OUT.migrations()])).length) await call('copy', { from: OUT.migrations(), to: join(res, 'purefx_wardrobe', 'data', 'migrations') });
   else if (mig) log('-- export: pieces moved, but the wardrobe resource is not exported, so nothing moves players\' saved clothing');
   // items: the inventory's files next to the resources, and the item list into the wardrobe (it puts items on)
@@ -1681,12 +1746,21 @@ function fillDefaults() {
   S._genders = S.genders.m && S.genders.f ? 'both' : S.genders.m ? 'm' : 'f';
 }
 async function openProject(name) {
+  if (saveT) await saveNow();
   const r = await call('loadSettings', name ? { name } : {});
   S = DEFAULTS(); NAME = (r && r.name) || 'Default';
   if (r && r.settings) merge(S, r.settings);
-  fillDefaults(); await checkGameData();
+  fillDefaults(); await freshProject();
+  if (r && r.bad) { const t = `The settings of ${NAME} could not be read`; dock('bad', t, `The file is kept as ${r.bad}`, 0, ''); toast(t + `. The file is kept as ${r.bad}.`, true); log(`!! ${t}: kept as ${r.bad}`); }
+}
+// everything the app holds of the open project's output folder, read again when the project or the folder changes
+async function freshProject() {
+  exportCheck = lastExport = null;
+  await unpause();
+  await checkGameData().catch(e => log('!! ' + e.message));
   await LIB.reload();
   await loadRun();
+  railStates();
 }
 const setUp = () => !!(S.gta && S.output && S.packs.length);
 
@@ -1739,7 +1813,6 @@ async function start() {
     }
     if (!typing || e.key === 'Escape') LIB.key(e);
   });
-  if (setUp()) txt($('jobPhase'), '');
   save(); rail(); await render();
   if (!S.setupDone && !setUp()) openGuide();
 }

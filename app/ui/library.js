@@ -28,31 +28,43 @@ const PAGE_SIZE = 240;
 const L = {
   pieces: [], sample: true, slot: '11', g: 'm', q: '', f: { pack: 'all', check: false, job: false, hidden: false, removed: false, game: false, colour: '', tag: '' },
   open: null, picked: new Set(), last: null, yaw: 0, tex: 0, shown: PAGE_SIZE, ptab: 'needs', cur: null, notesrc: 'all', notesQ: '',
-  undo: [], match: { m: {}, f: {} }, shapes: { m: [], f: [] }, viewBusy: false, importSources: [], anim: '', speed: 1, paused: false, clips: { m: null, f: null },
+  undo: [], match: { m: {}, f: {} }, shapes: { m: [], f: [] }, dFrom: '', unread: '', viewBusy: false, importSources: [], anim: '', speed: 1, paused: false, clips: { m: null, f: null },
 };
 let D = { version: 1, pieces: {} };
 
 // ================================================================= the adapter: engine files in, sample pieces when they are missing
 const ADAPTER = {
   async load() {
+    await this.flush().catch(notSaved);
     L.match = { m: {}, f: {} };
-    D = { version: 1, pieces: {} };
+    D = { version: 1, pieces: {} }; L.dFrom = ''; L.unread = '';
     const pieces = [];
     if (S.output) {
       for (const g of ['m', 'f']) {
-        const t = await call('readText', { path: join(OUT.analyse(), `classify_${g}.json`) });
+        const t = await readShown(join(OUT.analyse(), `classify_${g}.json`));
         if (t) { try { for (const c of JSON.parse(t).pieces || []) pieces.push(fromClassify(c)); } catch { } }
       }
       await this.loadMatch();
-      const d = await call('readText', { path: OUT.library() });
-      if (d) { try { const j = JSON.parse(d); if (j && j.pieces) D = j; } catch { } }
+      await this.loadEdits();
     }
-    L.dFrom = S.output;
     await loadWaiting();
     L.sample = !pieces.length && !hasShell;
     L.pieces = L.sample ? samplePieces() : pieces;
     indexPieces();
     if (!L.sample) { this.syncShapes(); await attachPictures(OUT.pictures()); }
+  },
+  // library.json into D; L.dFrom is the folder D is saved to, empty while the file can't be read, so nothing is written
+  // over it. A file that is not JSON is kept beside the new one
+  async loadEdits() {
+    const path = OUT.library(), from = S.output;
+    try {
+      const t = await call('readText', { path });
+      let j = null; try { j = JSON.parse(t); } catch { }
+      if (j && j.pieces) D = j;
+      else if (t != null) L.unread = `Your Library changes could not be read. The file is kept as ${await call('keepBad', { path })}, and the Library starts without changes.`;
+      L.dFrom = from;
+    } catch (e) { L.unread = `Your Library changes could not be read, so new ones are not saved. Restart PureFX to try again. (${e.message})`; }
+    if (L.unread) { log('!! ' + L.unread); toast(L.unread, true); }
   },
   // the arms and undershirts the fit step picked per top; the stamp changes whenever a fit or refit rewrites them, so
   // the 3D view never shows a cached scene from before
@@ -60,7 +72,7 @@ const ADAPTER = {
     L.match = { m: {}, f: {} }; L.matchStamp = '';
     if (!S.output) return;
     for (const g of ['m', 'f']) {
-      const m = await call('readText', { path: join(S.output, 'fit', `match_${g}.json`) });
+      const m = await readShown(join(S.output, 'fit', `match_${g}.json`));
       if (!m) continue;
       try { L.match[g] = JSON.parse(m).tops || {}; } catch { }
       let h = 0; for (let i = 0; i < m.length; i++) h = (h * 31 + m.charCodeAt(i)) | 0;
@@ -74,7 +86,7 @@ const ADAPTER = {
     L.shapes = { m: [], f: [] };
     if (!S.output) return;
     for (const g of ['m', 'f']) {
-      const t = await call('readText', { path: join(OUT.shaped(), `shapes_${g}.json`) });
+      const t = await readShown(join(OUT.shaped(), `shapes_${g}.json`));
       try { L.shapes[g] = (t && JSON.parse(t).pieces) || []; } catch { }
     }
   },
@@ -83,13 +95,15 @@ const ADAPTER = {
     const moved = L.pieces.filter(p => { const id = dec(p).shape, r = id && (L.shapes[p.g] || []).find(x => x.id === id); return r && r.coll && dec(p).arm !== shapeKey(p.g, r); });
     for (const p of moved) { const r = L.shapes[p.g].find(x => x.id === dec(p).shape); edit([p], x => { x.arm = shapeKey(p.g, r); }, null); }
   },
-  // runs after Analyse; an engine without the command leaves the sample pieces in place
+  // runs after Analyse; an engine without the command (code 2) leaves the sample pieces in place, any other code is an
+  // error
   async classify() {
     const path = join(OUT.jobs(), 'classify.json');
     const cfg = { genders: genders(), gta: S.gta, gameBuild: +S.gameBuild || 0, packs: await packsIn(), out: OUT.analyse() };
     const code = await engine('classify', ['classify', path], { path, text: JSON.stringify(cfg, null, 2) });
     if (code !== 0) log(code === 2 ? '-- classify: this engine cannot list pieces yet; the Library shows sample pieces' : `-- classify ended with code ${code}`);
     await this.load();
+    return code === 2 ? 0 : code;
   },
   // one piece from one angle; null = show the picture instead
   async view(p, yaw, tex) {
@@ -98,7 +112,7 @@ const ADAPTER = {
     const [have] = await call('exists', { paths: [file] });
     if (have) return fileUrl(file);
     await afterColourPics();
-    if (job || L.viewBusy) return null;
+    if (RUN.going || L.viewBusy) return null;
     L.viewBusy = true;
     try {
       const path = join(OUT.jobs(), 'views.json');
@@ -126,12 +140,12 @@ const ADAPTER = {
   sceneFile(p, tex, animated) { return S.output ? join(S.output, '_scene', this.sceneWear(p, tex).map(w => `${w.key}_t${w.texture}${w.repair ? '_r' : ''}`).join('+').replace(/[:|]/g, '_') + (isTop(p) && L.matchStamp ? '_' + L.matchStamp : '') + (animated ? '_anim' : '') + '.glb') : ''; },
   // animated: the skinned ped with one clip per ANIMS name, for checking clipping in motion
   async scene(p, tex, animated) {
-    if (L.sample || !S.output || job || L.viewBusy) return null;
+    if (L.sample || !S.output || RUN.going || L.viewBusy) return null;
     const wear = this.sceneWear(p, tex), out = this.sceneFile(p, tex, animated);
     const [have] = await call('exists', { paths: [out] });
     if (have) return fileUrl(out);
     await afterColourPics();
-    if (job || L.viewBusy) return null;
+    if (RUN.going || L.viewBusy) return null;
     return makeScene(p.g, scenePacks, wear, out, animated ? { animated: true, anims: ANIMS.slice(1).map(a => a[0]) } : {});
   },
   async import(sources, unclear) {
@@ -162,17 +176,21 @@ const ADAPTER = {
     return { added: (rep.added || []).length, copies, skipped: rep.skipped || [], changed: rep.changed || [], fixable: rep.fixable || 0, asNew: rep.asNew || [], waiting: rep.waiting || 0 };
   },
   saveSoon() {
-    if (L.sample || !S.output) return;
+    if (L.sample || !L.dFrom) return;
     clearTimeout(this.t);
-    this.t = setTimeout(() => this.flush().catch(e => toast('Could not save the Library: ' + e.message, true)), 300);
+    this.t = setTimeout(() => this.flush().catch(notSaved), 300);
   },
-  // writes a save that is still waiting, at once
+  // writes a save that is still waiting, at once, into the folder the changes were read from
   async flush() {
     if (!this.t) return;
     clearTimeout(this.t); this.t = 0;
-    await call('writeText', { path: OUT.library(), text: JSON.stringify(D, null, 1) });
+    await call('writeText', { path: join(L.dFrom, 'library.json'), text: JSON.stringify(D, null, 1) });
   },
 };
+
+const notSaved = e => toast('Could not save the Library: ' + e.message, true);
+// a file the Library only shows: one that can't be read now is noted in the log and counts as missing
+const readShown = path => call('readText', { path }).catch(e => { log('!! ' + e.message); return null; });
 
 // a piece whose files its creator changed keeps its place under a new fingerprint (layoutdiff's "replaced" rows): its
 // own edits move to the new entry, a copy's edits to the new entry's copies; returns how many pieces had edits to move
@@ -361,7 +379,7 @@ async function openShaper(p) {
   }, 'primary');
   save.title = 'Ctrl+S';
   acts.append(cancel, save);
-  while ((job || L.viewBusy || PIC.run) && ov.isConnected) await new Promise(r => setTimeout(r, 200));
+  while ((RUN.going || L.viewBusy || PIC.run) && ov.isConnected) await new Promise(r => setTimeout(r, 200));
   if (!ov.isConnected) return;
   const url = await ADAPTER.scene(p, L.tex, true);
   const out = join(OUT.shaped(), `mesh_${key.replace(/[:|]/g, '_')}.json`);
@@ -388,7 +406,7 @@ async function stepLog(src) {
   return t.slice(Math.max(from, to - 400), to).join('\n');
 }
 async function reportProblem(key, box) {
-  if (!S.output || job) { toast(job ? 'Wait until the running step ends.' : 'Pick an output folder first.', true); return; }
+  if (!S.output || RUN.going) { toast(RUN.going ? 'Wait until the running step ends.' : 'Pick an output folder first.', true); return; }
   await afterColourPics();
   const d = new Date(), two = n => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}`;
@@ -604,7 +622,7 @@ function swapPic(x) {
   delete img.dataset.alt; img.classList.remove('gone'); img.src = fileUrl(x.file);
 }
 async function pumpColourPics() {
-  if (PIC.run || job || L.viewBusy || !PIC.want.length || document.querySelector('.shaper')) return;
+  if (PIC.run || RUN.going || L.viewBusy || !PIC.want.length || document.querySelector('.shaper')) return;
   const batch = PIC.want.slice(0, PIC_BATCH), g = batch[0].p.g;
   const parts = batch.filter(x => x.p.g === g).map(x => { const [, coll, comp, n] = x.file.replace(/\\/g, '/').match(/\/([^/]+)\/([a-z_]+)_(\d+)_[a-z]\.webp$/i) || []; return { x, key: `${g}:${coll}:${comp}:${+n}`, comp, letter: String.fromCharCode(97 + x.tex) }; }).filter(k => k.comp);
   PIC.stopped = false;
@@ -657,8 +675,11 @@ function drawSlots() {
 }
 function sampleBanner(what) { const b = el('div', 'banner info'); b.appendChild(txt(el('b'), 'Sample pieces')); b.appendChild(txt(el('p'), `${what} Your own clothing shows here once Analyse has listed it. Changes to sample pieces are not saved.`)); return b; }
 
+function unreadBanner() { const b = el('div', 'banner'); b.appendChild(txt(el('p'), L.unread)); return b; }
+
 function renderLibrary(p) {
   const body = el('div', 'page-body'); p.appendChild(body);
+  if (L.unread) body.appendChild(unreadBanner());
   if (L.sample) body.appendChild(sampleBanner('These are made up, so you can try the Library.'));
   if (!L.sample && !L.pieces.length) {
     const c = card('No clothing yet');
@@ -995,7 +1016,7 @@ function whySkipped(skipped) {
   return ` Skipped ${skipped.length}: ${top.slice(0, 2).map(([r, n]) => `${r} (${n})`).join('; ')}${top.length > 2 ? '; and more' : ''}. Problems lists them under Notes.`;
 }
 function addClothing(paths, unclear) {
-  if (job) { toast('Wait until the run finishes, then add the clothing.', true); return; }
+  if (RUN.going) { toast('Wait until the run finishes, then add the clothing.', true); return; }
   if (CMP.rows.length) { toast('Answer the pieces that wait first.', true); if (page !== 'library') go('library'); openCompare(); return; }
   L.importSources = paths; L.importUnclear = unclear;
   if (page !== 'library') go('library');
@@ -1052,6 +1073,7 @@ const isOpen = r => !(dec(r.p).answers || {})[r.f.kind];
 
 function renderProblems(p) {
   const body = el('div', 'page-body'); p.appendChild(body);
+  if (L.unread) body.appendChild(unreadBanner());
   if (L.sample) body.appendChild(sampleBanner('These made-up problems show how the answers work.'));
   const top = el('div', 'row'); top.style.justifyContent = 'space-between'; body.appendChild(top);
   const open = rows().filter(isOpen).length;
@@ -1190,7 +1212,8 @@ const LIB = {
   async moveEdits(rows) {
     if (!rows.length || !S.output) return 0;
     await ADAPTER.flush();
-    let lib; try { lib = JSON.parse(await call('readText', { path: OUT.library() })); } catch { return 0; }
+    const t = await call('readText', { path: OUT.library() });
+    let lib; try { lib = JSON.parse(t); } catch { throw new Error('library.json could not be read, so the Library changes were not moved.'); }
     if (!lib || !lib.pieces) return 0;
     const n = moveReplaced(lib, rows);
     if (!n) return 0;

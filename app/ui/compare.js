@@ -8,7 +8,7 @@ const CMP_KIND = {
 async function loadWaiting() {
   CMP.rows = []; CMP.answers = {}; CMP.at = 0;
   if (!S.output) return;
-  const t = await call('readText', { path: join(OUT.waiting(), 'waiting.json') });
+  const t = await readShown(join(OUT.waiting(), 'waiting.json'));
   try { CMP.rows = t ? JSON.parse(t) : []; } catch { }
 }
 
@@ -65,7 +65,7 @@ function compareSide(o, caption, name, key, g, textures, colours, waiting) {
 async function compareScene(key, g, tex, out) {
   const [have] = await call('exists', { paths: [out] });
   if (have) return fileUrl(out);
-  while (job || L.viewBusy) { if (!CMP.open) return null; await new Promise(r => setTimeout(r, 150)); }
+  while (RUN.going || L.viewBusy) { if (!CMP.open) return null; await new Promise(r => setTimeout(r, 150)); }
   return makeScene(g, async () => [...await scenePacks(), OUT.waiting()], [{ key, texture: tex }], out);
 }
 
@@ -123,7 +123,7 @@ function answerCompare(what, all) {
 }
 
 async function addAnswers(answers) {
-  while (job || L.viewBusy) await new Promise(r => setTimeout(r, 100));
+  while (RUN.going || L.viewBusy) await new Promise(r => setTimeout(r, 100));
   L.importAnswers = answers;
   if (page !== 'library') go('library');
   runSteps(['import']);
