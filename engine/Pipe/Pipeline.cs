@@ -291,13 +291,19 @@ namespace ArmFit.Pipe
 
         static string ScoreFile(string dir, string c) => Path.Combine(dir, $"score_{c.Replace(':', '_')}{(Only == null ? "" : "_only")}.jsonl");
 
+        /// <summary>The top a score line is about; null for a line cut off by a power loss, so its top is scored again.</summary>
+        static string ScoredKey(string line)
+        {
+            try { using var d = JsonDocument.Parse(line); return d.RootElement.GetProperty("key").GetString(); }
+            catch (JsonException) { return null; }
+        }
+
         static void KeepScores(string dir, string c)
         {
             if (Only == null) return;
             string fresh = ScoreFile(dir, c), full = Path.Combine(dir, $"score_{c.Replace(':', '_')}.jsonl");
             if (!File.Exists(full) || !File.Exists(fresh)) return;
-            string KeyOf(string line) { using var d = JsonDocument.Parse(line); return d.RootElement.GetProperty("key").GetString(); }
-            var lines = File.ReadLines(full).Where(l => !Only.Contains(KeyOf(l))).Concat(File.ReadLines(fresh)).ToList();
+            var lines = File.ReadLines(full).Where(l => ScoredKey(l) is string k && !Only.Contains(k)).Concat(File.ReadLines(fresh)).ToList();
             SafeFile.WriteAllLines(full, lines);
         }
 
@@ -1003,8 +1009,8 @@ namespace ArmFit.Pipe
         static bool ScoresFor(string sf, List<string> keys)
         {
             if (!File.Exists(sf)) return false;
-            var have = File.ReadLines(sf).Select(l => { using var d = JsonDocument.Parse(l); return d.RootElement.GetProperty("key").GetString(); }).ToHashSet();
-            return keys.All(have.Contains);
+            var have = File.ReadLines(sf).Select(ScoredKey).ToHashSet();
+            return !have.Contains(null) && keys.All(have.Contains);
         }
 
         // ------------------------------------------------------------------ export
