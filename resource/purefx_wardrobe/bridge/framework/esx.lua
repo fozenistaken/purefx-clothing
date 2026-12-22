@@ -30,10 +30,21 @@ Bridge.define('framework', 'esx', {
       local a = p and p.getAccount(ACCOUNT[account] or account)
       return a and a.money or 0
     end
+    local function change(p, method, name, amount, reason)
+      local function held()
+        local a = p.getAccount(name)
+        return a and a.money or 0
+      end
+      local before = held()
+      local done = p[method](name, amount, reason)
+      if done == nil then return held() ~= before end
+      return done ~= false
+    end
+
     impl.charge = function(src, account, amount, reason)
       local p = ESX.GetPlayerFromId(src)
-      if not p or amount < 0 then return false end
-      if amount > 0 and p.removeAccountMoney(ACCOUNT[account] or account, amount, reason) ~= true then return false end
+      if not p or amount < 0 or impl.getMoney(src, account) < amount then return false end
+      if amount > 0 and not change(p, 'removeAccountMoney', ACCOUNT[account] or account, amount, reason) then return false end
       return { src = src, charId = impl.getCharId(src), account = account, amount = amount, reason = reason }
     end
     impl.refund = function(r, amount)
@@ -41,7 +52,7 @@ Bridge.define('framework', 'esx', {
       if amount == 0 then return true end
       local name = ACCOUNT[r.account] or r.account
       local p = ESX.GetPlayerFromIdentifier(r.charId)
-      if p then return p.addAccountMoney(name, amount, r.reason) == true end
+      if p then return change(p, 'addAccountMoney', name, amount, r.reason) end
       local path = '$.' .. name
       return MySQL.update.await(ADD_SAVED, { path, path, amount, r.charId }) == 1
     end

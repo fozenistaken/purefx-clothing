@@ -99,6 +99,52 @@ H.test('ESX: nothing to pay never reaches the account functions, which would rai
   H.no(b.charge(1, 'cash', -5, 'x'))
 end)
 
+local function paying(cash, bank, move)
+  local d = data(1, 'A', { accounts = { money = cash, bank = bank } })
+  local b, e = server({ [1] = d })
+  local ESX = e.exports.es_extended:getSharedObject()
+  local get = ESX.GetPlayerFromId
+  local function player()
+    local p = get(1)
+    p.removeAccountMoney = function(name, n) return move(d.accounts, name, -n) end
+    p.addAccountMoney = function(name, n) return move(d.accounts, name, n) end
+    return p
+  end
+  ESX.GetPlayerFromId, ESX.GetPlayerFromIdentifier = player, player
+  return b, d.accounts
+end
+
+local function withOx(a, name, n)
+  if name == 'money' and a[name] + n < 0 then return false end
+  a[name] = a[name] + n
+  return true
+end
+
+local function older(a, name, n) a[name] = a[name] + n end
+
+H.test('ESX with ox_inventory takes bank money without looking at the balance; we look first', function()
+  local b, a = paying(10, 5, withOx)
+  H.no(b.charge(1, 'bank', 140, 'clothes'))
+  H.no(b.charge(1, 'cash', 140, 'clothes'))
+  H.eq(a, { money = 10, bank = 5 })
+  local r = b.charge(1, 'bank', 5, 'clothes')
+  H.ok(r)
+  H.ok(b.refund(r))
+  H.eq(a, { money = 10, bank = 5 })
+end)
+
+H.test('ESX before 1.16 answers nothing: the balance says whether the money moved', function()
+  local b, a = paying(1000, 0, older)
+  local r = b.charge(1, 'cash', 140, 'clothes')
+  H.ok(r)
+  H.eq(a.money, 860)
+  H.ok(b.refund(r, 40))
+  H.eq(a.money, 900)
+  H.no(b.charge(1, 'bank', 1, 'clothes'))
+  local none = paying(1000, 0, function() end)
+  H.no(none.charge(1, 'cash', 140, 'clothes'))
+end)
+
 H.test('ESX: a refund follows the character to another server id', function()
   local people = { [1] = data(1, 'A') }
   local b = server(people)
