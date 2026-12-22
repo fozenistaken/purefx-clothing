@@ -18,7 +18,9 @@ namespace ArmFit.Pipe
         readonly string dir; readonly object gate = new();
         public bool Resumed { get; }
 
-        public Journal(string folder, string key)
+        /// <summary>The marks of an unfinished run of the same job, or a new journal. `work` is what a run leaves half done:
+        /// it goes before a new journal claims it.</summary>
+        public Journal(string folder, string key, string work = null)
         {
             dir = folder; var kf = Path.Combine(dir, "key.txt");
             Resumed = File.Exists(kf) && File.ReadAllText(kf) == key;
@@ -34,21 +36,21 @@ namespace ArmFit.Pipe
                 return;
             }
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            if (work != null) SafeFolder.Delete(work);
             Directory.CreateDirectory(dir); SafeFile.WriteAllText(kf, key);
         }
 
         public static Journal Open(string folder, string key, string work, string to)
         {
-            var j = new Journal(folder, key);
-            if (j.Resumed && (j.Passed("swapped") ? Directory.Exists(to) : Directory.Exists(work))) return j;
-            if (j.Resumed) { j.Close(); j = new Journal(folder, key); }
-            if (Directory.Exists(work)) Directory.Delete(work, true);
-            return j;
+            var j = new Journal(folder, key, work);
+            if (!j.Resumed || (j.Passed("swapped") ? Directory.Exists(to) : Directory.Exists(work))) return j;
+            j.Close();
+            return new Journal(folder, key, work);
         }
 
         public void Swap(string work, string to)
         {
-            if (Directory.Exists(to)) Directory.Delete(to, true);
+            SafeFolder.Delete(to);
             Directory.Move(work, to);
             Pass("swapped");
         }
