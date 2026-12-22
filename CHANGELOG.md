@@ -49,6 +49,19 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A ped that loads slowly no longer appears after another one was picked, cancelling right after a change of parents
   brings the own face back, and tattoos stay when another script saves and restores the appearance.
 - The permission `/pedmenu` gives ends after its minutes and at logout.
+- Two pieces moved to the same slot no longer end up on one number when you export again without Optimise, and a number
+  players already have is never given to another piece.
+- Optimise starts from an empty result, so pieces you took out of a pack no longer stay in it. It refuses an output
+  folder that is, holds or links to one of your packs.
+- Packs split into `_part2`, `_part3` and so on keep all their files with Combine packs off, and Add packs lists every
+  part.
+- The same pack added twice no longer shifts the numbers of the packs after it.
+- A broken alternates or first-person file in a pack is reported and left out instead of stopping Optimise or Add packs.
+- Read-only packs can be optimised and exported more than once.
+- Add clothing: a pack made by another PureFX project is really added, and anything left out is listed as skipped. File
+  names inside an `.rpf` can no longer write outside the work folder.
+- On a Turkish Windows, files with upper-case names are no longer skipped.
+- Optimise and Export that were stopped at any moment continue to the same result as a run that was not stopped.
 
 ### Changed
 
