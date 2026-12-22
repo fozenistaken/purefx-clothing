@@ -2926,7 +2926,8 @@ switch (args[0])
         (SkinMesh, float[], uint[], SharpDX.Vector3[], int[], bool[])? shared = null;
         var keys = System.Text.Json.JsonDocument.Parse(File.ReadAllText(args[3])).RootElement.EnumerateArray()
             .Where(e => e.GetProperty("gender").GetString() == g.ToString()).Select(e => e.GetProperty("topKey").GetString()).ToList();
-        using var w = new StreamWriter(args[6], false);
+        // the scores take their name when they are complete: a stopped run leaves the last whole file
+        var w = new StreamWriter(args[6] + ".tmp", false);
         foreach (var key in keys)
         {
             Pause.Point();
@@ -3042,6 +3043,7 @@ switch (args[0])
             w.Flush();
             Console.WriteLine($"{key}: max poke patch {res.Max(r => r[0])} px, max gap patch {res.Max(r => r[1])} px");
         }
+        w.Dispose(); File.Move(args[6] + ".tmp", args[6], true);
         break;
     }
     case "mtlcheck":
