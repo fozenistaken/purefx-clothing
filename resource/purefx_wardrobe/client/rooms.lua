@@ -14,7 +14,7 @@ local function load()
 end
 
 function Rooms.open()
-  if Menu.isOpen() then return false end
+  if Menu.taken() then return false end
   local data, why, extra = load()
   if not data then
     refused(why, extra)
@@ -66,7 +66,7 @@ Bridge.onReady(function()
         id = 'room' .. i, coords = r.coords, radius = r.radius, label = r.label or L('room'), icon = 'door-open',
         canUse = function()
           local job = Bridge.framework.getJob()
-          return not Menu.isOpen() and Menu.ready and job ~= nil and job.name == r.job and not IsPedInAnyVehicle(PlayerPedId(), false)
+          return not Menu.taken() and Menu.ready and job ~= nil and job.name == r.job and not IsPedInAnyVehicle(PlayerPedId(), false)
         end,
         onUse = Rooms.open,
       })

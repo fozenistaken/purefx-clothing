@@ -1,5 +1,6 @@
 local KINDS = { 'barber', 'surgeon', 'tattoo' }
 local ICONS = { barber = 'scissors', surgeon = 'user-doctor', tattoo = 'pen-nib' }
+local DRAFT_WAIT = 600
 local ZONE = {}
 for _, z in ipairs(Look.ZONES) do ZONE[z] = true end
 
@@ -25,7 +26,7 @@ local function tattoos(g, prices)
 end
 
 function Shops.open(kind)
-  if Creator.open or Menu.isOpen() then return false end
+  if Menu.taken() then return false end
   local info, why = Bridge.ui.call('shopOpen', kind)
   if type(info) ~= 'table' then
     Bridge.ui.notify('error', why == 'far' and 'shop_far' or 'failed')
@@ -49,13 +50,17 @@ function Shops.open(kind)
       return ok, res
     end,
     onClose = function(paid)
-      if not paid then Bridge.ui.call('shopDraft', kind, false) end
+      if paid then return end
+      local ok, why = Bridge.ui.call('shopDraft', kind, false)
+      if ok or why ~= 'busy' then return end
+      Wait(DRAFT_WAIT)
+      Bridge.ui.call('shopDraft', kind, false)
     end,
   })
 end
 
 local function canOpen()
-  return Menu.ready and not Menu.isOpen() and not Creator.open and not IsPedInAnyVehicle(PlayerPedId(), false)
+  return Menu.ready and not Menu.taken() and not IsPedInAnyVehicle(PlayerPedId(), false)
 end
 
 Bridge.onReady(function()

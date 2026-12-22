@@ -69,7 +69,7 @@ local function watch()
 end
 
 function Screen.open()
-  if open or Menu.isOpen() or not Menu.ready or not Bridge.framework.isLoaded() then return end
+  if open or Menu.taken() or not Menu.ready or not Bridge.framework.isLoaded() then return end
   if not Ped.gender(PlayerPedId()) then
     Bridge.ui.notify('error', 'only_freemode')
     return
@@ -79,7 +79,7 @@ function Screen.open()
     return
   end
   local data = Dress.wardrobe()
-  if type(data) ~= 'table' or open or Menu.isOpen() or Screen.unfit() then return end
+  if type(data) ~= 'table' or open or Menu.taken() or Screen.unfit() then return end
   local p, view = PlayerPedId(), Pieces.option('clothing')
   if TryOn then TryOn.stop() end
   open, sent, health = true, nil, GetEntityHealth(p)

@@ -251,3 +251,15 @@ H.test('the store takes over from the open screen', function()
   H.eq(#messages(t, 'screenClose'), 1)
   H.eq({ e.nuiFocus, t.frozen }, { true, true })
 end)
+
+H.test('the screen stays closed while the character creator or a shop is open, also when that opened meanwhile', function()
+  local t, e = new()
+  e.Creator = { open = true }
+  H.eq(open(t), nil)
+  e.Creator.open = false
+  t.callWait = 100
+  t.e.spawn(e.commands.clothes.fn)
+  e.Creator.open = true
+  e.advance(1000)
+  H.eq({ #messages(t, 'screen'), e.nuiFocus == true }, { 0, false })
+end)

@@ -1,7 +1,7 @@
 local RES = GetCurrentResourceName()
 local SERVER, VERSION = 65535, 1
 
-local function canOpen() return not Menu.isOpen() and not Screen.isOpen() and Menu.ready end
+local function canOpen() return not Menu.taken() and not Screen.isOpen() and Menu.ready end
 
 local OPEN = {
   store = function() return canOpen() and Menu.open('store') end,
@@ -17,7 +17,7 @@ exports('apiVersion', function() return VERSION end)
 
 exports('getOption', Pieces.option)
 
-exports('isOpen', function() return Menu.mode or (Screen.isOpen() and 'screen') or nil end)
+exports('isOpen', function() return Menu.mode or (Screen.isOpen() and 'screen') or (Menu.taken() and 'creator') or nil end)
 
 exports('openStore', function()
   if not canOpen() then return false, 'not_now' end

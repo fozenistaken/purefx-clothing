@@ -774,6 +774,11 @@ H.test('api client: it only asks; the server opens', function()
   H.eq(e.ownExports.isOpen(), nil)
   e.fire('purefx_wardrobe:open', 65535, 'room')
   H.eq(e.ownExports.isOpen(), 'room')
+  e.callNui('close')
+  e.advance(500)
+  e.Creator = { open = true }
+  H.eq(e.ownExports.isOpen(), 'creator')
+  H.eq({ e.spawn(e.ownExports.openStore).values[2], e.spawn(e.ownExports.openRoom).values[2] }, { 'not_now', 'not_now' })
 end)
 
 H.test('api client: a piece with the number of its colours', function()

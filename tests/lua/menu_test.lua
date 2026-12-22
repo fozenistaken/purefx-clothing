@@ -490,3 +490,51 @@ H.test('store: gloves tried on over a uniform do not follow it out', function()
   nui(t, 'close')
   H.eq({ ped.comps[3], t.e.Match.state.glove }, { { '', 4, 0 }, nil })
 end)
+
+H.test('nothing opens over the character creator or a shop', function()
+  local t, _, e = new()
+  e.Creator.open = true
+  e.fire('purefx_wardrobe:adminOpen', 65535)
+  openStore(t)
+  H.eq({ openRoom(t), e.nuiFocus }, { nil, nil })
+  for _, s in ipairs(t.spots) do H.no(s.canUse()) end
+  e.Creator.open = false
+  H.ok(openStore(t))
+end)
+
+H.test('a logout closes the menu, also while it is still opening', function()
+  local t, _, e = new()
+  local frozen
+  e.FreezeEntityPosition = function(_, on) frozen = on end
+  openStore(t)
+  H.eq({ frozen, e.nuiFocus }, { true, true })
+  t.all(t.unloaded)
+  H.eq({ frozen, e.nuiFocus, e.Menu.mode }, { false, false, nil })
+  t.callWait = 100
+  openStore(t)
+  t.all(t.unloaded)
+  e.advance(2000)
+  H.eq({ frozen, e.nuiFocus, e.Menu.mode }, { false, false, nil })
+end)
+
+H.test('the first outfit is tried again when it could not open, and dropped once it is not due any more', function()
+  local t, _, e = new()
+  t.answer.starterNeeded = true
+  local prices = t.answer.prices
+  t.answer.prices = false
+  t.all(t.done)
+  e.advance(1500)
+  H.eq({ lastMessage(t, 'open'), t.settled }, { nil, nil })
+  t.answer.prices = prices
+  e.advance(1500)
+  H.ok(lastMessage(t, 'open').store.starter)
+  t, _, e = new()
+  t.answer.starterNeeded = true
+  openStore(t)
+  t.all(t.done)
+  e.advance(3000)
+  H.eq(e.Menu.mode, 'store')
+  t.answer.starterNeeded = false
+  e.advance(3000)
+  H.eq({ e.Menu.mode, t.settled }, { 'store', 1 })
+end)
