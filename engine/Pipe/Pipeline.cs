@@ -1258,7 +1258,7 @@ namespace ArmFit.Pipe
                     try
                     {
                         var (moved, most) = FitArm.Make(torso, files[k], ydd, 0.004, poses, keepEdges: true, coveredEdgesMove: true);
-                        if (CustomTorsos.Texture(textures, torso) is string t) SafeFile.WriteAllText(bin + ".tex", t);
+                        if (CustomTorsos.Texture(textures, torso) is string t) SafeFile.WriteAllText(bin + ".tex", t); else File.Delete(bin + ".tex");
                         SaveSkin(SkinMesh.Load(ydd), bin); made.Add(k);
                         Log($"{k} {pick}: {moved} covered skin vertices pushed in (at most {most * 1000:F1} mm)");
                     }
@@ -1321,13 +1321,14 @@ namespace ArmFit.Pipe
             foreach (var k in ks)
             {
                 string ydd = Path.ChangeExtension(ArmFile(k, "body"), ".ydd"), bin = ArmFile(k, "body"); var body = chosen[k];
-                if (!Need(bin, TopBin(k)) || !files.TryGetValue(k, out var top) || top == null) { Prog.Skip("body"); continue; }
+                var note = $"{body.Name}|{SourceNote(body.Ydd)}";
+                if ((!Need(bin, TopBin(k)) && Noted(bin, note)) || !files.TryGetValue(k, out var top) || top == null) { Prog.Skip("body"); continue; }
                 Prog.Start("body");
                 try
                 {
                     var (moved, most) = FitArm.Make(body.Ydd, top, ydd, 0.004, poses, keepEdges: true);
-                    if (body.Texture != null) SafeFile.WriteAllText(bin + ".tex", body.Texture);
-                    SaveSkin(SkinMesh.Load(ydd), bin);
+                    if (body.Texture != null) SafeFile.WriteAllText(bin + ".tex", body.Texture); else File.Delete(bin + ".tex");
+                    SaveSkin(SkinMesh.Load(ydd), bin); SafeFile.WriteAllText(bin + ".v", note);
                     Log($"{k} body {body.Name}: {moved} covered skin vertices pushed in (at most {most * 1000:F1} mm)");
                 }
                 catch (Exception e) { Flag(k, "arms", $"its body could not be fitted: {e.Message}", skipped: false); }
