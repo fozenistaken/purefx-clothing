@@ -84,6 +84,19 @@ H.test('look: a shop sees only its own services changed, and a hidden overlay is
   H.eq(Look.changed('nowhere', from, to), {})
 end)
 
+H.test('look: the same hair is no change when the page or a new pack writes its place another way', function()
+  local Look = env()
+  local from, to = Look.clean(sample(Look)), Look.clean(sample(Look))
+  from.hair.coll, to.hair.coll, to.hair.style = '', 'base', 7
+  H.eq(Look.changed('barber', from, to), {})
+  from.hair.coll, to.hair.coll = 'Mp_M_X', 'mp_m_x'
+  H.eq(Look.changed('barber', from, to), {})
+  to.hair.li = from.hair.li + 1
+  H.eq(Look.changed('barber', from, to), { 'hair' })
+  from.hair.coll, from.hair.li, to.hair.style = nil, nil, from.hair.style
+  H.eq(Look.changed('barber', from, to), {})
+end)
+
 H.test('look: a shop takes only its own services from the new look', function()
   local Look = env()
   local from = Look.clean(sample(Look))
