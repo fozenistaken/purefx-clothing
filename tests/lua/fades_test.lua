@@ -86,3 +86,9 @@ H.test('fades: a new fade replaces the old one, keeps the tattoos, and is read b
   e.Ped.setFade(1, false)
   H.eq(w.decor, { { h('ink'), h('Skull') } })
 end)
+
+H.test('tattoos: the ped knows the ones put on with the face at login', function()
+  local e, _, ink = world()
+  e.Ped.setTattoos(1, { ink('A') })
+  H.eq({ e.Ped.tattoos(1)[1].name, #e.Ped.tattoos(2) }, { 'A', 0 })
+end)

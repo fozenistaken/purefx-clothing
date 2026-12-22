@@ -1,8 +1,6 @@
 local MODELS = { [`mp_m_freemode_01`] = 'mp_m_freemode_01', [`mp_f_freemode_01`] = 'mp_f_freemode_01' }
 local QB = { mask = 1, arms = 3, pants = 4, bag = 5, shoes = 6, accessory = 7, ['t-shirt'] = 8, vest = 9, decals = 10, torso2 = 11, hat = 'p0', glass = 'p1', ear = 'p2' }
 
-local owned = {}
-
 local function me(p) return p == PlayerPedId() end
 
 local components, props = Ped.components, Ped.props
@@ -12,7 +10,7 @@ local function hairOf(h) return { style = h.style, texture = h.texture, color = 
 local function appearance(p)
   local h = Ped.getHead(p)
   return { model = MODELS[GetEntityModel(p)], components = components(p), props = props(p), headBlend = h.headBlend, faceFeatures = h.faceFeatures,
-    headOverlays = h.headOverlays, hair = hairOf(h.hair), eyeColor = h.eyeColor, tattoos = Look.tattooZones(owned) }
+    headOverlays = h.headOverlays, hair = hairOf(h.hair), eyeColor = h.eyeColor, tattoos = Look.tattooZones(Ped.tattoos(p)) }
 end
 
 local function asUniform(p)
@@ -34,16 +32,11 @@ local function putClothes(p, list, many)
   for _, x in ipairs(type(list) == 'table' and list or {}) do many(p, x) end
 end
 
-local function putTattoos(p, list)
-  if me(p) then owned = list end
-  Ped.setTattoos(p, list)
-end
-
 local function putHead(p, head)
   local tattoos = head.tattoos
   head.tattoos = nil
   Ped.setHead(p, head)
-  if tattoos then putTattoos(p, tattoos) end
+  if tattoos then Ped.setTattoos(p, tattoos) end
 end
 
 local function headWith(p, part, data)
@@ -116,7 +109,7 @@ local APPEARANCE = {
   setPedComponents = function(p, list) putClothes(p, list, putComponent) asUniform(p) end,
   setPedProp = function(p, x) putProp(p, x) asUniform(p) end,
   setPedProps = function(p, list) putClothes(p, list, putProp) asUniform(p) end,
-  setPedTattoos = function(p, t) putTattoos(p, Look.tattoos(t, MODELS[GetEntityModel(p)]) or {}) end,
+  setPedTattoos = function(p, t) Ped.setTattoos(p, Look.tattoos(t, MODELS[GetEntityModel(p)]) or {}) end,
   setPedAppearance = setAppearance,
   setPlayerAppearance = function(a)
     if type(a) ~= 'table' then return end
@@ -125,7 +118,7 @@ local APPEARANCE = {
   startPlayerCustomization = customize,
 }
 
-local FIVEM = { getPedTattoos = function() return Look.tattooZones(owned) end }
+local FIVEM = { getPedTattoos = function(p) return Look.tattooZones(Ped.tattoos(p or PlayerPedId())) end }
 for name, fn in pairs(APPEARANCE) do FIVEM[name] = fn end
 
 local EXPORTS = {

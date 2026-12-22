@@ -191,6 +191,8 @@ end
 
 function Ped.knowTattoos(p, list) shown[p] = list end
 
+function Ped.tattoos(p) return shown[p] or {} end
+
 function Ped.setTattoos(p, list)
   local drop, keep = {}, {}
   for _, l in ipairs({ shown[p] or {}, list }) do
