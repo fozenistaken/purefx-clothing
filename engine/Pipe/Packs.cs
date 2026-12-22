@@ -38,6 +38,11 @@ namespace ArmFit.Pipe
         public List<string> OtherData = new();        // other data_file lines (not carried over)
         public List<string> OtherFiles = new();       // streamed files that belong to no collection
         public bool HasScripts;
+        public List<string> Parts = new();            // folders of its `<name>_partN` resources, in number order
+        /// <summary>Its files and its parts' files, each with its path inside the resource. A part's own manifest is left
+        /// out: making parts writes a new one.</summary>
+        public IEnumerable<(string file, string inside)> Files() => Packs.FilesOf(Dir).Select(f => (f, Path.GetRelativePath(Dir, f)))
+            .Concat(Parts.SelectMany(p => Packs.FilesOf(p).Select(f => (f, inside: Path.GetRelativePath(p, f))).Where(x => !Packs.IsManifest(x.inside)))).DistinctBy(x => x.Item2, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>Reads clothing packs (FiveM resources) and checks them.</summary>
@@ -71,15 +76,20 @@ namespace ArmFit.Pipe
             }
             // parcels: `<pack>_partN` resources stream more files of `<pack>`'s collections (no metas of their own); their
             // files join those collections, and the part is no resource of its own here
-            foreach (var part in list.Where(x => Regex.IsMatch(x.Name, @"_part\d+$", RegexOptions.IgnoreCase)).ToList())
+            foreach (var part in list.Where(x => Parcel.PartName(x.Name) != null).OrderBy(x => Parcel.PartName(x.Name).Value.number).ToList())
             {
-                var main = list.FirstOrDefault(x => x.Name.Equals(Regex.Replace(part.Name, @"_part\d+$", "", RegexOptions.IgnoreCase), StringComparison.OrdinalIgnoreCase));
+                var main = list.FirstOrDefault(x => x.Name.Equals(Parcel.PartName(part.Name).Value.of, StringComparison.OrdinalIgnoreCase));
                 if (main == null || part.Collections.Count > 0) continue;
+                var mine = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var c in main.Collections)
                 {
                     string key = $"{c.Full}^".ToLowerInvariant(), pkey = $"{c.PropFull}^".ToLowerInvariant();
-                    c.Files.AddRange(part.OtherFiles.Where(f => { var n = Path.GetFileName(f).ToLowerInvariant(); return n.StartsWith(key) || n.StartsWith(pkey); }));
+                    var files = part.OtherFiles.Where(f => { var n = Path.GetFileName(f).ToLowerInvariant(); return n.StartsWith(key) || n.StartsWith(pkey); }).ToList();
+                    c.Files.AddRange(files); mine.UnionWith(files);
                 }
+                main.OtherFiles.AddRange(part.OtherFiles.Where(f => !mine.Contains(f)));
+                if (part.HasScripts || part.OtherData.Count + part.Alternates.Count + part.FirstPerson.Count > 0) flag(part.Name, $"is read as a part of {main.Name}: its scripts and data files are not carried over");
+                main.Parts.Add(part.Dir);
                 list.Remove(part);
             }
             return list;
@@ -118,6 +128,20 @@ namespace ArmFit.Pipe
         /// <summary>The files of a resource folder PureFX works on: everything but its stream_enhanced folder, whose GTA V
         /// Enhanced copies are made again from stream on an Enhanced export.</summary>
         public static IEnumerable<string> FilesOf(string dir) => Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Where(f => !InEnhanced(dir, f));
+
+        public static bool IsManifest(string file) => file.Equals("fxmanifest.lua", StringComparison.OrdinalIgnoreCase) || file.Equals("__resource.lua", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>A pack's alternates or first-person file; null and a flag when it is not readable XML.</summary>
+        public static XmlDocument ReadData(PackResource r, string file, Action<string, string> flag)
+        {
+            var d = new XmlDocument { PreserveWhitespace = true };
+            try { d.Load(file); return d; }
+            catch (XmlException e) { flag(r.Name, $"{Path.GetFileName(file)}: not readable ({e.Message}), left out: the pack's other files are used"); return null; }
+        }
+
+        /// <summary>The component and drawable number an alternates entry names; null when it names none.</summary>
+        public static (int comp, int index)? Names(XmlElement entry) =>
+            int.TryParse(entry["component"]?.GetAttribute("value"), out int comp) && comp >= 0 && comp < CompPrefix.Length && int.TryParse(entry["index"]?.GetAttribute("value"), out int index) ? (comp, index) : null;
 
         public static bool InEnhanced(string dir, string file) =>
             Path.GetRelativePath(dir, file).Split(Path.DirectorySeparatorChar).SkipLast(1).Any(p => p.Equals(EnhancedFolder, StringComparison.OrdinalIgnoreCase));

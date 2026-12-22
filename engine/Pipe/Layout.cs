@@ -105,10 +105,10 @@ namespace ArmFit.Pipe
             var found = new System.Collections.Concurrent.ConcurrentDictionary<PieceKey, Contents>();
             foreach (char g in "mf")
             {
-                var items = Pictures.FromFolders(packs, g).GroupBy(PieceKey.Of).Select(x => x.First()).ToList();
-                Nd.ParallelFor(items.Count, i => found[PieceKey.Of(items[i])] = Classify.ContentsOf(items[i]));
+                var items = Pictures.FromFolders(packs, g).DistinctBy(i => ItemList.Lower(PieceKey.Of(i))).ToList();
+                Nd.ParallelFor(items.Count, i => found[ItemList.Lower(PieceKey.Of(items[i]))] = Classify.ContentsOf(items[i]));
             }
-            return found.ToDictionary(x => x.Key with { Coll = x.Key.Coll.ToLowerInvariant() }, x => x.Value);
+            return found.ToDictionary(x => x.Key, x => x.Value);
         }
 
         static readonly Contents Nothing = new(Missing, Array.Empty<string>());

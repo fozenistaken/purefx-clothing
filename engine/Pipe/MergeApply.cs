@@ -32,7 +32,7 @@ namespace ArmFit.Pipe
             var addItems = addRes.SelectMany(r => r.Collections.Where(c => c.Ymt != null).SelectMany(c => Items(r, c, false))).ToList();
             var addFiles = addRes.SelectMany(r => r.Collections).ToDictionary(c => c.Key, c => c, StringComparer.OrdinalIgnoreCase);
             var outRoot = Path.Combine(C.Out, "merged");
-            if (Directory.Exists(outRoot)) Directory.Delete(outRoot, true);
+            SafeFolder.Delete(outRoot);
             Directory.CreateDirectory(outRoot);
 
             // where new items go: the last collection of the append-to resource, for every component no later server
@@ -165,23 +165,23 @@ namespace ArmFit.Pipe
 
             // alternates and first-person data of the added items, renamed to where the items now live
             var extraFiles = new Dictionary<string, List<(string type, string file)>>(StringComparer.OrdinalIgnoreCase);   // resource dir -> data files
-            string MapKey(string ped, string coll, int comp, int index, bool prop)
+            string MapKey(string ped, XmlElement entry)
             {
+                var coll = entry["dlcNameHash"]?.InnerText.Trim() ?? "";
                 var c = addFiles.Values.FirstOrDefault(x => x.Ped.Equals(ped, StringComparison.OrdinalIgnoreCase) && x.Name.Equals(coll, StringComparison.OrdinalIgnoreCase));
-                if (c == null) return null;
-                return $"{c.Ped}|{c.Name}|{(prop ? Packs.AnchorOfProp.Keys.ElementAt(comp) : Packs.CompPrefix[comp])}|{index}".ToLowerInvariant();
+                return c != null && Packs.Names(entry) is { } named ? $"{c.Ped}|{c.Name}|{Packs.CompPrefix[named.comp]}|{named.index}".ToLowerInvariant() : null;
             }
             foreach (var r in addRes)
                 foreach (var alt in r.Alternates)
                 {
-                    var d = new XmlDocument(); d.Load(alt);
+                    if (Packs.ReadData(r, alt, Flag) is not { } d) continue;
                     var perTarget = new Dictionary<string, XmlDocument>(StringComparer.OrdinalIgnoreCase);
                     foreach (XmlElement ped in d.SelectNodes("//peds/Item"))
                     {
                         var pedName = ped["name"]?.InnerText.Trim() ?? "";
                         foreach (XmlElement sw in ped.SelectNodes("switches/Item").OfType<XmlElement>().ToList())
                         {
-                            var k = MapKey(pedName, sw["dlcNameHash"]?.InnerText.Trim() ?? "", int.Parse(sw["component"].GetAttribute("value")), int.Parse(sw["index"].GetAttribute("value")), false);
+                            var k = MapKey(pedName, sw);
                             // only switches of items that were added as their own item: a skipped or colour-merged item uses
                             // the server item's own switches
                             if (k == null || !appended.Contains(k)) continue;
@@ -190,7 +190,7 @@ namespace ArmFit.Pipe
                             n["dlcNameHash"].InnerText = w.coll; n["index"].SetAttribute("value", w.index.ToString());
                             foreach (XmlElement s in n.SelectNodes("sourceAssets/Item").OfType<XmlElement>().ToList())
                             {
-                                var sk = MapKey(pedName, s["dlcNameHash"]?.InnerText.Trim() ?? "", int.Parse(s["component"].GetAttribute("value")), int.Parse(s["index"].GetAttribute("value")), false);
+                                var sk = MapKey(pedName, s);
                                 if (sk == null) continue;   // the game's own items or another pack's: kept as they are
                                 if (where.TryGetValue(sk, out var sw2)) { s["dlcNameHash"].InnerText = sw2.coll; s["index"].SetAttribute("value", sw2.index.ToString()); }
                                 else s.ParentNode.RemoveChild(s);
@@ -214,7 +214,7 @@ namespace ArmFit.Pipe
             foreach (var r in addRes)
                 foreach (var fp in r.FirstPerson)
                 {
-                    var d = new XmlDocument(); d.PreserveWhitespace = true; d.Load(fp);
+                    if (Packs.ReadData(r, fp, Flag) is not { } d) continue;
                     var keepFor = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                     foreach (XmlElement an in d.SelectNodes("//assetName").OfType<XmlElement>().ToList())
                     {
@@ -258,8 +258,9 @@ namespace ArmFit.Pipe
             }
             else if (Directory.Exists(newDir)) Directory.Delete(newDir, true);
 
-            // start order: the server's packs (changed ones from the output), then the merge's own resource
-            var start = baseRes.Select(r => copies.TryGetValue(r.Name, out var d) ? d : r.Dir).ToList();
+            // start order: the server's packs (changed ones from the output), each with its parts, then the merge's own
+            // resource
+            var start = baseRes.SelectMany(r => r.Parts.Prepend(copies.GetValueOrDefault(r.Name, r.Dir))).ToList();
             if (newUsed.Count > 0) start.Add(newDir);
             SafeFile.WriteAllLines(Path.Combine(outRoot, "packs.txt"), start);
 
