@@ -159,7 +159,7 @@ namespace ArmFit.Pipe
             }
             finally
             {
-                if (Only != null) Flags.InsertRange(0, EarlierFlags());
+                if (Only != null) Flags.InsertRange(0, EarlierFlags(all));
                 SafeFile.WriteAllText(Path.Combine(C.Out, "flags.json"), JsonSerializer.Serialize(Flags, new JsonSerializerOptions { WriteIndented = true }));
                 Log($"{Flags.Count} flags written to {Path.Combine(C.Out, "flags.json")}");
             }
@@ -264,22 +264,26 @@ namespace ArmFit.Pipe
         {
             if (!File.Exists(StateFile)) return keys;
             var s = JsonSerializer.Deserialize<State>(File.ReadAllText(StateFile));
+            // the tops outside this run that are still in the packs
+            var earlier = all.Where(k => !Only.Contains(k)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var (k, p) in s.Picks)
             {
-                if (Only.Contains(k) || Styles.Any(st => !File.Exists(F(st, "shirt", k)))) continue;
+                if (!earlier.Contains(k) || Styles.Any(st => !File.Exists(F(st, "shirt", k)))) continue;
                 picks[k] = p;
                 if (s.Optional.Contains(k)) Optional.Add(k);
                 if (s.TeeOnly.Contains(k)) TeeOnly.Add(k);
             }
-            foreach (var (k, c) in s.Arms) if (!Only.Contains(k) && (ArmFile(k, c) is not string f || File.Exists(f))) arms[k] = (c, ArmFile(k, c));
-            foreach (var k in s.Empty) if (!Only.Contains(k)) Empty.Add(k);
+            foreach (var (k, c) in s.Arms) if (earlier.Contains(k) && (ArmFile(k, c) is not string f || File.Exists(f))) arms[k] = (c, ArmFile(k, c));
+            foreach (var k in s.Empty) if (earlier.Contains(k)) Empty.Add(k);
             return all.Where(picks.ContainsKey).ToList();
         }
 
-        static List<Dictionary<string, string>> EarlierFlags()
+        /// <summary>Flags of the tops outside this run. General ones ("*") tell about the run that wrote them, so only this
+        /// run's own stay.</summary>
+        static List<Dictionary<string, string>> EarlierFlags(List<string> all)
         {
-            var f = Path.Combine(C.Out, "flags.json");
-            return File.Exists(f) ? JsonSerializer.Deserialize<List<Dictionary<string, string>>>(File.ReadAllText(f)).Where(x => !Only.Contains(x.GetValueOrDefault("key") ?? "")).ToList() : new();
+            var f = Path.Combine(C.Out, "flags.json"); var known = all.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return File.Exists(f) ? JsonSerializer.Deserialize<List<Dictionary<string, string>>>(File.ReadAllText(f)).Where(x => x.GetValueOrDefault("key") is string k && !Only.Contains(k) && known.Contains(k)).ToList() : new();
         }
 
         static string ScoreFile(string dir, string c) => Path.Combine(dir, $"score_{c.Replace(':', '_')}{(Only == null ? "" : "_only")}.jsonl");
