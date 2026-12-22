@@ -15,7 +15,7 @@ local function saved(e) return { id = 1, skin = e.json.encode(head(e)) } end
 
 local function server(framework, opts)
   opts = opts or {}
-  local log, registered, commands = {}, {}, {}
+  local log, registered, commands, at = {}, {}, {}, {}
   local function q(kind)
     return { await = function(sql, v) log[#log + 1] = { kind, sql, v } local r = (opts.db or {})[kind] if type(r) == 'function' then return r(sql, v) end return r end }
   end
@@ -25,8 +25,8 @@ local function server(framework, opts)
     Whip = { core = setmetatable({}, { __index = function(_, n) return function(_, ...) return core[n](...) end end }) },
     GetPlayerPed = function(src) return src end,
     GetEntityModel = function(p) return p == 99 and 1 or MALE end,
-    GetPlayerRoutingBucket = function() return 3 end,
-    SetPlayerRoutingBucket = function(src, b) log[#log + 1] = { 'bucket', src, b } end,
+    GetPlayerRoutingBucket = function(src) return at[src] or 3 end,
+    SetPlayerRoutingBucket = function(src, b) at[src] = b log[#log + 1] = { 'bucket', src, b } end,
   } })
   e.Config = { Locale = 'en', CreatorOptions = opts.options or { bucket = true, bucketFrom = 50000 } }
   e.load('shared/locale.lua')
@@ -82,8 +82,9 @@ H.test('looks: a look opened by staff saves once', function()
 end)
 
 H.test('looks: what staff opened ends with its minutes and with the character', function()
-  local opts = { db = { single = { skin = '{}' }, update = 1 } }
+  local opts = { db = { update = 1 } }
   local e, _, reg = server('esx', opts)
+  opts.db.single = { skin = e.json.encode(head(e)) }
   e.Looks.allow(4, 30)
   e.advance(31 * 60000)
   H.eq({ reg.lookSave[2](4, head(e)) }, { false, 'done' })
@@ -340,6 +341,21 @@ H.test('looks: no private bucket when it is turned off, on WHIP, or for a player
   e4.fire('onResourceStop', '', 'other')
   e4.fire('onResourceStop', '', 'purefx_wardrobe')
   H.eq(buckets(log4), { '5>50005', '5>3' })
+end)
+
+H.test('looks: a logout in the creator puts the player back, unless the framework already moved them', function()
+  local opts = {}
+  local _, log, reg = server('qbox', opts)
+  H.ok(reg.lookBucket[2](5, true))
+  opts.unloaded(5)
+  H.eq(buckets(log), { '5>50005', '5>3' })
+  local e
+  e, log, reg = server('qbox', opts)
+  H.ok(reg.lookBucket[2](5, true))
+  e.SetPlayerRoutingBucket(5, 77)
+  opts.unloaded(5)
+  H.ok(reg.lookBucket[2](5, false))
+  H.eq(buckets(log), { '5>50005', '5>77' })
 end)
 
 local function creatorClient(options, radarHidden, wasSafe)
