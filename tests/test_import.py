@@ -1,11 +1,12 @@
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from enginetest import fixtures, json_lines, main, read_json, run_engine, write_json
+from enginetest import fixtures, fixtures_exe, json_lines, main, read_json, run_engine, write_json
 from test_classify import classify, tree
 
 LOOSE = {
@@ -98,6 +99,18 @@ class ImportTest(unittest.TestCase):
         reasons = sorted(s["reason"] for s in third["skipped"])
         self.assertEqual(reasons, ["already added as m:added_m1:11:5", "every piece of this collection is already added", "every piece of this collection is already added"])
         self.assertEqual(tree(self.into / "stream"), before)
+
+    def test_upper_case_names_on_turkish_windows(self):
+        pack = shutil.copytree(self.root / "src" / "testpack", self.root / "src" / "UPPER")
+        for f in list((pack / "stream").iterdir()):
+            at = f.name.find("^") + 1
+            if at:
+                f.rename(f.with_name(f.name[:at] + f.name[at:].upper()))
+        job = write_json(self.root / "job.json", {"sources": [str(pack)], "into": str(self.into), "gender": "auto"})
+        r = subprocess.run([str(fixtures_exe()), "engine", "tr-TR", "import", job], capture_output=True, text=True, encoding="utf8", timeout=600)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        report = read_json(self.into / "import_report.json")
+        self.assertEqual((len(report["added"]), report["skipped"]), (13, []))
 
     def test_gender_and_single_files(self):
         folder = self.root / "src" / "loose" / "Mystery"

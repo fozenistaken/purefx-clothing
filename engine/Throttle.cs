@@ -51,7 +51,7 @@ namespace ArmFit
             ThreadPool.GetMaxThreads(out _, out int io);
             ThreadPool.SetMinThreads(1, 1);
             ThreadPool.SetMaxThreads(Math.Max(2, Workers), Math.Max(2, io));
-            if (print) Console.WriteLine($"throttle: load {Load:P0}, below-normal priority, {Workers} of {Cores} cores");
+            if (print) Console.WriteLine($"throttle: load {Load * 100:F0}%, below-normal priority, {Workers} of {Cores} cores");
         }
 
         /// Call between units of work the core share does not limit (GPU rendering): sleeps so that busy time / total

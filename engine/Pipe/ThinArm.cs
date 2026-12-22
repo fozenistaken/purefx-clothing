@@ -216,7 +216,7 @@ namespace ArmFit.Pipe
         public static bool Layered(MeshBin arm15, MeshBin top, out string why)
         {
             double gap = Gap(arm15, top), open = Open(arm15, top), shoulders = Shoulders(arm15, top), snug = Snug(arm15, top);
-            why = $"hangs {(double.IsInfinity(gap) ? 0 : gap * 1000):F0} mm away, {open:P0} of the chest bare, {shoulders:P0} of the shoulders covered{(snug < 0.012 ? $", closed and only {snug * 1000:F0} mm in front of the chest" : "")}";
+            why = $"hangs {(double.IsInfinity(gap) ? 0 : gap * 1000):F0} mm away, {open * 100:F0}% of the chest bare, {shoulders * 100:F0}% of the shoulders covered{(snug < 0.012 ? $", closed and only {snug * 1000:F0} mm in front of the chest" : "")}";
             return !double.IsInfinity(gap) && gap >= 0.017 && open >= 0.18 && shoulders >= 0.58 && snug >= 0.012;
         }
 
