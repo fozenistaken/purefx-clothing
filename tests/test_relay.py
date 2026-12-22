@@ -22,7 +22,7 @@ def check(resource):
     browser = next((b for b in BROWSERS if b and Path(b).exists()), None)
     if not node or not browser:
         raise unittest.SkipTest("needs Node and Edge or Chrome")
-    with tempfile.TemporaryDirectory(prefix="purefx-relay-") as profile:
+    with tempfile.TemporaryDirectory(prefix="purefx-relay-", ignore_cleanup_errors=True) as profile:
         r = subprocess.run([node, str(ROOT / "tests" / "page" / "relay_check.mjs"), str(resource), browser, profile],
                            capture_output=True, text=True, timeout=180)
     line = next((x for x in r.stdout.splitlines() if x.startswith("{")), None)
