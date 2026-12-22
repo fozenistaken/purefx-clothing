@@ -105,7 +105,7 @@ local function sqlFake(tables)
     return {}
   end
   S.MySQL = {
-    query = { await = run }, update = { await = run }, single = { await = function() end }, insert = { await = run },
+    query = { await = run }, update = { await = run }, single = { await = function(q, v) return run(q, v)[1] end }, insert = { await = run },
     transaction = { await = function(list)
       if S.onTransaction then S.onTransaction() end
       local before = copy(S.tables)
@@ -134,7 +134,7 @@ local function setup(opts)
   files['data/migrations/' .. ID .. '.json'] = J.encode({ id = ID, from = 'x', moves = opts.moves or MOVES, slotMoves = opts.slotMoves })
   for k, v in pairs(opts.files or {}) do files[k] = v end
   for k, v in pairs(files) do if v == false then files[k] = nil end end
-  local tables = { purefx_worn = {}, purefx_made = {}, purefx_owned = {}, purefx_outfits = {}, purefx_prices = {}, purefx_starter = {}, purefx_moves = {}, purefx_backup = {}, purefx_live = {},
+  local tables = { purefx_worn = {}, purefx_made = {}, purefx_owned = {}, purefx_outfits = {}, purefx_prices = {}, purefx_starter = {}, purefx_moves = {}, purefx_backup = {}, purefx_live = {}, purefx_uniforms = {}, purefx_grants = {}, player_outfits = {},
     ox_inventory = {}, players = {}, player_vehicles = {} }
   for k, rows in pairs(opts.rows or {}) do tables[k] = rows end
   local t = { players = opts.players or 0, J = J, sql = sqlFake(tables) }
@@ -284,7 +284,7 @@ H.test('move: live changes of a piece go to its new number', function()
     { kind = 'store', id = 'store:m', data = '{}' } } } })
   H.ok(t.run())
   local ids = {}
-  for _, r in ipairs(t.rows('purefx_live')) do ids[r.id] = r.data end
+  for _, r in ipairs(t.rows('purefx_live')) do if r.kind ~= 'import' then ids[r.id] = r.data end end
   H.eq(ids, { ['m:purefx_m6:11:15'] = '{"hidden":true}', ['m:purefx_m1:11:6'] = '{"job":"fire"}', ['store:m'] = '{}' })
 end)
 
@@ -879,4 +879,101 @@ H.test('move: the records of the pieces move with them', function()
   H.ok(t.run())
   local r = t.rows('purefx_made')
   H.eq({ J.decode(r[1].piece).coll, J.decode(r[1].piece).li, r[1].stamp, J.decode(r[2].piece).li }, { 'purefx_m6', 15, 's1', 9 })
+end)
+
+local function later(over)
+  local rows = {
+    purefx_uniforms = { { id = 1, job = 'police', model = 'm', pieces = J.encode({ ['11'] = { 'purefx_m1', 5, 1 }, p0 = { '', -1, 0 } }) }, { id = 2, job = 'police', model = 'f', pieces = J.encode({ ['11'] = { 'purefx_m1', 5, 1 } }) } },
+    player_outfits = { { id = 4, model = 'mp_m_freemode_01', components = J.encode({ { component_id = 4, drawable = 9, texture = 2, slot = 'pants', collection = 'purefx_m2', ['local'] = 0 },
+      { component_id = 9, drawable = 0, texture = 0, slot = 'vest' }, { component_id = 11, drawable = 300, texture = 1, slot = 'top', collection = 'purefx_m1', ['local'] = 5 } }),
+      props = J.encode({ { prop_id = 0, drawable = 7, texture = 0, slot = 'hat', collection = 'Purefx_m1', ['local'] = 7 }, { prop_id = 1, drawable = -1, texture = 0, slot = 'glasses' } }) },
+      { id = 5, model = 'mp_m_freemode_01', components = J.encode({ { component_id = 11, drawable = 5, texture = 0 } }) } },
+    purefx_grants = { { char_id = 'A', model = 'm', given = 0, worn = J.encode({ { cat = 'tops', slot = 'top', coll = 'purefx_m1', li = 5, tex = 0 } }), pieces = J.encode({ { cat = 'hats', slot = 'hat', coll = 'purefx_m1', li = 7, tex = 0 } }) },
+      { char_id = 'B', model = 'm', given = 1, worn = J.encode({ { cat = 'tops', slot = 'top', coll = 'purefx_m1', li = 5, tex = 0 } }), pieces = '[]' } },
+  }
+  for k, v in pairs(over or {}) do rows[k] = v end
+  return rows
+end
+
+H.test('move: job uniforms, personal outfits and waiting old clothes', function()
+  local before = later()
+  local t = setup({ rows = later() })
+  H.ok(t.run())
+  local u, o, g = t.rows('purefx_uniforms'), t.rows('player_outfits'), t.rows('purefx_grants')
+  H.eq(J.decode(u[1].pieces), { ['11'] = { 'purefx_m6', 15, 1 }, p0 = { '', -1, 0 } })
+  H.eq(u[2].pieces, before.purefx_uniforms[2].pieces)
+  local c, p = J.decode(o[1].components), J.decode(o[1].props)
+  H.eq({ c[1].collection, c[1]['local'], c[1].texture, c[2].collection, c[3].collection, c[3]['local'], c[3].drawable }, { 'purefx_m2', 3, 2, nil, 'purefx_m6', 15, 300 })
+  H.eq({ p[1].collection, p[1]['local'], p[2] }, { 'purefx_m9', 8, { prop_id = 1, drawable = -1, texture = 0, slot = 'glasses' } })
+  H.eq({ o[2].components, o[2].props }, { before.player_outfits[2].components })
+  local w, h = J.decode(g[1].worn)[1], J.decode(g[1].pieces)[1]
+  H.eq({ w.cat, w.slot, w.coll, w.li, h.cat, h.coll, h.li }, { 'tops', 'top', 'purefx_m6', 15, 'hats', 'purefx_m9', 8 })
+  H.eq(g[2].worn, before.purefx_grants[2].worn)
+  local saved = {}
+  for _, r in ipairs(t.rows('purefx_backup')) do saved[r.tbl .. '.' .. r.col] = r.old end
+  H.eq({ saved['purefx_uniforms.pieces'], saved['player_outfits.components'], saved['player_outfits.props'], saved['purefx_grants.worn'] },
+    { before.purefx_uniforms[1].pieces, before.player_outfits[1].components, before.player_outfits[1].props, before.purefx_grants[1].worn })
+  H.no(t.said():find('Nothing tells which', 1, true))
+end)
+
+H.test('move: job uniforms, personal outfits and waiting old clothes move once', function()
+  local t = setup({ moves = SWAP, rows = {
+    purefx_uniforms = { { id = 1, model = 'm', pieces = J.encode({ ['11'] = { 'a', 1, 0 } }) } },
+    player_outfits = { { id = 1, model = 'mp_m_freemode_01', components = J.encode({ { component_id = 11, slot = 'top', collection = 'a', ['local'] = 1 } }), props = '[]' } },
+    purefx_grants = { { char_id = 'A', model = 'm', given = 0, worn = J.encode({ { cat = 'tops', slot = 'top', coll = 'a', li = 1, tex = 0 } }), pieces = '[]' } },
+  } })
+  for _ = 1, 3 do H.ok(t.run()) end
+  H.eq({ J.decode(t.rows('purefx_uniforms')[1].pieces)['11'][2], J.decode(t.rows('player_outfits')[1].components)[1]['local'], J.decode(t.rows('purefx_grants')[1].worn)[1].li }, { 2, 2, 2 })
+  H.no(t.said():find('Nothing tells which', 1, true))
+end)
+
+H.test('move: outfits from before a file that already ran are named once and left alone', function()
+  local before = later()
+  local t = setup({ rows = later({ purefx_moves = { { id = ID } } }) })
+  H.ok(t.run())
+  local _, times = t.said():gsub('Nothing tells which', '')
+  H.eq(times, 1)
+  H.ok(t.said():find(ID, 1, true))
+  H.ok(t.run())
+  _, times = t.said():gsub('Nothing tells which', '')
+  H.eq(times, 1)
+  H.eq({ t.rows('purefx_uniforms')[1].pieces, t.rows('player_outfits')[1].components, t.rows('purefx_grants')[1].worn },
+    { before.purefx_uniforms[1].pieces, before.player_outfits[1].components, before.purefx_grants[1].worn })
+  t = setup({ rows = { purefx_moves = { { id = ID } } } })
+  H.ok(t.run())
+  H.eq(t.said(), '')
+end)
+
+H.test('slot: a personal outfit wears the piece in the new slot, unless that one has a piece', function()
+  local function outfit(vest)
+    local t = slotSetup({ COAT }, { player_outfits = { { id = 8, model = 'mp_m_freemode_01', props = '[]', components = J.encode({ { component_id = 9, texture = 0, slot = 'vest', collection = vest, ['local'] = vest and 3 },
+      { component_id = 11, texture = 1, slot = 'top', collection = 'purefx_m1', ['local'] = 6 } }) } } })
+    H.ok(t.run())
+    t.e.Worn, t.e.Rooms = {}, {}
+    t.e.Bridge.onReady = function() end
+    t.e.load('server/outfits.lua')
+    return t.e.Outfits.wanted({ components = J.decode(t.rows('player_outfits')[1].components), props = {} }, 'm'), t.said()
+  end
+  H.eq(outfit(), { vest = { 'purefx_m1', 0, 1 } })
+  local got, said = outfit('q')
+  H.eq(got, { vest = { 'q', 3, 0 } })
+  H.ok(said:find('personal 8', 1, true))
+end)
+
+H.test('slot: waiting old clothes get the kind of their new slot', function()
+  local t = slotSetup({ COAT }, { purefx_grants = { { char_id = 'A', model = 'm', given = 0, worn = J.encode({ { cat = 'tops', slot = 'top', coll = 'purefx_m1', li = 6, tex = 1 } }), pieces = '[]' } } })
+  H.ok(t.run())
+  local p = t.e.Pieces.clean('m', J.decode(t.rows('purefx_grants')[1].worn)[1])
+  H.eq({ p.slot, p.coll, p.li, p.tex }, { 'vest', 'purefx_m1', 0, 1 })
+end)
+
+H.test('move: a personal outfit that no longer fits its table is named and left alone', function()
+  local long = {}
+  for i = 1, 12 do long[i] = { component_id = 11, drawable = 4000, texture = 0, slot = 'top', collection = 'purefx_m1', ['local'] = 5, pad = ('x'):rep(12) } end
+  local text = J.encode(long)
+  H.ok(#text <= 1500 and #text > 1380)
+  local t = setup({ moves = { { g = 'm', slot = 11, from = { 'purefx_m1', 5 }, to = { 'purefx_with_a_long_name', 15 } } }, rows = { player_outfits = { { id = 3, model = 'mp_m_freemode_01', components = text, props = '[]' } } } })
+  H.ok(t.run())
+  H.eq(t.rows('player_outfits')[1].components, text)
+  H.ok(t.said():find('player_outfits 3 is too long', 1, true))
 end)

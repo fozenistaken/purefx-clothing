@@ -2,6 +2,9 @@ local RES = GetCurrentResourceName()
 local FOLDER = 'data/migrations/'
 local SEEN = RES .. ':seen'
 local HOLD = 250
+local LATER = 'moves_outfits'
+local MODEL = { mp_m_freemode_01 = 'm', mp_f_freemode_01 = 'f' }
+local MAX_JSON = { components = 1500, props = 1000 }
 
 Remap = {}
 
@@ -134,7 +137,7 @@ local function isNothing(g, part, v)
   return type(v) == 'table' and bare ~= nil and v[1] == bare[1] and v[2] == bare[2]
 end
 
-local function moveLook(map, row, look)
+local function moveLook(map, row, look, what)
   local g, n, gone, left = row.model, 0, {}, false
   for part, v in pairs(look) do
     local to = type(v) == 'table' and moved(map, g, part, v[1], v[2])
@@ -153,7 +156,7 @@ local function moveLook(map, row, look)
   for _, x in ipairs(gone) do
     if x.from == '11' and look['3'] and isNothing(g, '11', look['11']) then look['3'] = nothing(g, '3') end
   end
-  if left then map.looks[#map.looks + 1] = tostring(row.id) end
+  if left then map.looks[#map.looks + 1] = (what or '') .. row.id end
   return n + #gone
 end
 
@@ -173,7 +176,7 @@ end
 local function moveTable(id, t, queries, change)
   local columns = { t.column }
   for _, k in ipairs(t.keys) do columns[#columns + 1] = k end
-  if t.also then columns[#columns + 1] = t.also end
+  for _, c in ipairs(t.also or {}) do columns[#columns + 1] = c end
   local total = 0
   for _, row in ipairs(DB.rows(t.table, columns, t.column, t.like)) do
     local text = row[t.column]
@@ -192,6 +195,102 @@ local function moveTable(id, t, queries, change)
     end
   end
   return total
+end
+
+local function moveGrant(map, row, list)
+  if row.given == 1 or row.given == true then return 0 end
+  for _, p in ipairs(list) do
+    if type(p) == 'table' then p.g = row.model end
+  end
+  local n = moveFirst(map, list)
+  for _, p in ipairs(list) do
+    local def = type(p) == 'table' and Pieces.SLOT[p.slot]
+    if def and Pieces.slotOf(p.cat) ~= p.slot then p.cat = def.cats[1] end
+  end
+  return n
+end
+
+local function moveEntries(map, row, lists)
+  local g, n, going, full = MODEL[row.model], 0, {}, {}
+  for _, list in ipairs(lists) do
+    for _, e in ipairs(list) do
+      if type(e) == 'table' and e.collection then
+        local p = { g = g, slot = e.slot, coll = e.collection, li = e['local'] }
+        local moves = movePiece(map, p)
+        n = n + moves
+        if moves > 0 and p.slot ~= e.slot then
+          going[#going + 1] = { e = e, p = p }
+        else
+          e.collection, e['local'] = p.coll, p.li
+          full[e.slot or ''] = true
+        end
+      end
+    end
+  end
+  for _, x in ipairs(going) do
+    local e, p = x.e, x.p
+    if full[p.slot] then
+      e.collection, e['local'] = nil, nil
+      map.looks[#map.looks + 1] = 'personal ' .. row.id
+    else
+      full[p.slot] = true
+      e.slot, e.collection, e['local'] = p.slot, p.coll, p.li
+    end
+  end
+  return n
+end
+
+local function movePersonal(id, map, queries)
+  local total = 0
+  for _, row in ipairs(DB.rows('player_outfits', { 'id', 'model', 'components', 'props' })) do
+    local was = { components = row.components or '[]', props = row.props or '[]' }
+    local new = { components = decode(was.components), props = decode(was.props) }
+    if not new.components or not new.props then
+      say('%s: player_outfits %s cannot be read, it was left as it is', id, row.id)
+    elseif MODEL[row.model] then
+      local n = moveEntries(map, row, { new.components, new.props })
+      local put = {}
+      for column, max in pairs(MAX_JSON) do
+        local text = n > 0 and json.encode(new[column])
+        if text and #text > max and #was[column] <= max then
+          say('%s: player_outfits %s is too long for its table with the new numbers, it was left as it is. The player has to save it again', id, row.id)
+          put, n = {}, 0
+          break
+        end
+        if text and row[column] then put[column] = text end
+      end
+      for column, text in pairs(put) do
+        queries[#queries + 1] = DB.q.backup(id, 'player_outfits', { id = row.id }, column, row[column])
+        queries[#queries + 1] = DB.q.replace('player_outfits', { 'id' }, column, row, text)
+      end
+      total = total + n
+    end
+  end
+  return total
+end
+
+local function moveOutfits(id, map, queries)
+  local n = moveTable(id, { table = 'purefx_uniforms', column = 'pieces', keys = { 'id' }, also = { 'model' } }, queries,
+    function(data, row) return moveLook(map, row, data, 'uniform ') end)
+  for _, column in ipairs({ 'worn', 'pieces' }) do
+    n = n + moveTable(id, { table = 'purefx_grants', column = column, keys = { 'char_id' }, also = { 'model', 'given' } }, queries,
+      function(data, row) return moveGrant(map, row, data) end)
+  end
+  return n + movePersonal(id, map, queries)
+end
+
+local function tellOld(ids)
+  if DB.imported(LATER) then return end
+  local found = {}
+  for _, id in ipairs(ids) do
+    local map = read(id)
+    if map and moveOutfits(id, map, {}) > 0 then found[#found + 1] = id end
+  end
+  if #found > 0 then
+    say('%s moved the clothing before job uniforms, personal outfits and waiting old clothes were moved too. Some of those may still show the piece that had the number before. Nothing tells which, so they were left as they are: save them again where they look wrong',
+      table.concat(found, ', '))
+  end
+  DB.run({ DB.q.importDone(LATER) })
 end
 
 local function moveWorn(id, map, queries)
@@ -334,9 +433,10 @@ local function apply(id)
   items = items + moveTable(id, { table = 'purefx_owned', column = 'piece', keys = { 'uid' } }, queries, function(data) return movePiece(map, data) end)
   moveTable(id, { table = 'purefx_made', column = 'piece', keys = { 'uid' } }, queries, function(data) return movePiece(map, data) end)
   worn = worn + moveWorn(id, map, queries)
-  outfits = outfits + moveTable(id, { table = 'purefx_outfits', column = 'pieces', keys = { 'id' }, also = 'model' }, queries,
+  outfits = outfits + moveTable(id, { table = 'purefx_outfits', column = 'pieces', keys = { 'id' }, also = { 'model' } }, queries,
     function(data, row) return moveLook(map, row, data) end)
   outfits = outfits + moveTable(id, { table = 'purefx_starter', column = 'outfit', keys = { 'char_id' } }, queries, function(data) return moveFirst(map, data) end)
+  outfits = outfits + moveOutfits(id, map, queries)
   local prices = movePrices(id, map, queries)
   moveLive(id, map, queries)
   queries[#queries + 1] = DB.q.moveDone(id)
@@ -364,17 +464,18 @@ local function run()
     return false, { why = 'move_list' }
   end
   if #ids == 0 then return true end
-  local done, waiting = DB.movesDone(), {}
+  local done, seen, old, waiting = DB.movesDone(), {}, {}, {}
   for _, id in ipairs(ids) do
-    if not done[id] then waiting[#waiting + 1] = id end
-    done[id] = true
+    local list = done[id] and old or waiting
+    if not seen[id] then list[#list + 1] = id end
+    seen[id] = true
   end
-  if #waiting == 0 then return true end
-  if GetNumPlayerIndices() > 0 or GlobalState[SEEN] then
+  if #waiting > 0 and (GetNumPlayerIndices() > 0 or GlobalState[SEEN]) then
     say('clothing has to move to new numbers (%s) and players have been on. Restart the whole server; the clothing stays closed until then',
       table.concat(waiting, ', '))
     return false, { why = 'move_players' }
   end
+  tellOld(old)
   local again = false
   for _, id in ipairs(waiting) do
     local ok, why = apply(id)
