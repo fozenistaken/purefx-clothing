@@ -8,7 +8,7 @@ local own, tried, owner
 local filming = false
 
 local function free()
-  return Bridge.framework ~= nil and Bridge.framework.isLoaded() and not Menu.isOpen() and not Screen.isOpen() and not Pack.isShown()
+  return Bridge.framework ~= nil and Bridge.framework.isLoaded() and not Menu.taken() and not Screen.isOpen() and not Pack.isShown()
 end
 
 local function put(p, x)

@@ -83,13 +83,15 @@ end
 
 function Menu.isOpen() return Menu.mode ~= nil end
 
+function Menu.taken() return Menu.mode ~= nil or (Creator ~= nil and Creator.open) end
+
 function Menu.roomIsCivil() lookAtOpen, armAtOpen = Ped.look(), Match.state.arm end
 
 function Menu.open(mode, opts)
   opts = opts or {}
   local p = PlayerPedId()
   local g = Ped.gender(p)
-  if Menu.mode or not Menu.ready then return false end
+  if Menu.taken() or not Menu.ready then return false end
   if not g then
     Bridge.ui.notify('error', 'only_freemode')
     return false
@@ -109,6 +111,7 @@ function Menu.open(mode, opts)
   Menu.admin = info.admin == true and mode ~= 'starter'
   local shop = (mode == 'store' or mode == 'gift') and Pieces.option('store') or nil
   local money = shop and Bridge.ui.call('pack')
+  if Menu.mode ~= mode then return false end
   local room = mode == 'room'
   jobPieces = room and Pieces.jobPieces(g, opts.room.groups) or nil
   lookAtOpen, armAtOpen = Ped.look(), Match.state.arm
@@ -348,6 +351,14 @@ RegisterNUICallback('match', function(_, cb) cb({ match = Match.auto(PlayerPedId
 RegisterNUICallback('cam', function(d, cb)
   Camera.move(d)
   cb({})
+end)
+
+Bridge.onReady(function()
+  Bridge.framework.onUnloaded(function()
+    if not Menu.mode then return end
+    stripped, jobPieces = {}, nil
+    Menu.hide()
+  end)
 end)
 
 AddEventHandler('onResourceStop', function(r)

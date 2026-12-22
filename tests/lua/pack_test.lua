@@ -232,3 +232,19 @@ H.test('a piece outside the pockets list gets its picture and name from its own 
   for i = 1, 80 do many[i] = e.json.encode(piece) end
   H.eq(#t.nui('packPics', { list = many }).v.pics, 60)
 end)
+H.test('pack: closed before the server answered, the player keeps the camera and can walk', function()
+  local t, e = client()
+  t.callWait = 80
+  local first, again = {}, {}
+  e.spawn(e.nui.packOpen, {}, function(r) first.v = r end)
+  e.advance(30)
+  e.spawn(e.nui.packClose, {}, function() end)
+  e.advance(5000)
+  H.eq({ e.Pack.isShown(), t.frozen, first.v.ok }, { false, nil, false })
+  e.spawn(e.nui.packOpen, {}, function() end)
+  e.advance(10)
+  e.spawn(e.nui.packClose, {}, function() end)
+  e.spawn(e.nui.packOpen, {}, function(r) again.v = r end)
+  e.advance(1000)
+  H.eq({ e.Pack.isShown(), t.frozen, again.v.ok }, { true, true, true })
+end)

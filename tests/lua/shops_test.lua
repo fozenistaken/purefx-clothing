@@ -170,7 +170,7 @@ H.test('shops client: opens the creator in shop mode; pay sends the account, can
       notify = function(kind, key, ...) notes[#notes + 1] = { kind, key, ... } end,
     },
   }
-  e.Menu = { isOpen = function() return false end }
+  e.Menu = { isOpen = function() return false end, taken = function() return false end }
   e.Creator = { open = false, start = function(o) started = o return true end }
   e.load('client/shops.lua')
   H.ok(e.Shops.open('barber'))
@@ -228,7 +228,7 @@ H.test('tattoo client: the parlour lists only shop tattoos of this body with the
   e.load('shared/look.lua')
   local worn = { { collection = 'c', name = 'Old', zone = 'ZONE_TORSO' } }
   e.Bridge = { onReady = function() end, ui = { call = function(n) if n == 'shopOpen' then return { draft = false, prices = { percent = 10, remove = 250 }, pay = { 'cash' }, tattoos = worn, max = 50 } end end, notify = function() end } }
-  e.Menu = { isOpen = function() return false end }
+  e.Menu = { isOpen = function() return false end, taken = function() return false end }
   e.Ped = { gender = function() return 'm' end, catalogue = function() return e.json.decode(e.LoadResourceFile('purefx_wardrobe', 'data/tattoos.json')).tattoos end }
   e.Creator = { open = false, start = function(o) started = o return true end }
   e.load('client/shops.lua')
@@ -250,4 +250,29 @@ H.test('fades: the barber charges for a new fade, and only a hair fade of this b
   H.eq(#w.charged, 1)
   e.Starter = { needed = function() return true end }
   H.eq({ call('lookSave', 5, to) }, { false, 'fade' })
+end)
+
+H.test('shops client: a cancel right after the last change asks again until the draft is gone', function()
+  local started, calls, busy = nil, {}, true
+  local e = H.new({ side = 'client', globals = { PlayerPedId = function() return 1 end, IsPedInAnyVehicle = function() return false end } })
+  e.Config = { Locale = 'en', Shops = {} }
+  e.load('shared/look.lua')
+  e.Bridge = { onReady = function() end, ui = { notify = function() end, call = function(n, kind, head)
+    if n == 'shopOpen' then return { draft = false, prices = {}, pay = { 'cash' } } end
+    calls[#calls + 1] = { e.now, kind, head }
+    if busy then
+      busy = false
+      return false, 'busy'
+    end
+    return true
+  end } }
+  e.Menu = { taken = function() return false end }
+  e.Creator = { start = function(o) started = o return true end }
+  e.load('client/shops.lua')
+  H.ok(e.Shops.open('barber'))
+  e.spawn(started.onClose, false)
+  e.advance(2000)
+  H.eq({ #calls, calls[2][2], calls[2][3], calls[2][1] - calls[1][1] >= 500 }, { 2, 'barber', false, true })
+  e.spawn(started.onClose, true)
+  H.eq(#calls, 2)
 end)

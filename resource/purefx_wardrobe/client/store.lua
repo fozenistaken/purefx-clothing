@@ -1,13 +1,13 @@
 local RES = GetCurrentResourceName()
 local SERVER = 65535
 local LOGIN_WAIT, QUIET_STEP, QUIET_STEPS = 1500, 250, 6
-local CREATOR_WAIT, CREATOR_BLEND = 4000, 400
+local CREATOR_WAIT, CREATOR_BLEND, RETRY = 4000, 400, 1000
 
 local busy, keep = false, nil
 local starting, hurry = false, false
 
 local function canOpen()
-  return not Menu.isOpen() and Menu.ready and not IsPedInAnyVehicle(PlayerPedId(), false)
+  return not Menu.taken() and Menu.ready and not IsPedInAnyVehicle(PlayerPedId(), false)
 end
 
 local function requiredCategories()
@@ -29,19 +29,22 @@ end
 
 local function openStarter(fromCreator)
   hurry = hurry or fromCreator
-  if starting or Menu.isOpen() then return end
+  if starting or Menu.mode == 'starter' then return end
   starting = true
   while not Menu.ready do Wait(100) end
-  if Bridge.ui.call('starterNeeded') == true then
+  local opened = false
+  while not opened and Bridge.ui.call('starterNeeded') == true do
     local quiet = 0
     while not hurry and quiet < QUIET_STEPS do
       Wait(QUIET_STEP)
       quiet = screenTaken() and 0 or quiet + 1
     end
-    Menu.open('starter', { fromView = hurry, required = requiredCategories(), keep = keep, back = Bridge.creator.canReopen() })
-  elseif fromCreator then
-    settled()
+    if not Menu.taken() and Ped.gender(PlayerPedId()) then
+      opened = Menu.open('starter', { fromView = hurry, required = requiredCategories(), keep = keep, back = Bridge.creator.canReopen() })
+    end
+    if not opened then Wait(RETRY) end
   end
+  if hurry and not opened then settled() end
   starting, hurry = false, false
 end
 
@@ -73,7 +76,7 @@ RegisterNUICallback('starterBack', function(d, cb)
   local deadline = GetGameTimer() + CREATOR_WAIT
   while not IsNuiFocused() and GetGameTimer() < deadline do Wait(50) end
   Wait(CREATOR_BLEND)
-  if not Menu.isOpen() and not Creator.open then Camera.off(IsNuiFocused()) end
+  if not Menu.taken() then Camera.off(IsNuiFocused()) end
 end)
 
 RegisterNUICallback('buy', function(d, cb)

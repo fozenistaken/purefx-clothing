@@ -4,7 +4,7 @@ local CHECK, HOLD = 250, 25000
 Pack = {}
 
 local open, shown, health = false, false, 0
-local waiting = {}
+local waiting, asked = {}, 0
 
 local function answerAll(what)
   local list = waiting
@@ -20,6 +20,7 @@ end
 function Pack.isShown() return shown end
 
 function Pack.close()
+  asked = asked + 1
   if not open then return end
   open = false
   if shown then
@@ -52,11 +53,12 @@ end
 RegisterNUICallback('packOpen', function(_, cb)
   if not Menu.ready or not Bridge.framework or not Bridge.framework.isLoaded() then cb({ ok = false }) return end
   Screen.close()
-  local data = Bridge.ui.call('pack')
-  if type(data) ~= 'table' then cb({ ok = false }) return end
+  asked = asked + 1
+  local mine, data = asked, Bridge.ui.call('pack')
+  if mine ~= asked or type(data) ~= 'table' then cb({ ok = false }) return end
   if not open then
     open = true
-    if not Menu.isOpen() and not Screen.unfit() and Ped.gender(PlayerPedId()) then show() end
+    if not Menu.taken() and not Screen.unfit() and Ped.gender(PlayerPedId()) then show() end
   end
   cb({ ok = true, ped = shown, hair = Hair.on, layout = Pieces.option('inventory'), slots = Screen.slots(), texts = Texts, lang = Config.Locale, data = data })
 end)

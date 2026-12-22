@@ -245,7 +245,7 @@ A player whose change was stopped sees "That is not possible right now."
 | Call | What |
 |---|---|
 | `apiVersion()` | `1` |
-| `isOpen()` | `'store'`, `'room'`, `'starter'`, `'gift'`, `'screen'` or `nil` |
+| `isOpen()` | `'store'`, `'room'`, `'starter'`, `'gift'`, `'screen'`, `'creator'` (also a barber, surgeon or tattoo shop) or `nil` |
 | `openStore()` | only if the server says the player is at a store, or a script opened one for them |
 | `openRoom()` | only if the server lets the player in |
 | `openScreen()`, `openInventory()` | own clothes, inventory |
