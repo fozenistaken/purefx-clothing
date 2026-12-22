@@ -35,7 +35,7 @@ namespace ArmFit.Pipe
             if (string.IsNullOrEmpty(C.From) || !Directory.Exists(C.From)) return Views.Missing($"not found: {C.From}");
             if (string.IsNullOrEmpty(C.Out)) return Views.Missing("no out folder");
             string from = Path.GetFullPath(C.From).TrimEnd('\\', '/'), outDir = Path.GetFullPath(C.Out).TrimEnd('\\', '/');
-            if (Inside(from, outDir) || Inside(outDir, from)) return Views.Missing("the Enhanced folder must be outside the server folder");
+            if (SafeFolder.Overlap(from, outDir)) return Views.Missing("the Enhanced folder must be outside the server folder");
             if (Directory.Exists(outDir) && !File.Exists(Path.Combine(outDir, Report)) && Directory.EnumerateFileSystemEntries(outDir).Any())
                 return Views.Missing($"{outDir} holds other files: pick an empty folder");
             long need = Parcel.Size(from) + Reserve, free = new DriveInfo(Path.GetPathRoot(outDir)).AvailableFreeSpace;
@@ -43,7 +43,8 @@ namespace ArmFit.Pipe
             Throttle.Set(C.Load);
 
             var temp = $"{outDir}.{Environment.ProcessId}.tmp";
-            if (Directory.Exists(temp)) Directory.Delete(temp, true);
+            SafeFolder.DeleteAbandoned(Path.GetDirectoryName(outDir), Path.GetFileName(outDir) + ".", ".tmp");
+            SafeFolder.Delete(temp);
             Directory.CreateDirectory(temp);
             var problems = new List<Note>(); var notes = new List<Note>(); var fixes = new List<Fixed>();
             int converted = 0, copied = 0, done = 0, shown = -1;
@@ -93,13 +94,11 @@ namespace ArmFit.Pipe
                 notes = notes.OrderBy(n => n.file, StringComparer.Ordinal).ToList(),
             };
             SafeFile.WriteAllText(Path.Combine(temp, Report), JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
-            if (Directory.Exists(outDir)) Directory.Delete(outDir, true);
+            SafeFolder.Delete(outDir);
             Directory.Move(temp, outDir);
             Console.WriteLine($"enhanced: {converted} files converted, {copied} copied, {problems.Count} left out, {fixes.Count} fixed: {outDir}");
             return 0;
         }
-
-        static bool Inside(string folder, string other) => other.Equals(folder, StringComparison.OrdinalIgnoreCase) || other.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
         static string Rel(string from, string file) => Path.GetRelativePath(from, file).Replace('\\', '/');
 
