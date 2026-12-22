@@ -505,6 +505,67 @@ H.test('a moved piece whose slot is taken comes back as an item, and waits while
   H.eq({ t.worn('A'), t.inv.uids(1), t.db.worn.m == nil }, { { vest = 'v' }, { 'm' }, true })
 end)
 
+local function leave(t)
+  for _, fn in ipairs(t.fw.unloaded) do fn(1, 'A') end
+end
+
+local function crashed(opts)
+  local t = setup(opts)
+  leave(t)
+  t.db.worn.b = { uid = 'b', char = 'A', slot = 'top', piece = piece('b'), parked = false }
+  t.db.worn.a = { uid = 'a', char = 'A', piece = piece('a', 'top', { li = 2 }), parked = false }
+  return t
+end
+
+H.test('a crash after a swap with full pockets: the piece that came off waits for room, also over a logout', function()
+  local t = crashed({ size = 1 })
+  t.inv.give(1, 1, piece('h', 'hat'))
+  t.login(1)
+  leave(t)
+  H.eq({ t.worn('A'), t.inv.uids(1), t.db.worn.a.parked }, { { top = 'b' }, { 'h' }, true })
+  t.inv.bag[1] = {}
+  t.login(1)
+  leave(t)
+  H.eq({ t.worn('A'), t.inv.uids(1), t.db.worn.a }, { { top = 'b' }, { 'a' } })
+end)
+
+H.test('after a crash, leaving before the inventory or the database answered keeps the piece', function()
+  local t = crashed()
+  t.inv.loaded = false
+  for _, fn in ipairs(t.fw.loaded) do t.e.spawn(fn, 1, 'A') end
+  t.e.advance(1000)
+  t.fw.chars[1] = nil
+  leave(t)
+  t.e.advance(60000)
+  H.ok(t.db.worn.a)
+  t.fw.chars[1] = 'A'
+  for _, fn in ipairs(t.fw.loaded) do t.e.spawn(fn, 1, 'A') end
+  t.e.advance(60000)
+  leave(t)
+  H.ok(t.db.worn.a)
+  t.inv.loaded, t.db.fail.wornDrop, t.db.fail.wornAdd = true, true, true
+  t.login(1)
+  leave(t)
+  H.ok(t.db.worn.a)
+  t.db.fail.wornDrop, t.db.fail.wornAdd = nil, nil
+  t.login(1)
+  H.eq({ t.worn('A'), t.inv.uids(1), t.db.worn.a }, { { top = 'b' }, { 'a' } })
+end)
+
+H.test('a piece taken off after a slow start still leaves with its row', function()
+  local t = crashed()
+  t.db.worn.b = nil
+  t.inv.loaded = false
+  t.inv.give(1, 3, piece('a', 'top', { li = 2 }))
+  for _, fn in ipairs(t.fw.loaded) do t.e.spawn(fn, 1, 'A') end
+  t.e.advance(60000)
+  t.inv.loaded = true
+  H.ok(t.run(t.e.Worn.wear, 1, 3))
+  H.ok(t.run(t.e.Worn.takeOff, 1, 'top'))
+  leave(t)
+  H.eq({ t.inv.uids(1), t.db.worn.a }, { { 'a' } })
+end)
+
 H.test('a piece that went to someone else is kept for them, not for its last wearer', function()
   local t = setup({ wait = 100 })
   t.login(2)

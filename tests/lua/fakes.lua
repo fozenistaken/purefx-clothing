@@ -104,8 +104,10 @@ function F.db(e)
     return out
   end
   function DB.wornRow(uid) return S.worn[uid] end
-  function DB.wornAwayDelete(charId)
-    for uid, r in pairs(S.worn) do if r.char == charId and not r.slot and not r.parked then S.worn[uid] = nil end end
+  function DB.wornAwayDelete(charId, keep)
+    local but = {}
+    for _, uid in ipairs(keep) do but[uid] = true end
+    for uid, r in pairs(S.worn) do if r.char == charId and not r.slot and not r.parked and not but[uid] then S.worn[uid] = nil end end
   end
   function DB.wornAwayDeleteOne(uid)
     local r = S.worn[uid]
