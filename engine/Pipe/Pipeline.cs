@@ -133,10 +133,10 @@ namespace ArmFit.Pipe
             var sw = Stopwatch.StartNew();
             // work units for the progress bar and the estimated finish time (see Progress)
             Prog = new Progress(W); int n = keys.Count;
-            Prog.Plan("assets", 1); Prog.Plan("top", n); Prog.Plan("layer", 2 * n); Prog.Plan("seen", 9 * n); Prog.Plan("layer2", 2 * n);
-            Prog.Plan("cut", 2 * n); Prog.Plan("merge", 2 * n); Prog.Plan("rockcut", 2 * n); Prog.Plan("score", Cands.Values.Sum(c => c.Length) * n);
-            Prog.Plan("export", (Styles.Length + 1) * n); Prog.Plan(Body.Women ? "body" : "thinarm", Styles.Length * n);
-            if (C.ArmCheck != null) { Prog.Plan("thinarm", (Body.Women ? 2 : 3) * n); Prog.Plan("arm", (Body.Women ? 5 : 8) * n); if (Body.Women) Prog.Plan("armrough", 21 * n); }
+            Prog.Plan("assets", 1); Prog.Plan("top", n);
+            foreach (var (kind, per) in Kinds) Prog.Plan(kind, per * n);
+            Prog.Plan("export", n);
+            if (C.ArmCheck != null) foreach (var (kind, per) in ArmKinds) Prog.Plan(kind, per * n);
             Log($"run: {keys.Count} tops, work {W}, out {C.Out}, load {Throttle.Load * 100:F0}% ({Throttle.Workers} of {Throttle.Cores} cores)");
             Prog.Stage("assets"); Prog.Start("assets"); Assets(); Prog.Done("assets"); Log($"assets done ({sw.Elapsed:mm\\:ss})");
             Directory.CreateDirectory(C.Out);
@@ -149,7 +149,7 @@ namespace ArmFit.Pipe
             SafeFile.WriteAllText(Path.Combine(C.Out, "sleeves.json"), JsonSerializer.Serialize(sleeves));
             LongSleeves = sleeves.Where(kv => kv.Value > 300).Select(kv => kv.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (C.ArmsOnly) keys = new();
-            Prog.Stage("fit"); keys = Fit(keys); Log($"fit done ({sw.Elapsed:mm\\:ss})");
+            Prog.Stage("fit"); keys = Fit(keys); if (C.ArmCheck == "all") Prog.Unplan(keys.Count, ArmKinds); Log($"fit done ({sw.Elapsed:mm\\:ss})");
             if (!Body.Women) { VTorsos(keys); Log("button-up V torsos done"); }
             Prog.Stage("torso"); var picks = Torso(keys); Log($"torso done ({sw.Elapsed:mm\\:ss})");
             Prog.Stage("arms"); var arms = Arms(allTops, picks); Prog.Finish("thinarm", "body", "armgen", "armrough", "arm"); Log($"arm check done ({sw.Elapsed:mm\\:ss})");
@@ -678,8 +678,17 @@ namespace ArmFit.Pipe
         }
 
         /// <summary>Per-top work units of every later stage (for taking a dropped top out of the plan).</summary>
-        static (string kind, int per)[] Kinds => Body.Crop == null ? new[] { ("layer", 2), ("seen", 9), ("layer2", 2), ("cut", 2), ("merge", 2), ("rockcut", 2), ("score", 11), ("export", 2) }
-            : new[] { ("layer", 3), ("seen", 13), ("layer2", 3), ("cut", 3), ("merge", 3), ("rockcut", 3), ("score", 6), ("export", 3) };
+        static (string kind, int per)[] Kinds
+        {
+            get
+            {
+                int s = Styles.Length;
+                return new[] { ("layer", s), ("seen", 4 * s + 1), ("layer2", s), ("cut", s), ("merge", s), ("rockcut", s), ("score", Cands.Values.Sum(c => c.Length)), ("export", s), (Body.Women ? "body" : "thinarm", s) };
+            }
+        }
+
+        /// <summary>Units per top of the arm check; tops with a shirt do not need it.</summary>
+        static (string kind, int per)[] ArmKinds => Body.Women ? new[] { ("thinarm", 2), ("arm", 5), ("armrough", 21) } : new[] { ("thinarm", 5), ("arm", 8) };
 
         /// <summary>Runs `work` for each key; a key whose work throws is flagged and dropped.</summary>
         static List<string> Each(List<string> keys, string stage, Action<string> work)
