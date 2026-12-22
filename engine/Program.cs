@@ -1,5 +1,6 @@
 ﻿using ArmFit;
 
+System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
 Throttle.Init();
 
 switch (args[0])

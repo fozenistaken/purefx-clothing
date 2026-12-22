@@ -339,7 +339,7 @@ namespace ArmFit.Pipe
                     continue;
                 }
                 if (fr == null || cutoutByColour) fr = Studio.Prepare(geos, s);
-                if (c == 0 && fr.ItemCover < 0.002) res.Notes.Add($"the item covers only {fr.ItemCover:P1} of the picture");
+                if (c == 0 && fr.ItemCover < 0.002) res.Notes.Add($"the item covers only {fr.ItemCover * 100:F1}% of the picture");
                 res.Pictures.Add((letter, Studio.Shade(fr)));
             }
             return res;

@@ -13,6 +13,13 @@ if (args.Length == 2 && args[0] == "template")
     File.WriteAllBytes(args[1], CodeWalker.GameFiles.XmlMeta.GetData(doc, CodeWalker.GameFiles.MetaFormat.RSC, ""));
     return;
 }
+if (args.Length > 2 && args[0] == "engine")
+{
+    var culture = System.Globalization.CultureInfo.GetCultureInfo(args[1]);
+    System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.DefaultThreadCurrentCulture = culture;
+    typeof(Packs).Assembly.EntryPoint.Invoke(null, new object[] { args[2..] });
+    return;
+}
 if (args.Length == 3 && args[0] == "dxtcompare") { BlockTextures.Compare(args[1], args[2]); return; }
 if (args.Length == 3 && args[0] == "dxtgate") { BlockTextures.Gate(args[1], args[2]); return; }
 var root = Path.GetFullPath(args[0]);

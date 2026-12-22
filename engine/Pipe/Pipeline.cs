@@ -137,7 +137,7 @@ namespace ArmFit.Pipe
             Prog.Plan("cut", 2 * n); Prog.Plan("merge", 2 * n); Prog.Plan("rockcut", 2 * n); Prog.Plan("score", Cands.Values.Sum(c => c.Length) * n);
             Prog.Plan("export", (Styles.Length + 1) * n); Prog.Plan(Body.Women ? "body" : "thinarm", Styles.Length * n);
             if (C.ArmCheck != null) { Prog.Plan("thinarm", (Body.Women ? 2 : 3) * n); Prog.Plan("arm", (Body.Women ? 5 : 8) * n); if (Body.Women) Prog.Plan("armrough", 21 * n); }
-            Log($"run: {keys.Count} tops, work {W}, out {C.Out}, load {Throttle.Load:P0} ({Throttle.Workers} of {Throttle.Cores} cores)");
+            Log($"run: {keys.Count} tops, work {W}, out {C.Out}, load {Throttle.Load * 100:F0}% ({Throttle.Workers} of {Throttle.Cores} cores)");
             Prog.Stage("assets"); Prog.Start("assets"); Assets(); Prog.Done("assets"); Log($"assets done ({sw.Elapsed:mm\\:ss})");
             Directory.CreateDirectory(C.Out);
             try
