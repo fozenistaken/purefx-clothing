@@ -102,6 +102,9 @@ try {
     out[name] = { ...r, calls: calls - before };
   }
 } finally {
+  const gone = new Promise(r => edge.once('exit', r));
+  send('Browser.close');
+  await Promise.race([gone, sleep(5000)]);
   ws.close(); edge.kill(); server.close();
 }
 console.log(JSON.stringify(out));
