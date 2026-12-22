@@ -432,7 +432,7 @@ namespace ArmFit.Pipe
             Log($"{what}: {info}"); Prog.Done("thinarm");
         }
 
-        static bool NeedThin(string f, params string[] inputs) => Need(f, inputs) || !File.Exists(f + ".v") || File.ReadAllText(f + ".v") != ThinArm.Version;
+        static bool NeedThin(string f, params string[] inputs) => Need(f, inputs) || !Noted(f, ThinArm.Version);
 
         static readonly object calmLock = new();
         static IReadOnlyList<Pose> calmSet;
@@ -1076,20 +1076,21 @@ namespace ArmFit.Pipe
                 var thin = Path.Combine(dir, $"thin_{N(k)}.bin"); var thinv = Path.Combine(dir, $"thinv_{N(k)}.bin"); var thinw = Path.Combine(dir, $"thinw_{N(k)}.bin");
                 if (NeedThin(thin, top, A("torso_hfu.bin"))) Thin(thin, hfu, top, $"{k} arm thin"); else Prog.Skip("thinarm");
                 var thinwv = Path.Combine(dir, $"thinwv_{N(k)}.bin");
-                bool needV = NeedThin(thinv, top, A("torso_hfu.bin")), needW = !Body.Women && (NeedThin(thinw, top, A("torso_w4.bin")) || NeedThin(thinwv, top, A("torso_w4.bin")));
-                var v = needV || needW ? GloveV.VTriangles(arm15, MeshBin.Load(top)) : null;
-                bool hasV = !ChestSeen.TryGetValue(k, out var chest) || chest >= C.ArmVChest;
+                bool hasV = !ChestSeen.TryGetValue(k, out var chest) || chest >= C.ArmVChest; string kind = hasV ? " with the V" : "";
+                bool needV = NeedThin(thinv, top, A("torso_hfu.bin")), needWv = !Body.Women && NeedThin(thinwv, top, A("torso_w4.bin"));
+                bool needW = !Body.Women && (needWv || Need(thinw, top, A("torso_w4.bin")) || !Noted(thinw, ThinArm.Version + kind));
+                var v = needV || needWv ? GloveV.VTriangles(arm15, MeshBin.Load(top)) : null;
                 if (needV) Thin(thinv, WithV(hfu, v), top, $"{k} arm thin + V"); else Prog.Skip("thinarm");
                 // hands + wrist fitted to the top, with and without the neck and chest: a hood's opening needs the neck, a
                 // crew neck's collar lets it through. A top with a V (or not measured: tight tops) gets only the one with the chest:
                 // the score cannot see an empty V.
-                if (needW)
+                if (needWv) Thin(thinwv, WithV(w4, v), top, $"{k} arm hands + V"); else if (!Body.Women) Prog.Skip("thinarm");
+                if (needW && !hasV) Thin(thinw, w4, top, $"{k} arm hands");
+                else
                 {
-                    Thin(thinwv, WithV(w4, v), top, $"{k} arm hands + V");
-                    if (!hasV) Thin(thinw, w4, top, $"{k} arm hands");
-                    else { SafeFile.Copy(thinwv, thinw, true); SafeFile.Copy(thinwv + ".v", thinw + ".v", true); Prog.Skip("thinarm"); }
+                    if (needW) { SafeFile.Copy(thinwv, thinw, true); SafeFile.WriteAllText(thinw + ".v", ThinArm.Version + kind); }
+                    if (!Body.Women) Prog.Skip("thinarm");
                 }
-                else if (!Body.Women) Prog.Skip("thinarm", 2);
                 var thinf = Path.Combine(dir, $"thinf_{N(k)}.bin");
                 if (!Body.Women && NeedThin(thinf, top, A("arm15.bin"))) Thin(thinf, arm15, top, $"{k} arm thin + body");
                 else if (!Body.Women) Prog.Skip("thinarm");
