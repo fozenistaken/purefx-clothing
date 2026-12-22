@@ -52,10 +52,15 @@ function Dress.apply(w)
   TriggerEvent(RES .. ':wornChanged', w)
 end
 
+local function putUniform()
+  Ped.putLook(uniform)
+  Match.uniform(PlayerPedId(), uniform)
+end
+
 function Dress.again()
   if held then return end
   if uniform then
-    Ped.putLook(uniform)
+    putUniform()
   elseif worn then
     put(worn)
   end
@@ -85,8 +90,7 @@ function Dress.worn() return worn end
 
 function Dress.uniform(look)
   uniform = look
-  Match.state.arm = 'manual'
-  Ped.putLook(look)
+  putUniform()
 end
 
 function Dress.civil()

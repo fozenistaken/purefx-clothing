@@ -369,3 +369,46 @@ H.test('a burst of wardrobe requests is merged: one at a time, 250 ms apart, nob
   H.eq(got, { 1, 2, 2 })
   H.ok(starts[2] - starts[1] >= 250)
 end)
+
+local FITTED = {
+  ['data/match_m.json'] = [[{"tops":{"pack_m1:2":{"a":["purefx_arms_m3",7],"s":{"t":["purefx_shirts_m1",10],"b":["purefx_shirts_m1",20]},"ta":["purefx_arms_m3",8],"ba":["purefx_arms_m3",9]},
+    "pack_m1:5":{"a":["",4]}}}]],
+  ['data/handless_m.json'] = '{"purefx_arms_m3:8":["purefx_shirts_m1",1],":4":["purefx_shirts_m1",2]}',
+  ['data/script_data.json'] = '{"pieces":{"m:pack_m1:11:6":{"arm":"m:purefx_arms_m3:3:30"}}}',
+}
+
+local function uniformOn(look, data)
+  local t, ped, e = new(nil, data or FITTED)
+  t.worn({ top = { 'pack_m1', 5, 0, 'none', 0 } })
+  e.Dress.uniform(look)
+  local function on() return { ped.comps[3][1], ped.comps[3][2], ped.comps[8][1], ped.comps[8][2] } end
+  return on, ped, e, t
+end
+
+H.test('uniform: an arm slot a new fit left empty is worn as the arm the top has now', function()
+  local on, ped, e, t = uniformOn({ ['11'] = { 'pack_m1', 2, 0 }, ['3'] = { 'purefx_arms_m3', 3, 0 }, ['8'] = { 'purefx_shirts_m1', 10, 1 } })
+  H.eq(on(), { 'purefx_arms_m3', 8, 'purefx_shirts_m1', 10 })
+  H.eq(ped.comps[8][3], 1)
+  ped.comps[3] = { '', 0, 0 }
+  t.all(t.pedChanged)
+  e.advance(500)
+  H.eq(on(), { 'purefx_arms_m3', 8, 'purefx_shirts_m1', 10 })
+  H.eq(uniformOn({ ['11'] = { 'pack_m1', 2, 0 }, ['3'] = { 'purefx_arms_m3', 3, 0 }, ['8'] = { 'purefx_shirts_m1', 20, 0 } })(), { 'purefx_arms_m3', 9, 'purefx_shirts_m1', 20 })
+  H.eq(uniformOn({ ['11'] = { 'pack_m1', 2, 0 }, ['3'] = { 'purefx_arms_m3', 3, 0 }, ['8'] = { '', 15, 0 } })(), { 'purefx_arms_m3', 7, '', 15 })
+end)
+
+H.test('uniform: an empty arm without hands comes back without hands under the gloves, an empty undershirt as the one of the top', function()
+  H.eq(uniformOn({ ['11'] = { 'pack_m1', 2, 0 }, ['3'] = { 'purefx_shirts_m1', 40, 0 }, ['8'] = { 'purefx_shirts_m1', 10, 0 }, ['10'] = { 'pack_m3', 2, 0 } })(), { 'purefx_shirts_m1', 1, 'purefx_shirts_m1', 10 })
+  H.eq(uniformOn({ ['11'] = { 'pack_m1', 2, 0 }, ['3'] = { 'purefx_arms_m3', 8, 0 }, ['8'] = { 'purefx_shirts_m1', 77, 0 } })(), { 'purefx_arms_m3', 8, 'purefx_shirts_m1', 10 })
+end)
+
+H.test('uniform: arms that still exist, arms of other packs, and arms without fit data stay as saved', function()
+  local function arm(coll, li, data) return uniformOn({ ['11'] = { 'pack_m1', 2, 0 }, ['3'] = { coll, li, 0 }, ['8'] = { '', 15, 0 } }, data)()[2] end
+  H.eq({ arm('purefx_arms_m3', 9), arm('purefx_arms_m3', 30), arm('PureFX_Arms_m3', 7), arm('pack_m4', 50), arm('', 2) }, { 9, 30, 7, 50, 2 })
+  H.eq(arm('purefx_arms_m3', 3, { ['data/match_m.json'] = '{}' }), 3)
+end)
+
+H.test('uniform: arms and undershirt it does not name are the ones of its top', function()
+  H.eq(uniformOn({ ['11'] = { 'pack_m1', 2, 0 } })(), { 'purefx_arms_m3', 8, 'purefx_shirts_m1', 10 })
+  H.eq(uniformOn({ ['p0'] = { 'pack_m1', 3, 0 } })(), { '', 4, '', 15 })
+end)

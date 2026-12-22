@@ -77,3 +77,26 @@ function Match.auto(p)
   putArm(p, g, arm or { '', Config.BareArms[g] })
   return info
 end
+
+local function shirtKind(e, coll, li)
+  for kind, fields in pairs(KINDS) do
+    local sh = e and e.s and e.s[fields[1]]
+    if sh and Pieces.key(sh[1], sh[2]) == Pieces.key(coll, li) then return kind end
+  end
+end
+
+function Match.uniform(p, look)
+  local g = Ped.gender(p)
+  if not g then return end
+  local tc, tl = Ped.getComp(p, 11)
+  local ac, al = Ped.getComp(p, 3)
+  local sc, sl, stex = Ped.getComp(p, 8)
+  local gc, gl, gtex = Ped.getComp(p, 10)
+  local function open(part, coll, li) return (look['11'] and not look[part]) or Pieces.emptied(g, part, coll, li) end
+  state.glove = Match.isGlove(p, gc, gl) and { gc, gl, gtex } or nil
+  state.shirt = open('8', sc, sl) and 'auto' or shirtKind(Pieces.match(g).tops[Pieces.key(tc, tl)], sc, sl) or 'manual'
+  state.shirtTex = stex
+  state.arm = open('3', ac, al) and 'auto' or 'manual'
+  Match.auto(p)
+  state.shirt, state.arm = 'manual', 'manual'
+end
