@@ -39,7 +39,7 @@ local function readBasket(src, basket, gift)
   for i = 1, #basket do
     local b = basket[i]
     local piece = Pieces.clean(g, b)
-    if not piece or Pieces.CAT[b.cat].off or not (gift or Pieces.forSale(piece)) then return nil end
+    if not piece or Pieces.now(piece) ~= piece or Pieces.CAT[b.cat].off or not (gift or Pieces.forSale(piece)) then return nil end
     local price = Prices.of(g, b.cat, piece.coll, piece.li, piece.tex)
     pieces[i] = { piece = piece, price = price }
     total = total + price

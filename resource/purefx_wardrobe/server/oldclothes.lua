@@ -219,12 +219,20 @@ function OldClothes.run(map)
   return c
 end
 
+local function pieceOf(g, b)
+  local piece = Pieces.clean(g, b)
+  if piece then return piece end
+  local now = Pieces.now({ g = g, slot = b.slot, coll = b.coll, li = b.li })
+  local def = Pieces.SLOT[now.slot]
+  return def and Pieces.clean(g, { cat = def.cats[1], coll = now.coll, li = now.li, tex = b.tex })
+end
+
 local function give(src, charId)
   local row = DB.grant(charId)
   if not row or not Worn.slots(src) or not Worn.bag(src) or not DB.grantTake(charId) then return end
   local now, later = {}, {}
-  for _, b in ipairs(row.worn or {}) do now[#now + 1] = Pieces.clean(row.g, b) end
-  for _, b in ipairs(row.pieces or {}) do later[#later + 1] = Pieces.clean(row.g, b) end
+  for _, b in ipairs(row.worn or {}) do now[#now + 1] = pieceOf(row.g, b) end
+  for _, b in ipairs(row.pieces or {}) do later[#later + 1] = pieceOf(row.g, b) end
   local all = {}
   for _, list in ipairs({ now, later }) do
     for _, p in ipairs(list) do all[#all + 1] = Store.mint(p) end

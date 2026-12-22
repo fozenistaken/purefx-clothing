@@ -904,3 +904,11 @@ H.test('outfit: with clothing items off a missing piece goes on free, as in ille
   H.eq(t.run(t.e.Worn.wearOutfit, 1, { shoes = { '', 9, 0 } }), {})
   H.eq(t.worn('A'), { shoes = 'new1' })
 end)
+
+H.test('outfit: with clothing items off a saved outfit with an old place still wears it', function()
+  local t = setup(ALIAS)
+  t.e.Config.Items = false
+  t.e.Store = { mint = function(p) p.uid, p.stamp = 'new1', 's' return p end }
+  H.eq(t.run(t.e.Worn.wearOutfit, 1, { top = { 'pack_m1', 1, 0 } }), {})
+  H.eq(t.worn('A'), { top = 'new1' })
+end)
