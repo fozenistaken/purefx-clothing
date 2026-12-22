@@ -84,7 +84,7 @@ local function client(start)
     setHead = function() log[#log + 1] = 'head' end, setModel = function(m) model = type(m) == 'number' and 'mp_m_freemode_01' or m log[#log + 1] = 'model ' .. model return 1 end }
   e.Dress = { again = function() log[#log + 1] = 'clothes' end }
   e.Menu = { isOpen = function() return false end }
-  e.Bridge = { names = { framework = 'qbox' }, onReady = function(fn) fn() end, framework = { onLoaded = function() end, isLoaded = function() return false end },
+  e.Bridge = { names = { framework = 'qbox' }, onReady = function(fn) fn() end, framework = { onLoaded = function() end, onUnloaded = function() end, isLoaded = function() return false end },
     ui = { clearPrompt = function() end, screen = function() end, notify = function(_, k) log[#log + 1] = 'note ' .. k end,
       call = function(n, a) log[#log + 1] = n .. ' ' .. tostring(a) if n == 'pedGet' then return e.savedPed or false end if n == 'lookGet' then return { head = h } end return true end } }
   e.Camera = { on = function() end, off = function() end, preset = function() end }
@@ -123,4 +123,82 @@ H.test('pedmenu client: from a ped, back to the character saves the look and dro
   local n = #log
   e.callNui('creatorSave', { head = { headBlend = {}, faceFeatures = {}, headOverlays = {}, hair = { style = 4 }, eyeColor = 0 } })
   H.eq({ log[n + 1], log[n + 2] }, { 'pedSet false', 'head' })
+end)
+
+local function slow()
+  local st, model, ready = { mother = 0, nose = 0, blend = 0 }, 'mp_m_freemode_01', {}
+  local names = { 'slow_ped', 'fast_ped', 'mp_m_freemode_01' }
+  local e
+  e = H.new({ side = 'client', files = { ['lists/peds.json'] = '["slow_ped","fast_ped"]', ['data/tattoos.json'] = '{}' }, globals = {
+    PlayerPedId = function() return 1 end, PlayerId = function() return 0 end, FreezeEntityPosition = function(_, on) st.frozen = on end, ClearPedTasks = function() end,
+    RequestStreamedTextureDict = function() end, HasStreamedTextureDictLoaded = function() return true end, SetStreamedTextureDictAsNoLongerNeeded = function() end,
+    GetEntityModel = function() return H.joaat(model) end, IsModelInCdimage = function() return true end, SetModelAsNoLongerNeeded = function() end, SetPedDefaultComponentVariation = function() end,
+    RequestModel = function(h) ready[h] = ready[h] or e.now + (h == H.joaat('slow_ped') and 2000 or 20) end, HasModelLoaded = function(h) return e.now >= (ready[h] or math.huge) end,
+    SetPlayerModel = function(_, h) for _, n in ipairs(names) do if H.joaat(n) == h then model = n end end end,
+    SetPedHeadBlendData = function(_, mother) st.mother, st.blend = mother, e.now end, HasPedHeadBlendFinished = function() return e.now - st.blend >= 40 end,
+    SetPedFaceFeature = function(_, i, v) if i == 0 then st.nose = v end end, SetPedHeadOverlay = function() end, SetPedComponentVariation = function() end, SetPedHairColor = function() end, SetPedEyeColor = function() end,
+    GetPedDecorations = function() return {} end } })
+  e.LocalPlayer = { state = setmetatable({}, { __index = { set = function(self, k, v) rawset(self, k, v) end } }) }
+  e.Config, e.Texts = { Locale = 'en', CreatorOptions = { steps = {} } }, {}
+  e.load('shared/look.lua')
+  e.load('client/ped.lua')
+  function st.head(mother, nose)
+    return e.Look.clean({ headBlend = { shapeFirst = mother }, faceFeatures = { noseWidth = nose or 0 }, headOverlays = {}, hair = { style = 4 }, eyeColor = 0 })
+  end
+  e.Ped.getHead = function() return st.head(st.mother, st.nose) end
+  e.Ped.headChoices = function() return {} end
+  e.Dress = { again = function() end }
+  e.Menu = { isOpen = function() return false end }
+  e.Bridge = { names = { framework = 'qbox' }, onReady = function(fn) fn() end, framework = { onLoaded = function() end, onUnloaded = function() end, isLoaded = function() return false end },
+    ui = { clearPrompt = function() end, screen = function() end, notify = function() end, call = function(n, a)
+      if n == 'pedSet' then st.saved = a end
+      if n == 'lookGet' then return { head = st.head(0) } end
+      return n ~= 'pedGet'
+    end } }
+  e.Camera = { on = function() end, off = function() end, preset = function() end }
+  e.Hair = { pause = function() end }
+  e.load('client/creator.lua')
+  e.load('client/peds.lua')
+  e.fire('purefx_wardrobe:pedMenu', 65535)
+  e.advance(100)
+  function st.click(name, d)
+    e.callNui(name, d)
+    e.advance(100)
+  end
+  return e, st, function() return model end
+end
+
+H.test('pedmenu client: a ped that loads slowly never lands after a cancel or a later pick', function()
+  local e, st, model = slow()
+  st.click('creatorPed', { model = 'slow_ped' })
+  st.click('creatorExit')
+  e.advance(5000)
+  H.eq({ model(), st.frozen, e.Creator.open }, { 'mp_m_freemode_01', false, false })
+  e, st, model = slow()
+  st.click('creatorPed', { model = 'slow_ped' })
+  st.click('creatorPed', { model = 'fast_ped' })
+  st.click('creatorSave', {})
+  e.advance(5000)
+  H.eq({ st.saved, model(), st.frozen }, { 'fast_ped', 'fast_ped', false })
+end)
+
+H.test('pedmenu client: a ped saved while it still loads comes on and can walk', function()
+  local e, st, model = slow()
+  st.click('creatorPed', { model = 'slow_ped' })
+  st.click('creatorSave', {})
+  e.advance(5000)
+  H.eq({ st.saved, model(), st.frozen }, { 'slow_ped', 'slow_ped', false })
+end)
+
+H.test('pedmenu client: cancel right after two changes puts the parents of before back, and a second click does nothing', function()
+  local e, st = slow()
+  e.callNui('creatorLook', { head = st.head(30, 0.5) })
+  e.advance(5)
+  e.callNui('creatorLook', { head = st.head(40, 0.9) })
+  e.advance(5)
+  e.callNui('creatorExit')
+  e.callNui('creatorExit')
+  e.callNui('creatorLook', { head = st.head(41, 0.8) })
+  e.advance(3000)
+  H.eq({ st.mother, st.nose, e.Creator.open, st.frozen }, { 0, 0.0, false, false })
 end)

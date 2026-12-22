@@ -10,24 +10,20 @@ Bridge.define('creator', 'purefx', {
     local onApplied, applied = Bridge.listeners()
     local handed
 
-    local function open()
+    local function open(info)
       return Creator.edit(false, function()
         applied()
         done()
-      end)
-    end
-
-    local function draft()
-      local info = Bridge.ui.call('lookGet')
-      return type(info) == 'table' and type(info.draft) == 'table' and info.draft or nil
+      end, nil, info)
     end
 
     local function settled()
       if not handed then return end
-      local d = draft()
+      local info = Creator.info()
+      local d = type(info.draft) == 'table' and info.draft
       local head = d and d.step == 'done' and Look.clean(d.head)
       if not head then
-        if not open() then done() end
+        if not open(info) then done() end
         return
       end
       Whip.core:SetScreenOpen(false, SCREEN)
@@ -54,26 +50,25 @@ Bridge.define('creator', 'purefx', {
           if type(d) ~= 'table' or d.resource ~= GetCurrentResourceName() or type(d.appearance) ~= 'table' then return end
           handed = d.appearance
           Whip.core:SetScreenOpen(true, SCREEN)
-          local saved = draft()
-          if saved and saved.step == 'done' then
+          local info = Creator.info()
+          if type(info.draft) == 'table' and info.draft.step == 'done' then
             done()
-          elseif not open() then
+          elseif not open(info) then
             done()
           end
         end)
       end
       Bridge.framework.onLoaded(function()
         if whip then return end
-        local info = Bridge.ui.call('lookGet')
-        info = type(info) == 'table' and info or {}
+        local info = Creator.info()
         local head = Look.clean(info.head)
         if type(info.draft) == 'table' then
-          if not open() then done() end
+          if not open(info) then done() end
         elseif head then
           Ped.setHead(PlayerPedId(), head)
           applied()
           done()
-        elseif not open() then
+        elseif not open(info) then
           done()
         end
       end)
