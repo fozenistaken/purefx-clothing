@@ -37,7 +37,7 @@ namespace ArmFit.Pipe
 
         List<string> Names(string folder)
         {
-            var list = Path.Combine(cache, folder, "_files.txt");
+            var list = Path.Combine(Archives.PathIn(cache, folder), "_files.txt");
             if (File.Exists(list)) return File.ReadAllLines(list).ToList();
             var names = Game.Files(folder).OrderBy(n => n, StringComparer.Ordinal).ToList();
             Directory.CreateDirectory(Path.GetDirectoryName(list));
@@ -61,10 +61,10 @@ namespace ArmFit.Pipe
         public (byte[] data, RpfFileEntry e) Load(string folder, string file)
         {
             folder = folder.ToLowerInvariant(); file = file.ToLowerInvariant();
-            return Names(folder).Contains(file) ? Cached(Path.Combine(cache, folder, file), () => Game.Load(folder, file)) : (null, null);
+            return Names(folder).Contains(file) ? Cached(Archives.PathIn(cache, $"{folder}/{file}"), () => Game.Load(folder, file)) : (null, null);
         }
 
-        public string PathOf(string folder, string file) => Load(folder, file).data == null ? null : Path.Combine(cache, folder.ToLowerInvariant(), file.ToLowerInvariant());
+        public string PathOf(string folder, string file) => Load(folder, file).data == null ? null : Archives.PathIn(cache, $"{folder}/{file}".ToLowerInvariant());
 
         public Skel Skeleton(char g)
         {
@@ -76,7 +76,7 @@ namespace ArmFit.Pipe
         public YcdFile Clips(string dict)
         {
             string file = dict.ToLowerInvariant() + ".ycd";
-            var (d, e) = Cached(Path.Combine(cache, "anims", file), () => Game.FindByName(file));
+            var (d, e) = Cached(Archives.PathIn(cache, $"anims/{file}"), () => Game.FindByName(file));
             if (d == null) return null;
             var y = new YcdFile(); y.Load(d, e);
             return y;

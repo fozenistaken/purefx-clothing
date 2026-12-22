@@ -74,6 +74,7 @@ namespace ArmFit.Pipe
             }
         }
 
+        /// <summary>Where an entry of an archive goes: always inside `dir`, whatever its name holds.</summary>
         internal static string PathIn(string dir, string name)
         {
             var parts = name.Split('/', '\\').Select(Clean).Where(p => p.Length > 0).ToArray();

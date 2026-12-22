@@ -67,7 +67,7 @@ namespace ArmFit.Pipe
                 return Views.Missing($"{into} holds other files: pick an empty folder");
             if ((C.Duplicates == "ask" || C.Variants == "ask" || C.Answers != null) && string.IsNullOrEmpty(C.Pending)) return Views.Missing("no folder for the pieces that wait for an answer");
             if (C.Answers == null && ReadWaiting(C.Pending).Count > 0) return Views.Missing("pieces from the last time still wait for an answer");
-            RemoveLeftovers(Path.GetDirectoryName(into));
+            SafeFolder.DeleteAbandoned(Path.GetDirectoryName(into), "_import-");
             string work = Path.Combine(Path.GetDirectoryName(into), $"_import-{Environment.ProcessId}");
             Directory.CreateDirectory(work);
             try
@@ -102,18 +102,7 @@ namespace ArmFit.Pipe
                 Console.WriteLine("done");
                 return 0;
             }
-            finally { Directory.Delete(work, true); }
-        }
-
-        static void RemoveLeftovers(string dir)
-        {
-            if (!Directory.Exists(dir)) return;
-            foreach (var d in Directory.GetDirectories(dir, "_import-*"))
-            {
-                if (!int.TryParse(Path.GetFileName(d)["_import-".Length..], out int id)) continue;
-                try { System.Diagnostics.Process.GetProcessById(id).Dispose(); }
-                catch (ArgumentException) { Directory.Delete(d, true); }
-            }
+            finally { SafeFolder.Delete(work); }
         }
 
         sealed class Report { public List<Problem> Problems { get; set; } = new(); public List<Skipped> Skipped { get; set; } = new(); public List<Changed> Changed { get; set; } = new(); public List<string> AsNew { get; set; } = new(); public int Fixable { get; set; } }
@@ -248,9 +237,7 @@ namespace ArmFit.Pipe
                         if (!Quiet.Contains(Path.GetExtension(e.NameLower)) || e.NameLower.EndsWith(".xml")) continue;
                         var data = r.ExtractFile(e);
                         if (data == null) continue;
-                        string folder = e.Parent?.NameLower ?? "", name = e.Name;
-                        name = Archives.InPed(folder, name);
-                        var to = Path.Combine(dir, (found++).ToString(), name);
+                        var to = Archives.PathIn(Path.Combine(dir, (found++).ToString()), Archives.InPed(e.Parent?.NameLower ?? "", e.Name));
                         Extract.Write(to, data, e);
                         string inside = from + Path.DirectorySeparatorChar + e.Path;
                         if (e.NameLower.EndsWith(".ydd") || e.NameLower.EndsWith(".ytd")) Model(to, inside, file, work, files);
@@ -300,7 +287,7 @@ namespace ArmFit.Pipe
             else
             {
                 var used = new HashSet<string>();
-                whole = Collections(C, files, used, have, from, creatures, work);
+                whole = Collections(C, files, used, old.SelectMany(r => r.Collections), have, from, creatures, work);
                 var pieces = LoosePieces(files.Where(f => !used.Contains(f.Path)).ToList(), C.Gender, C.Unclear);
                 loose = pieces.Count == 0 ? pieces : Once(C, pieces, whole, oldItems, from, held, more);
                 foreach (var m in more) models[m.From] = pieces.First(x => x.Model.From == m.From);
@@ -320,7 +307,10 @@ namespace ArmFit.Pipe
         static void Combined(List<PackResource> old, List<PackResource> fresh, Dictionary<(string ped, string coll, string comp, int index), Loose> looseAt, Dictionary<(string ped, string coll), string> from, string into, string work, List<Added> added, Dictionary<Loose, string> keys)
         {
             var temp = Path.Combine(work, "out");
-            var place = Combine.Run(old.Concat(fresh).ToList(), temp, new Combine.Options { OutName = OutName }, (_, _) => { });
+            var place = Combine.Run(old.Concat(fresh).ToList(), temp, new Combine.Options { OutName = OutName }, (name, reason) =>
+            {
+                if (fresh.SelectMany(r => r.Collections).FirstOrDefault(c => c.Name == name) is { } c) Skip(from.GetValueOrDefault((c.Ped, c.Name), name), reason);
+            });
             foreach (var c in old.SelectMany(r => r.Collections))
             {
                 var p = place[c.Key];
@@ -346,16 +336,16 @@ namespace ArmFit.Pipe
         static void Swap(string temp, string into)
         {
             var old = into + ".old";
-            if (Directory.Exists(old)) Directory.Delete(old, true);
+            SafeFolder.Delete(old);
             if (Directory.Exists(into)) Directory.Move(into, old);
             try { Directory.Move(temp, into); }
             catch { if (Directory.Exists(old)) Directory.Move(old, into); throw; }
-            if (Directory.Exists(old)) Directory.Delete(old, true);
+            SafeFolder.Delete(old);
         }
 
-        static List<Collection> Collections(Config C, List<Source> files, HashSet<string> used, Dictionary<string, string> have, Dictionary<(string, string), string> from, List<string> creatures, string work)
+        static List<Collection> Collections(Config C, List<Source> files, HashSet<string> used, IEnumerable<Collection> old, Dictionary<string, string> have, Dictionary<(string, string), string> from, List<string> creatures, string work)
         {
-            var list = new List<Collection>(); var lists = new HashSet<string>(); var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var taken = new Dictionary<string, string>();
+            var list = new List<Collection>(); var lists = new HashSet<string>(); var names = old.Select(c => c.Key).ToHashSet(StringComparer.OrdinalIgnoreCase); var taken = new Dictionary<string, string>();
             var found = new List<Source>(); var origin = new Dictionary<Collection, (string coll, string release)>();
             var byColl = files.Select(f => (f, b: Bare(f.Path))).Where(x => x.b.Coll != null && x.f.Path.EndsWith(".ydd", StringComparison.OrdinalIgnoreCase) | x.f.Path.EndsWith(".ytd", StringComparison.OrdinalIgnoreCase))
                 .GroupBy(x => (x.b.Gender, x.b.Coll, x.f.Release)).ToDictionary(g => g.Key, g => g.Select(x => x.f).ToList());

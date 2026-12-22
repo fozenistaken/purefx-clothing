@@ -68,10 +68,10 @@ namespace ArmFit.Pipe
                 int nFiles = 0, fi = 0;
                 foreach (var folder in folders)
                 {
-                    string dir = Path.Combine(C.Out, "rock", gen, folder == ped ? "base" : folder);
+                    string dir = Archives.PathIn(Path.Combine(C.Out, "rock", gen), folder == ped ? "base" : folder);
                     foreach (var f in game.Files(folder).Where(f => Clothing.IsMatch(f)))
                     {
-                        string to = Path.Combine(dir, f);
+                        string to = Archives.PathIn(dir, f);
                         if (File.Exists(to)) { nFiles++; continue; }
                         var (d, e) = game.Load(folder, f); if (d == null) continue;
                         Write(to, d, e); nFiles++;
