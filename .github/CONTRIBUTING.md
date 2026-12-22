@@ -67,6 +67,7 @@ powershell -ExecutionPolicy Bypass -File tools\test.ps1
 | `cargo test` in `app` | the app's own code | everywhere |
 | `tests\lua` | the in-game script, with fake servers | everywhere |
 | `tests\test_*.py` | the engine, on test pieces made in code | everywhere |
+| `tests\page` | the pages, run by `test_app_page.py` (the app) and `test_relay.py` (the inventory) | everywhere |
 | the parts of those that need game files or a graphics card | fitting, 3D view, pictures, system check | only on a PC with GTA V; GitHub skips them |
 
 `tools\test.ps1 -Cloud` runs what GitHub runs. The game tests read `tests\parity.local.json`, `tests\fit.local.json` and
