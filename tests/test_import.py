@@ -100,6 +100,33 @@ class ImportTest(unittest.TestCase):
         self.assertEqual(reasons, ["already added as m:added_m1:11:5", "every piece of this collection is already added", "every piece of this collection is already added"])
         self.assertEqual(tree(self.into / "stream"), before)
 
+    def test_a_pack_named_like_the_added_one_is_added_beside_it(self):
+        other = self.into
+        self.into = self.root / "other" / "added"
+        theirs = self.run_import(self.root / "src" / "loose" / "Cool Shirt Male")["added"][0]
+        dropped, self.into = self.into, other
+        first = self.run_import(self.root / "src" / "testpack")
+        report = self.run_import(dropped)
+        self.assertEqual([a["fingerprint"] for a in report["added"]], [theirs["fingerprint"]])
+        self.assertNotIn(report["added"][0]["key"], [a["key"] for a in first["added"]])
+        pieces = self.pieces("both")
+        self.assertEqual({k: p["fingerprint"] for k, p in pieces.items()}, {a["key"]: a["fingerprint"] for a in first["added"] + report["added"]})
+
+    def test_names_in_an_rpf_stay_in_the_work_folder(self):
+        evil = self.root / "drop" / "evil male"
+        evil.mkdir(parents=True)
+        packed = (self.root / "src" / "loose" / "dlc.rpf").read_bytes()
+        folder, model = b"mp_m_freemode_01\0", b"hand_000_u.ydd\0"
+        for name in (b"..\\..\\..\\a.lua\0", b"../../../a.lua\0"):
+            changed = packed.replace(folder, b"xp_m_freemode_01\0").replace(model, name)
+            self.assertEqual((len(changed), changed == packed), (len(packed), False))
+            (evil / "mod.rpf").write_bytes(changed)
+            job = write_json(self.root / "job.json", {"sources": [str(evil)], "into": str(self.into), "gender": "auto"})
+            before = {f for f in self.root.rglob("*") if self.into not in (f, *f.parents)}
+            r = run_engine("import", job)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertEqual({f for f in self.root.rglob("*") if self.into not in (f, *f.parents)} - before - {self.into.parent}, set(), name)
+
     def test_upper_case_names_on_turkish_windows(self):
         pack = shutil.copytree(self.root / "src" / "testpack", self.root / "src" / "UPPER")
         for f in list((pack / "stream").iterdir()):
