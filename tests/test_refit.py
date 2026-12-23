@@ -1,3 +1,4 @@
+import ctypes
 import hashlib
 import os
 import shutil
@@ -6,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+from ctypes import wintypes
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -26,6 +28,29 @@ def files(folder, pattern="*"):
 
 def name(key):
     return key.replace(":", "_")
+
+
+class Process32(ctypes.Structure):
+    _fields_ = [("size", wintypes.DWORD), ("usage", wintypes.DWORD), ("id", wintypes.DWORD), ("heap", ctypes.c_size_t), ("module", wintypes.DWORD),
+                ("threads", wintypes.DWORD), ("parent", wintypes.DWORD), ("priority", wintypes.LONG), ("flags", wintypes.DWORD), ("exe", ctypes.c_char * 260)]
+
+
+def crash_child(parent, code):
+    """Ends the engine process `parent` started, once it runs (more than a few threads), with the exit code of a crash.
+    False when there is none now."""
+    k = ctypes.WinDLL("kernel32")
+    k.CreateToolhelp32Snapshot.restype = k.OpenProcess.restype = wintypes.HANDLE
+    snap, p = wintypes.HANDLE(k.CreateToolhelp32Snapshot(2, 0)), Process32(size=ctypes.sizeof(Process32))
+    found = k.Process32First(snap, ctypes.byref(p))
+    while found and not (p.parent == parent and p.exe == b"purefx-engine.exe" and p.threads > 4):
+        found = k.Process32Next(snap, ctypes.byref(p))
+    k.CloseHandle(snap)
+    if not found:
+        return False
+    child = wintypes.HANDLE(k.OpenProcess(1, False, p.id))
+    done = bool(k.TerminateProcess(child, code))
+    k.CloseHandle(child)
+    return done
 
 
 class Fitted:
@@ -266,6 +291,17 @@ class Men(Fitted, unittest.TestCase):
             maps[kind] = digest(self.at / kind / seen.name)
         self.assertNotEqual(maps["worn"], maps["file"], "the repair changes nothing on this top: put another one in tops")
         self.assertEqual(digest(seen), maps["worn"])
+
+    def test_a_step_that_crashes_once_loses_no_top(self):
+        top, match = self.with_shirt(), self.match()
+        (self.work / "export" / "t" / f"{name(top)}.ydd").unlink()
+        p = subprocess.Popen([str(engine_exe()), "run", self.job(self.at)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf8")
+        while p.poll() is None and not crash_child(p.pid, 0x80131506):
+            time.sleep(0.005)
+        out = p.communicate()[0]
+        self.assertEqual(p.returncode, 0, out[-3000:])
+        self.assertIn(f"export_t_{name(top)} crashed", out)
+        self.assertEqual(self.match(), match)
 
     def test_a_cut_off_score_line_is_scored_again(self):
         match = self.match()

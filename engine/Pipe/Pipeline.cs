@@ -316,12 +316,23 @@ namespace ArmFit.Pipe
         /// <summary>As Self; every output line that starts with a top key ("m:...") counts one unit of `kind`.</summary>
         static void SelfP(string label, IDictionary<string, string> env, string kind, params string[] a)
         {
+            var logf = Path.Combine(W, "logs", label + ".log"); Directory.CreateDirectory(Path.GetDirectoryName(logf));
+            int code = Child(logf, env, kind, a);
+            if (Crashes.Contains(code)) { Log($"{label} crashed (exit {code:X8}), started again"); code = Child(logf, env, kind, a); }
+            if (code != 0) throw new Exception($"{label} failed (exit {code}), see {logf}");
+        }
+
+        /// <summary>Exit codes of a process that broke down by itself (.NET runtime error, access violation, heap corruption,
+        /// stack check), not by an error in its input.</summary>
+        static readonly int[] Crashes = { unchecked((int)0x80131506), unchecked((int)0xC0000005), unchecked((int)0xC0000374), unchecked((int)0xC0000409) };
+
+        static int Child(string logf, IDictionary<string, string> env, string kind, string[] a)
+        {
             var exe = Environment.ProcessPath; var pre = new List<string>();
             if (Path.GetFileNameWithoutExtension(exe).Equals("dotnet", StringComparison.OrdinalIgnoreCase)) pre.Add(typeof(Pipeline).Assembly.Location);
             var psi = new ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
             foreach (var x in pre.Concat(a)) psi.ArgumentList.Add(x);
             if (env != null) foreach (var kv in env) psi.Environment[kv.Key] = kv.Value;
-            var logf = Path.Combine(W, "logs", label + ".log"); Directory.CreateDirectory(Path.GetDirectoryName(logf));
             using var p = new Process { StartInfo = psi };
             var outp = new System.Text.StringBuilder(); var errp = new System.Text.StringBuilder();
             if (kind != null) Prog.Start(kind);
@@ -336,7 +347,7 @@ namespace ArmFit.Pipe
             p.Start(); p.BeginOutputReadLine(); p.BeginErrorReadLine(); p.WaitForExit();
             if (kind != null) Prog.Stop(kind);
             SafeFile.WriteAllText(logf, outp.ToString() + errp);
-            if (p.ExitCode != 0) throw new Exception($"{label} failed (exit {p.ExitCode}), see {logf}");
+            return p.ExitCode;
         }
 
         static void Jobs(string file, IEnumerable<(string key, string tee)> jobs) =>
