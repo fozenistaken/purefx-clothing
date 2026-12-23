@@ -62,6 +62,18 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   names inside an `.rpf` can no longer write outside the work folder.
 - On a Turkish Windows, files with upper-case names are no longer skipped.
 - Optimise and Export that were stopped at any moment continue to the same result as a run that was not stopped.
+- Torsos shaped in the Library keep their number and shape in every later fit. The next fit could give the number to
+  another arm or leave the arms empty. One shaped before the first export gets its number at the next fit.
+- Undershirts made by an older PureFX are made again after an update, and tucking a shirt in or out changes shirts
+  that were already fitted. The first fit after this update checks every shirt once, so it takes longer than usual.
+- A clothing pack updated in place is noticed: its changed tops and torsos are fitted again, the others are not.
+- When an arm can't be scored, the top is flagged and its arm is picked again at the next fit, instead of keeping a
+  worse one for good. A power cut while arms are scored no longer makes every later fit stop with an error.
+- Women's bodies are fitted again when another body is chosen for the top.
+- Tops removed from your packs, and old warnings, no longer stay in the results when only some tops are fitted again.
+- Undershirts under tops with repaired movement are cut for the repaired top.
+- A changed `armVChest` takes effect on tops that were already fitted.
+- The fit's progress bar and time left are right when some tops need no undershirt.
 
 ### Changed
 
