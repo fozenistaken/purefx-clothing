@@ -69,6 +69,7 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A clothing pack updated in place is noticed: its changed tops and torsos are fitted again, the others are not.
 - When an arm can't be scored, the top is flagged and its arm is picked again at the next fit, instead of keeping a
   worse one for good. A power cut while arms are scored no longer makes every later fit stop with an error.
+- A fit step that crashes starts again once. One crash could leave a top out of the export or end the whole fit.
 - Women's bodies are fitted again when another body is chosen for the top.
 - Tops removed from your packs, and old warnings, no longer stay in the results when only some tops are fitted again.
 - Undershirts under tops with repaired movement are cut for the repaired top.
