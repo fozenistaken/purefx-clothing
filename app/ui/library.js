@@ -397,7 +397,7 @@ async function openShaper(p) {
 // 3D view finds them), its pack's collection files, its notes, the log of the step that flagged it, the versions and the
 // system check. Discord's upload limit without Nitro: their File Attachments FAQ.
 const DISCORD_FREE_MB = 20;
-const STEP_JOBS = { analyse: /^(analyse|classify)/, optimise: /^optimise/, shirts: /^(fit|refit)/, gloves: /^(gloves|arms without hands|women's glove list)/, pictures: /^pictures/, merge: /^add packs/, import: /^import/ };
+const STEP_JOBS = { analyse: /^(analyse|classify)/, optimise: /^optimise/, shirts: /^(fit|refit)/, gloves: /^(gloves|arms without hands|women's glove list)/, pictures: /^(glove )?pictures/, merge: /^add packs/, import: /^import/ };
 async function stepLog(src) {
   const t = (await call('readText', { path: join(OUT.jobs(), 'log.txt') }) || logLines.join('\n')).split('\n');
   const starts = t.map((l, i) => [l, i]).filter(([l]) => l.startsWith('-- ')).map(([l, i]) => ({ i, name: l.replace(/^-- \S+ /, '') }));

@@ -255,6 +255,22 @@ const CASES = {
     assert.deepEqual(json(p.at('out', 'pictures', 'pictures_f.json')), [{ gender: 'f' }]);
     assert.deepEqual(json(p.at('out', 'pictures', 'pictures_m.json')), [{ gender: 'm' }]);
   },
+  async gloves_get_pictures_and_reach_the_menu() {
+    const p = await open('glovepics', one({ genders: { m: true, f: false } }), {
+      on: a => { if (a.name === 'glove pictures m') put(p.at('out', 'pictures', 'glove_pictures_m.json'), [{ file: 'm/purefx_shirts_m1/decl_000_a.webp' }]); },
+    });
+    await p.run(`runSteps(['pictures'])`);
+    assert.ok(!p.names().includes('glove pictures m'));
+    put(p.at('out', 'gloves', 'purefx_shirts', 'fxmanifest.lua'), '');
+    put(p.at('out', 'pictures', 'm', 'x.webp'), ''); put(p.at('wardrobe', 'fxmanifest.lua'), '');
+    await p.run(`runSteps(['pictures'])`);
+    assert.ok(p.names().includes('glove pictures m'));
+    const job = json(p.at('out', '_jobs', 'glove_pictures_m.json'));
+    assert.equal(job.gloves, true); assert.equal(job.vanilla, false); assert.equal(job.packs.length, 1); assert.match(job.packs[0], /purefx_shirts$/);
+    await p.run(`runSteps(['export'])`);
+    const index = fs.readdirSync(p.at('out'), { recursive: true }).find(f => /html[\\/]pics[\\/]index\.json$/.test(f));
+    assert.ok(json(p.at('out', index)).includes('m/purefx_shirts_m1/decl_000_a.webp'));
+  },
   async only_these_tops_fits_only_their_gender() {
     const p = await open('only', one({ fit: { only: 'm:base:4' } }));
     await p.run(`runSteps(['fit'])`);

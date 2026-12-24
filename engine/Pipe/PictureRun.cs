@@ -15,6 +15,7 @@ namespace ArmFit.Pipe
             public string Gta { get; set; }                  // GTA V folder: mannequin parts, and the game's own clothing when Vanilla
             public List<string> Packs { get; set; } = new(); // pack folders (FiveM resources or their stream folders)
             public bool Vanilla { get; set; }                // also every item of the game itself
+            public bool Gloves { get; set; }                 // the packs are shirt resources: only their glove layers (decals slot), listed in glove_pictures_<g>.json
             public int GameBuild { get; set; }               // FiveM game build (sv_enforceGameBuild) the game items are for; 0 = the installed game
             public string Poses { get; set; }                // game-captured calm poses (the "idle" pose is used)
             public string Out { get; set; }
@@ -87,6 +88,7 @@ namespace ArmFit.Pipe
             // pack items are numbered after the game's own on this build, in the order the packs are listed (= ensure order)
             if (C.Packs.Count > 0) items.AddRange(Pictures.FromFolders(C.Packs, g, Pictures.GameCounts(game, g), orderNotes));
             if (C.Vanilla) items.AddRange(Pictures.FromGame(game, g));
+            if (C.Gloves) items = items.Where(i => i.Comp == "decl").ToList();
             var only = C.Only == null ? null : new System.Text.RegularExpressions.Regex(C.Only, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             var flags = new List<Dictionary<string, string>>();
             void Flag(string key, string reason, bool skipped) => flags.Add(new() { ["key"] = key, ["reason"] = reason, ["result"] = skipped ? "no picture" : "note" });
@@ -118,7 +120,7 @@ namespace ArmFit.Pipe
                 var job = new ItemRef { Gender = it.Gender, Coll = it.Coll, Comp = it.Comp, Index = it.Index, Ydd = it.Ydd, Colours = todo };
                 prog.Start("picture");
                 Pictures.Result res;
-                try { res = taker.Take(job, shot); }
+                try { res = taker.Take(job, shot, C.Gloves ? Pictures.GloveLayer : null); }
                 catch (Exception e) { res = new Pictures.Result { Skipped = "failed: " + e.Message }; }
                 if (res.Skipped != null) { Flag(it.Key, res.Skipped, true); prog.Done("picture", todo.Count); continue; }
                 foreach (var n in res.Notes) Flag(it.Key, n, false);
@@ -139,8 +141,8 @@ namespace ArmFit.Pipe
             var jo = new JsonSerializerOptions { WriteIndented = true };
             if (C.Pick == null)
             {
-                SafeFile.WriteAllText(Path.Combine(C.Out, "pictures.json"), JsonSerializer.Serialize(manifest, jo));
-                SafeFile.WriteAllText(Path.Combine(C.Out, "picture_flags.json"), JsonSerializer.Serialize(flags, jo));
+                SafeFile.WriteAllText(Path.Combine(C.Out, C.Gloves ? $"glove_pictures_{g}.json" : "pictures.json"), JsonSerializer.Serialize(manifest, jo));
+                SafeFile.WriteAllText(Path.Combine(C.Out, C.Gloves ? $"glove_picture_flags_{g}.json" : "picture_flags.json"), JsonSerializer.Serialize(flags, jo));
             }
             prog.Stage("done");
             Console.WriteLine($"pictures: {manifest.Count} pictures, {flags.Count(f => f["result"] == "no picture")} items without a picture, {flags.Count(f => f["result"] == "note")} notes");

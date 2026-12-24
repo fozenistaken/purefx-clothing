@@ -355,6 +355,8 @@ const OUT = {
   gloves: (g = 'm') => g === 'f' ? join(S.output, 'gloves', 'f') : join(S.output, 'gloves'),
   // the shirt resource again, with arm copies without hands in its arm slot (handlesspack)
   handless: (g = 'm') => g === 'f' ? join(S.output, 'gloves', 'f', 'handless') : join(S.output, 'gloves', 'handless'),
+  // the shirt resource Export ships, once the Gloves step has made one
+  gloveRes: g => existing([OUT.handless(g), OUT.gloves(g)].map(d => join(d, g === 'f' ? 'purefx_shirts_f' : 'purefx_shirts', 'fxmanifest.lua'))).then(r => r.length ? r[0].replace(/[\\/][^\\/]+$/, '') : ''),
   gamedata: () => join(S.output, 'gamedata'),
   fit: g => join(S.output, 'fit', 'out_' + g),
   fitWork: g => join(S.output, 'fit', 'work_' + g),
@@ -933,6 +935,7 @@ async function loadFlags() {
   const ti = await call('readText', { path: join(OUT.added(), 'import_report.json') }); if (ti) add('import', LIB.importNotes(ti), null);
   const t1 = await call('readText', { path: OUT.flags() }); if (t1) add('optimise', parse(t1), OUT.pictures());
   for (const g of ['m', 'f']) { const t2 = await call('readText', { path: join(OUT.pictures(), `picture_flags_${g}.json`) }); if (t2) add('pictures', parse(t2), OUT.pictures()); }
+  for (const g of ['m', 'f']) { const t2 = await call('readText', { path: join(OUT.pictures(), `glove_picture_flags_${g}.json`) }); if (t2) add('pictures', parse(t2), OUT.pictures()); }
   for (const g of ['m', 'f']) { const t3 = await call('readText', { path: join(OUT.gloves(g), 'flags.json') }); if (t3) add('gloves', parse(t3), null); }
   for (const g of ['m', 'f']) { const t4 = await call('readText', { path: join(OUT.fit(g), 'flags.json') }); if (t4) add('shirts', parse(t4), OUT.pictures()); }
   return out;
@@ -1345,6 +1348,13 @@ const STEPS = {
       for (const [a, b] of [['pictures.json', `pictures_${g}.json`], ['picture_flags.json', `picture_flags_${g}.json`]]) {
         const t = await call('readText', { path: join(OUT.pictures(), a) }); if (t) await call('writeText', { path: join(OUT.pictures(), b), text: t });
       }
+      // the gloves are layers in the shirt resource, not pieces of a pack
+      const gloves = cfg.kinds && !cfg.kinds.includes('decl') ? '' : await OUT.gloveRes(g);
+      if (gloves) {
+        const gpath = join(OUT.jobs(), `glove_pictures_${g}.json`);
+        code = await engine('glove pictures ' + g, ['pictures', gpath].concat(S.pictures.redo ? ['--force'] : []), { path: gpath, text: JSON.stringify(Object.assign({}, cfg, { packs: [gloves], vanilla: false, gloves: true, kinds: null, only: null }), null, 2) });
+        if (code !== 0) break;
+      }
     }
     if (code === 0) await LIB.loadPictures(OUT.pictures());
     return code;
@@ -1661,7 +1671,7 @@ async function exportServer(check) {
   if (wd && await copyRes(wd, 'purefx_wardrobe')) {
     const picsTo = join(res, 'purefx_wardrobe', 'html', 'pics');
     const list = [];
-    for (const g of ['m', 'f']) { const t = await call('readText', { path: join(OUT.pictures(), `pictures_${g}.json`) }); if (!t) continue; let rows = []; try { rows = JSON.parse(t); } catch { } for (const r of rows) list.push(r.file); }
+    for (const f of ['pictures_m', 'pictures_f', 'glove_pictures_m', 'glove_pictures_f']) { const t = await call('readText', { path: join(OUT.pictures(), f + '.json') }); if (!t) continue; let rows = []; try { rows = JSON.parse(t); } catch { } for (const r of rows) list.push(r.file); }
     // the menu gets small pictures (every player downloads them); the inventory keeps the full ones
     if (list.length) {
       txt($('jobPhase'), 'Making menu pictures');
