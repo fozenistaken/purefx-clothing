@@ -29,12 +29,12 @@ namespace ArmFit.Pipe
     public sealed class Pictures
     {
         // skeleton bone tags
-        const ushort Head = 31086, Neck = 39317, Spine3 = 24818, Pelvis = 11816, LCalf = 63931, RCalf = 36864, LUpperArm = 45509, RUpperArm = 40269;
+        const ushort Head = 31086, Neck = 39317, Spine3 = 24818, Pelvis = 11816, LCalf = 63931, RCalf = 36864, LUpperArm = 45509, RUpperArm = 40269, LForeArm = 61163, RForeArm = 28252, LHand = 18905, RHand = 57005;
 
         /// <summary>How a kind of item is photographed: which mannequin parts carry it, where they are cut, the camera.
         /// HemCut: the body ends at the item's own hem. NoArms: the mannequin's arms are left out.</summary>
         public sealed record Kind(string Name, string[] Body, Func<Func<ushort, Vector3>, (float lo, float hi)> Clip,
-            double Yaw = 0, double Pitch = 8, bool ItemOnly = false, double Margin = 0.06, bool HemCut = false, bool NoArms = false, bool Bust = false, bool OneGlove = false);
+            double Yaw = 0, double Pitch = 8, bool ItemOnly = false, double Margin = 0.06, bool HemCut = false, bool NoArms = false, bool Bust = false, bool OneGlove = false, bool Layer = false);
 
         /// <summary>Freemode component file prefix -> kind. Mannequin parts: "head", "torso" (bare chest and arms),
         /// "legs" (bare legs).</summary>
@@ -62,6 +62,9 @@ namespace ArmFit.Pipe
             ["p_lwrist"] = new("watch", new[] { "torso" }, J => (-9, 9), Yaw: 60, ItemOnly: true, Margin: 0.25),
             ["p_rwrist"] = new("bracelet", new[] { "torso" }, J => (-9, 9), Yaw: -60, ItemOnly: true, Margin: 0.25),
         };
+
+        /// <summary>A glove layer of the shirt resource: worn over any arm, so its painted skin and its cuff are part of it.</summary>
+        public static readonly Kind GloveLayer = Kinds["uppr"] with { Layer = true };
 
         const float LogoArea = 0.12f, AnkleCut = -0.88f, SmallItem = 0.12f, BehindBody = 0.1f, BeforeBody = -0.03f, OneSide = 0.1f, EarDistance = 0.045f;
 
@@ -258,10 +261,16 @@ namespace ArmFit.Pipe
             Tex first = it.Colours[0].tex();
             var item = Studio.LoadYdd(d, e, first, hair: it.Comp == "hair");
             // ARMFIT_SHOT_RAW=1: the item as it is (diagnostic renders of glove layers, whose cuff is not skin to trim);
-            // ARMFIT_SHOT_RAW=left: its left arm only, untrimmed (pictures of glove layers: their painted skin is part of them)
+            // ARMFIT_SHOT_RAW=left: its left arm only, untrimmed, as glove layers are pictured
             var raw = Environment.GetEnvironmentVariable("ARMFIT_SHOT_RAW");
-            if (kind.OneGlove && raw == "left") item = item.Select(LeftSide).Where(g => g != null).ToList();
-            if (kind.OneGlove && raw != "1" && raw != "left") { item = item.Select(LeftHand).Where(g => g != null).ToList(); if (item.Count == 0) { res.Skipped = "no hand in the arm model"; return res; } }
+            bool layer = kind.Layer || raw == "left", right = false;
+            if (kind.OneGlove && layer)
+            {
+                var left = item.Select(LeftSide).Where(g => g != null).ToList();
+                right = left.Count == 0;   // a glove for the right hand only is seen from that side
+                if (!right) item = left;
+            }
+            if (kind.OneGlove && raw != "1" && !layer) { item = item.Select(LeftHand).Where(g => g != null).ToList(); if (item.Count == 0) { res.Skipped = "no hand in the arm model"; return res; } }
             // worn-with items keep their own texture (the colour loop below only swaps the item's own colour slot)
             foreach (var (wy, wt) in it.With) { var w = Studio.LoadYdd(wy, wt()); foreach (var g in w) g.UsesVariant = false; item.AddRange(w); }
             int tris = item.Sum(g => g.T.Length / 3);
@@ -314,7 +323,7 @@ namespace ArmFit.Pipe
             if (kind.OneGlove)
             {
                 // the cut: across the forearm, GLOVE_CUFF metres up from the wrist joint, the elbow side dropped
-                var hand = J(18905); var n = J(61163) - hand; n.Normalize();
+                var hand = J(right ? RHand : LHand); var n = J(right ? RForeArm : LForeArm) - hand; n.Normalize();
                 s.ItemCut = true; s.CutN = n; s.CutP = hand + n * (float)Nd.Env("ARMFIT_GLOVE_CUFF", 0.2);
             }
             s.ClipLo = lo; s.ClipHi = hi; s.Yaw = yaw ?? kind.Yaw; s.Pitch = kind.Pitch; s.FrameItemOnly = kind.ItemOnly; s.Margin = kind.Margin;
@@ -332,8 +341,9 @@ namespace ArmFit.Pipe
                 if (kind.OneGlove && yaw == null)
                 {
                     // gloves: the back of the hand and the palm side by side
-                    s.Yaw = GloveYaw; var back = Studio.Shade(Studio.Prepare(geos, s));
-                    s.Yaw = GloveYaw + 180; var palm = Studio.Shade(Studio.Prepare(geos, s));
+                    double turn = right ? -GloveYaw : GloveYaw;
+                    s.Yaw = turn; var back = Studio.Shade(Studio.Prepare(geos, s));
+                    s.Yaw = turn + 180; var palm = Studio.Shade(Studio.Prepare(geos, s));
                     s.Yaw = kind.Yaw;
                     res.Pictures.Add((letter, SideBySide(back, palm, s.Size)));
                     continue;

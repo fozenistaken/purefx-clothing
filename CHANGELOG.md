@@ -2,6 +2,13 @@
 
 The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- Item pictures also takes pictures of the gloves the Gloves step made, and Export adds them to the menu. Before, every
+  glove in the menu had no picture.
+
 ## [0.3.1] - 2026-12-23
 
 ### Fixed
