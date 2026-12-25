@@ -67,6 +67,8 @@ namespace ArmFit.Pipe
         public static readonly Kind GloveLayer = Kinds["uppr"] with { Layer = true };
 
         const float LogoArea = 0.12f, AnkleCut = -0.88f, SmallItem = 0.12f, BehindBody = 0.1f, BeforeBody = -0.03f, OneSide = 0.1f, EarDistance = 0.045f;
+        const float ChestDrop = 0.1f;
+        const double OnHead = 0.05;   // square metres of cloth above the chin; every game top without a hood has under 0.02
 
         static Kind KindFor(string comp, Kind kind, List<Geo> item)
         {
@@ -284,6 +286,9 @@ namespace ArmFit.Pipe
 
             Vector3 J(ushort tag) => sk.TagToIndex.TryGetValue(tag, out var i) ? pose.Joint[i] : Vector3.Zero;
             var (lo, hi) = kind.Clip(J);
+            // a raised hood or a built-in mask is worn on the mannequin's head, not on nothing
+            if (given == null && it.Comp is ("jbib" or "accs" or "task") && kind.Body.Contains("head") && MeshFacts.Of(item, new()).HoodUp >= OnHead) hi = 9;
+            s.ChestTop = given == null && it.Comp is ("jbib" or "accs") ? J(Neck).Z - ChestDrop : float.MinValue;
             s.Hem = null; s.KeepArmsBelow = false; s.ArmsLo = -9; s.SideCut = 0;
             if (it.Comp == "lowr" && given == null) CloseWaist(item, geos, s, J);
             if (kind.Bust)

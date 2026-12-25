@@ -144,6 +144,8 @@ namespace ArmFit.Pipe
         public float ArmsLo = -9;                     // ... but the arms end here (just under the item: the picture stays close on it)
         public float SideCut, SideCx;                 // bust forms: body further than SideCut from x = SideCx is cut (clean shoulders)
         public float PokeHide = 0.03f;                // body seen less than this in front of the item is a poke: the item shows
+        public float ChestTop = float.MinValue;       // closed-in patches of the body's trunk under this height, up to ChestPoke in front of the item, are pokes too
+        public const float ChestPoke = 0.12f;
         public float[] Hem;                           // per direction round the body (HemBins bins): body below this height is cut
         public float HemCx, HemCy;                    // ... measured round this vertical axis
         public const int HemBins = 24;
@@ -419,8 +421,39 @@ namespace ArmFit.Pipe
             Raster(true, zi, tii, bi1, bi2);
             for (int i = 0; i < W * H; i++)
                 if (tri[i] >= 0 && geos[tg[tri[i]]].Body && tii[i] >= 0 && zi[i] - zb[i] < s.PokeHide)
-                { zb[i] = zi[i]; tri[i] = tii[i]; bb1[i] = bi1[i]; bb2[i] = bi2[i]; }
+                    TakeItem(i);
+            if (s.ChestTop > float.MinValue) HideChestPokes();
             zi = bi1 = bi2 = null; tii = null;
+
+            void TakeItem(int i) { zb[i] = zi[i]; tri[i] = tii[i]; bb1[i] = bi1[i]; bb2[i] = bi2[i]; }
+
+            // a top narrower than the mannequin leaves its chest standing out beside the sleeves. Nearly all of
+            // such a patch has cloth right behind it; skin seen through an opening has the top's back behind it, and arms and
+            // the neck do not count
+            void HideChestPokes()
+            {
+                bool Body(int i) => tri[i] >= 0 && geos[tg[tri[i]]].Body;
+                bool Trunk(int i)
+                {
+                    int t = tri[i]; var g = geos[tg[t]];
+                    if (g.ArmTri != null && g.ArmTri[t - tbase[tg[t]]]) return false;
+                    return (1 - bb1[i] - bb2[i]) * wz[tv[t * 3]] + bb1[i] * wz[tv[t * 3 + 1]] + bb2[i] * wz[tv[t * 3 + 2]] < s.ChestTop;
+                }
+                var seen = new bool[W * H]; var patch = new List<int>();
+                for (int start = 0; start < W * H; start++)
+                {
+                    if (seen[start] || !Body(start)) continue;
+                    patch.Clear(); patch.Add(start); seen[start] = true; int close = 0;
+                    for (int n = 0; n < patch.Count; n++)
+                    {
+                        int i = patch[n], x = i % W;
+                        if (tii[i] >= 0 && zi[i] - zb[i] < Shot.ChestPoke && Trunk(i)) close++;
+                        if (x > 0) Visit(i - 1); if (x < W - 1) Visit(i + 1); if (i >= W) Visit(i - W); if (i < W * (H - 1)) Visit(i + W);
+                    }
+                    if (close >= patch.Count * 0.75) foreach (int i in patch) if (tii[i] >= 0) TakeItem(i);
+                }
+                void Visit(int i) { if (!seen[i] && Body(i)) { seen[i] = true; patch.Add(i); } }
+            }
 
             void Raster(bool itemsOnly, float[] zb, int[] tri, float[] bb1, float[] bb2)
             {

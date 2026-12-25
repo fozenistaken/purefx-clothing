@@ -10,6 +10,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   glove in the menu had no picture.
 - Hair pictures show the hair. Most of the game's hairs, and some masks with hair or fur, had solid slabs over the head
   and face, because a coarse shell around the hair was drawn as if it were hair. The 3D view had the same fault.
+- Pictures of tops with the hood up, or with a mask built in, show the mannequin's head instead of an empty hood.
+- Pictures of tops narrower than the mannequin no longer show light patches of its chest beside the sleeves.
 
 ## [0.3.1] - 2026-12-23
 
