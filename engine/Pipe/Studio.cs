@@ -168,6 +168,7 @@ namespace ArmFit.Pipe
             "ped_hair_cutout_alpha.sps", "ped_hair_spiked.sps", "ped_hair_spiked_enveff.sps", "ped_hair_spiked_mask.sps",
             "ped_hair_spiked_noalpha.sps", "ped_hair_cutout_alpha_cloth.sps", "ped_hair_cutout_alpha_expensive.sps", "ped_hair_spiked_expensive.sps",
         }.Select(JenkHash.GenHash).ToHashSet();
+        static readonly uint HairSpiked = JenkHash.GenHash("ped_hair_spiked.sps");
         static readonly HashSet<uint> DecalShaders = new[] { "ped_decal.sps", "ped_decal_decoration.sps", "ped_decal_nodiff.sps", "ped_decal_expensive.sps" }.Select(JenkHash.GenHash).ToHashSet();
 
         /// <summary>A ydd file (bytes as stored on disk, RSC7 header included) as draw calls. variant = the colour's texture
@@ -206,6 +207,7 @@ namespace ArmFit.Pipe
                 {
                     var vd = g?.VertexData; var ib = g?.IndexBuffer?.Indices;
                     if (vd?.Info == null || ib == null || vd.VertexCount == 0) continue;
+                    if (!body && HairShell(g.Shader)) continue;
                     var geo = Read(vd, ib, g.BoneIds);
                     if (geo == null) continue;
                     geo.Body = body; geo.HairSlot = hair;
@@ -241,6 +243,17 @@ namespace ArmFit.Pipe
                 foreach (var (geo, tex) in colourOf) if (masks.Contains(tex)) geo.Palette = true;
             }
             return list;
+        }
+
+        /// <summary>The coarse shell around a hair (200 to 800 triangles, orderNumber 1). It is unwrapped on its own, not
+        /// onto the strands of the colour texture, so drawn like the hair it shows as slabs over the head and face.</summary>
+        static bool HairShell(ShaderFX shader)
+        {
+            var ps = shader?.ParametersList;
+            if (ps?.Parameters == null || shader.FileName.Hash != HairSpiked) return false;
+            for (int i = 0; i < ps.Parameters.Length; i++)
+                if ((uint)ps.Hashes[i] == (uint)ShaderParamNames.orderNumber && ps.Parameters[i].Data is Vector4 order) return order.X > 0;
+            return false;
         }
 
         static Geo Read(VertexData vd, ushort[] ib, ushort[] boneIds)
