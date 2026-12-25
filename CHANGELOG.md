@@ -8,6 +8,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Item pictures also takes pictures of the gloves the Gloves step made, and Export adds them to the menu. Before, every
   glove in the menu had no picture.
+- Hair pictures show the hair. Most of the game's hairs, and some masks with hair or fur, had solid slabs over the head
+  and face, because a coarse shell around the hair was drawn as if it were hair. The 3D view had the same fault.
 
 ## [0.3.1] - 2026-12-23
 
