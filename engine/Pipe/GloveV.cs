@@ -13,9 +13,11 @@ namespace ArmFit.Pipe
     {
         /// <summary>The arm-15 triangles of the neck and the chest V: the button-up template's open V (skin a viewer sees
         /// past the template from the front or from 20 / 35 degrees above) plus the neck and the template's collar skin
-        /// (NeckArm.Run), down to the bottom of the V.</summary>
-        public static int[] VTriangles(MeshBin arm15, MeshBin template)
+        /// (NeckArm.Run), down to the bottom of the V. deep: an open jacket instead of a V, so down to the belly, wider, and
+        /// two triangles further on every side.</summary>
+        public static int[] VTriangles(MeshBin arm15, MeshBin template, bool deep = false)
         {
+            double down = deep ? 0.75 : 0.36, wide = deep ? 0.17 : 0.08;
             var P = Nd.Pts(arm15.P); double zt = P.Max(p => p.Z); double ay = P.Where(p => p.Z > zt - 0.05).Average(p => p.Y);
             var TP = Nd.Pts(template.P);
             bool TplHit(V3 o, V3 d)
@@ -34,15 +36,21 @@ namespace ArmFit.Pipe
             {
                 V3 a = P[arm15.T[t * 3]], b = P[arm15.T[t * 3 + 1]], c = P[arm15.T[t * 3 + 2]]; var ce = (a + b + c) * (1 / 3.0);
                 low[t] = double.PositiveInfinity;
-                if (ce.Z > zt - 0.04 || ce.Z < zt - 0.36 || Math.Abs(ce.X) > 0.08 || ce.Y >= ay) return;
+                if (ce.Z > zt - 0.04 || ce.Z < zt - down || Math.Abs(ce.X) > wide || ce.Y >= ay) return;
                 foreach (var o in new[] { ce, (ce + a) * 0.5, (ce + b) * 0.5, (ce + c) * 0.5, a + (ce - a) * 0.1, b + (ce - b) * 0.1, c + (ce - c) * 0.1 })
                 {
-                    if (o.Z > zt - 0.07 || Math.Abs(o.X) > 0.06) continue;
+                    if (o.Z > zt - 0.07 || Math.Abs(o.X) > wide - 0.02) continue;
                     foreach (var pitch in new[] { 0.0, 0.35, 0.6 })
                         if (!TplHit(o, new V3(0, -Math.Cos(pitch), Math.Sin(pitch)))) { seen[t] = true; low[t] = Math.Min(low[t], o.Z); break; }
                 }
             });
             double vBottom = Enumerable.Range(0, arm15.TC).Where(t => seen[t]).Select(t => low[t]).DefaultIfEmpty(zt - 0.2).Min();
+            var weld = new Welded(P, arm15.T).Inv;
+            for (int ring = 0; deep && ring < 2; ring++)
+            {
+                var near = Enumerable.Range(0, arm15.T.Length).Where(i => seen[i / 3]).Select(i => weld[arm15.T[i]]).ToHashSet();
+                for (int t = 0; t < arm15.TC; t++) seen[t] |= P[arm15.T[t * 3]].Y < ay && Enumerable.Range(0, 3).Any(k => near.Contains(weld[arm15.T[t * 3 + k]]));
+            }
             var empty = arm15.WithTris(Array.Empty<int>());
             var withV = NeckArm.Run(arm15, empty, template, extra: seen);
             var tris = new List<int>();
