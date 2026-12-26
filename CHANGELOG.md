@@ -12,6 +12,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and face, because a coarse shell around the hair was drawn as if it were hair. The 3D view had the same fault.
 - Pictures of tops with the hood up, or with a mask built in, show the mannequin's head instead of an empty hood.
 - Pictures of tops narrower than the mannequin no longer show light patches of its chest beside the sleeves.
+- With no undershirt picked, an open men's top shows the whole body in its opening. Before, it wore the arms made for a
+  T-shirt, with the upper arms torn off and nothing where the chest should be. Open jackets show the belly too.
+- The collar of a men's button-up is smooth at the back. It was pressed into the neck and came out crumpled.
+- Under vests and other men's tops without sleeves, the shirt's sleeves reach into the armhole whole. They had a torn edge
+  at the armpit, and the shirt showed over the vest's back.
+- All of a men's project's shirts and arms are made again on the next Fit. Numbers stay the same.
 
 ## [0.3.1] - 2026-12-23
 

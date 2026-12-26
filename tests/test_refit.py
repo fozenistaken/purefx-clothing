@@ -1,7 +1,9 @@
 import ctypes
 import hashlib
+import math
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -20,6 +22,11 @@ PED = {"m": "mp_m_freemode_01", "f": "mp_f_freemode_01"}
 
 def digest(path):
     return hashlib.md5(path.read_bytes()).hexdigest()
+
+
+def points(mesh):
+    b = mesh.read_bytes()
+    return list(struct.iter_unpack("<3f", b[8:8 + 12 * struct.unpack_from("<I", b)[0]]))
 
 
 def files(folder, pattern="*"):
@@ -207,8 +214,20 @@ class Men(Fitted, unittest.TestCase):
         self.assertGreater(len(self.keys), shirts)
         plan = self.planned["torso"]
         self.assertEqual(plan["score"], 9 * shirts)
-        self.assertEqual(plan["thinarm"], 2 * shirts + 5 * (len(self.keys) - shirts))
-        self.assertEqual(plan["arm"], 8 * (len(self.keys) - shirts))
+        self.assertEqual(plan["thinarm"], 2 * shirts + 5 * len(self.keys))
+        self.assertEqual(plan["arm"], 8 * len(self.keys))
+
+    def test_without_a_shirt_a_top_wears_its_own_arm(self):
+        top = self.with_shirt()
+        row = self.match()["tops"][top.split(":", 1)[1].replace("base", "").lower()]
+        self.assertIn("ta", row)
+        self.assertNotEqual(row["a"], row["ta"])
+
+    def test_a_button_up_keeps_the_games_collar(self):
+        template = self.work / "assets" / "jbib_012_s2.bin"
+        collar = [int(x) for x in template.with_suffix(".collar").read_text().split()]
+        game, fitted = points(template), points(self.work / "fit" / "b" / "trim" / f"{name(self.with_shirt())}.bin")
+        self.assertLess(max(math.dist(game[i], fitted[i]) for i in collar), 0.001)
 
     def test_tucking_a_shirt_in_makes_it_again(self):
         top = self.with_shirt()

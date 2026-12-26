@@ -12,6 +12,8 @@ namespace ArmFit.Pipe
             if (template.VC != shirt.VC) throw new Exception($"template has {template.VC} vertices, shirt {shirt.VC}");
             int unCrumpled = 0; double unMax = 0;
             if (Nd.EnvI("CUT_UNCRUMPLE", 1) > 0) (shirt, unCrumpled, unMax) = Uncrumple(template, shirt, Nd.Env("CUT_UNCRUMPLE_Z0", 0.25), Nd.Env("CUT_UNCRUMPLE_Z1", 0.35), Nd.EnvI("CUT_UNCRUMPLE_ITER", 150));
+            if (openNeck != null) shirt = CollarKeep.TuckIn(template, collarIds, shirt, top);
+            bool vest = !cutSleeve && skin == null;   // men's tops without sleeves: the shirt's own sleeves stay whole
             int vc = shirt.VC, tc = shirt.TC; var ST = shirt.T;
             if (strict.Length != 2 * tc || loose.Length != 2 * tc) throw new Exception("seen map has a different triangle count");
             var SP = Nd.Pts(shirt.P).Select(p => new V3((float)p.X, (float)p.Y, (float)p.Z)).ToArray();
@@ -22,7 +24,7 @@ namespace ArmFit.Pipe
             // welded vertices (seam copies share a place)
             var wl = new Welded(SP, ST); var inv = wl.Inv; int NW = wl.NW;
             // covered shirt on the back and sides (below the collar) that shows in front of the top's cloth = deep poke
-            var covT = new bool[tc]; KdTree tt = null;
+            var covT = new bool[tc]; KdTree tt = null; CollarKeep.Plan collar = null;
             if (top != null)
             {
                 var TP = Nd.Pts(top.P); var pts = new List<V3>(TP);
@@ -51,6 +53,11 @@ namespace ArmFit.Pipe
                     for (int v = 0; v < vc; v++) if (back[v] && ct.Nearest(SP[v]).d <= keep) back[v] = false;
                 }
                 for (int t = 0; t < tc; t++) { int a = ST[t * 3], b = ST[t * 3 + 1], c = ST[t * 3 + 2]; covT[t] = cv[a] && back[a] && cv[b] && back[b] && cv[c] && back[c]; }
+                if (openNeck != null)
+                {
+                    collar = CollarKeep.Points(template, collarIds, SP, VN, ST, inv, NW, top, openNeck);
+                    for (int t = 0; t < tc; t++) if (collar.Lie[t]) { covT[t] = false; seen[t] |= loose[2 * t] >= 2 || loose[2 * t + 1] >= 2 || strict[2 * t + 1] >= 2; }
+                }
                 for (int t = 0; t < tc; t++) if (covT[t]) seen[t] = false;
             }
             // the part of the shirt hanging below the top's own hem stays. The seen maps call it hidden where it dips into the
@@ -182,6 +189,26 @@ namespace ArmFit.Pipe
                 var beside = Count(vCut); var c = Count(keepT);
                 for (int t = 0; t < tc; t++) if (keepT[t] && beside[t] > 0 && c[t] <= 1) { keepT[t] = false; vCut[t] = true; }
             }
+            if (openNeck != null) { var cap = CollarKeep.Cap(template, collarIds); for (int t = 0; t < tc; t++) if (cap[t]) keepT[t] = false; }
+            if (collar != null)
+            {
+                for (int t = 0; t < tc; t++) keepT[t] = collar.Whole[t] || keepT[t] && !collar.Gone[t];
+                if (cutSleeve) CollarKeep.OffTop(SP, ST, keepT, collar, top, openNeck);
+            }
+            double Arm(int t) => (swn[inv[ST[t * 3]]] + swn[inv[ST[t * 3 + 1]]] + swn[inv[ST[t * 3 + 2]]]) / 3;
+            V3 Mid(int t) => (SP[ST[t * 3]] + SP[ST[t * 3 + 1]] + SP[ST[t * 3 + 2]]) * (1 / 3.0);
+            if (vest)
+            {
+                for (int t = 0; t < tc; t++) if (Arm(t) > 0.5) keepT[t] = true;
+                // and the shirt's side within 14 cm of the armhole, or a raised arm shows the cut edge inside it (18 cm comes through the back)
+                var armhole = Enumerable.Range(0, tc).Where(t => Arm(t) is > 0.35 and < 0.65).Select(Mid).ToArray();
+                foreach (int s in new[] { -1, 1 })
+                {
+                    var hole = armhole.Where(v => v.X * s > 0).ToArray(); if (hole.Length == 0) continue;
+                    double high = hole.Max(v => v.Z);
+                    for (int t = 0; t < tc; t++) { var c = Mid(t); if (!keepT[t] && c.X * s > 0 && c.Z <= high && hole.Any(v => (v - c).Len < 0.14)) keepT[t] = true; }
+                }
+            }
             // islands (components over the kept triangles' first two edges, as numpy)
             var parent = Enumerable.Range(0, NW).ToArray();
             int Find(int x) { while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; }
@@ -194,17 +221,31 @@ namespace ArmFit.Pipe
             var cnt = new Dictionary<int, int>(); for (int t = 0; t < tc; t++) if (keepT[t]) { int r = Find(inv[ST[t * 3]]); cnt[r] = cnt.GetValueOrDefault(r) + 1; }
             int island = Nd.EnvI("CUT_ISLAND", 40);
             for (int t = 0; t < tc; t++) if (keepT[t] && cnt[Find(inv[ST[t * 3]])] < island) keepT[t] = false;
+            if (vest)
+            {
+                // a shirt that hangs out below the top on less than half of the way round is only scraps
+                if (h2 != null)
+                {
+                    var below = Enumerable.Range(0, tc).Where(t => keepT[t] && Arm(t) <= 0.3 && Mid(t).Z < h2[Bin(Mid(t))] - 0.005).Select(t => Bin(Mid(t))).Distinct().ToList();
+                    if (below.Count < 18 && !below.Any(x => x <= 1 || x >= 34))
+                        for (int t = 0; t < tc; t++) if (keepT[t] && Arm(t) <= 0.3 && Mid(t).Z < h2[Bin(Mid(t))] + 0.02) keepT[t] = false;
+                }
+                // a separate piece of the template (a shoulder strap) goes when a tenth of it is cut away
+                var part = CollarKeep.Parts(ST, inv, NW, Enumerable.Range(0, tc));
+                foreach (var piece in Enumerable.Range(0, tc).GroupBy(t => part[inv[ST[t * 3]]]))
+                    if (piece.Count() < 1500 && piece.Count(t => keepT[t]) < piece.Count() * 0.9) foreach (int t in piece) keepT[t] = false;
+            }
             if (skin != null) Tidy(ST, SP, inv, keepT, sleeve, top);
             var tris = new List<int>(); for (int t = 0; t < tc; t++) if (keepT[t]) tris.AddRange(new[] { ST[t * 3], ST[t * 3 + 1], ST[t * 3 + 2] });
             int nSleeve = sleeve.Count(x => x), nHidden = Enumerable.Range(0, tc).Count(t => !near[t] && !sleeve[t]), nPoke = Enumerable.Range(0, tc).Count(t => pk[t] && near[t] && !sleeve[t]);
             var outMesh = shirt.WithTris(tris.ToArray()); outMesh.P = (double[])outMesh.P.Clone();   // own copy: its cut edges move
-            int lifted = !cutSleeve && arms != null ? LiftSleeves(outMesh, swn, inv, arms, Nd.Env("CUT_SLEEVE_GAP", 0.008)) : 0;
-            int moved = SmoothCutEdges(outMesh, inv, NW, ST, keepT, Nd.EnvI("CUT_EDGE_SMOOTH", 30));
+            int lifted = !cutSleeve && arms != null ? LiftSleeves(outMesh, swn, inv, arms, Nd.Env("CUT_SLEEVE_GAP", vest ? 0 : 0.008)) : 0;
+            int moved = SmoothCutEdges(outMesh, inv, NW, ST, keepT, Nd.EnvI("CUT_EDGE_SMOOTH", 30), collar?.Whole);
             int overTr = h2 != null && lowr != null && Nd.EnvI("CUT_TROUSERS", overTrousers ? 1 : 0) > 0 ?   // off: the push made the hem fold over and showed the shirt's inside (renders of hipster:2); without it the hem was clean
                  OverTrousers(outMesh, inv, NW, lowr, p => h2[Bin(p)], Nd.Env("CUT_TROUSERS_ABOVE", 0.15), Nd.Env("CUT_TROUSERS_GAP", 0.006)) : 0;
             var (cl, cmax, cneed, ccap) = collarSkin != null ? LiftOffSkin(outMesh, inv, NW, collarSkin, tt, Nd.Env("CUT_SKIN_GAP", 0.003), Nd.Env("CUT_TOP_CLEAR", 0.0015)) : (0, 0.0, 0, 0);
             var unpulled = skin == null ? null : (double[])outMesh.P.Clone();
-            var (pu, pmax) = Nd.Env("CUT_UNDER_TOP", 1) > 0 ? PullUnderTop(outMesh, inv, NW, tt, Nd.Env("CUT_UNDER_CLEAR", 0.002), Nd.Env("CUT_UNDER_REACH", 0.06), Nd.Env("CUT_UNDER_ZMAX", 0.30), Nd.Env("CUT_UNDER_SIDE", 0.04), lowr, Nd.Env("CUT_TROUSERS_GAP", 0.006)) : (0, 0.0);
+            var (pu, pmax) = Nd.Env("CUT_UNDER_TOP", 1) > 0 ? PullUnderTop(outMesh, inv, NW, tt, Nd.Env("CUT_UNDER_CLEAR", 0.002), Nd.Env("CUT_UNDER_REACH", 0.06), Nd.Env("CUT_UNDER_ZMAX", 0.30), Nd.Env("CUT_UNDER_SIDE", 0.04), lowr, Nd.Env("CUT_TROUSERS_GAP", 0.006), vest ? swn : null) : (0, 0.0);
             if (skin != null) { OutOfBody(outMesh, unpulled, skin, 0.004); Buttons(outMesh, template, inv, NW); }
             info = $"triangles {tris.Count / 3} of {tc} kept (sleeve {nSleeve}, hidden {nHidden}, poking {nPoke}), seen {seen.Count(x => x)}, cut edge vertices smoothed {moved}, sleeve vertices lifted off the arm {lifted}"
                 + $", below the top's hem kept {nHem}, moved over the trousers {overTr}" + (collarSkin != null ? $", vertices lifted off the collar skin {cl} (max {1000 * cmax:F1} mm; {cneed} under the skin, {ccap} stopped short by the top)" : "")
@@ -494,7 +535,7 @@ namespace ArmFit.Pipe
         /// opening) nothing moves. The direction is horizontal and the same for every copy of a vertex (per-vertex normals
         /// flip where the shirt's inside and outside faces share a place, and a move along them makes
         /// spikes). The pull fades over two rings of neighbours.</summary>
-        static (int moved, double max) PullUnderTop(MeshBin m, int[] inv, int NW, KdTree top, double clear, double reach, double zmax, double side, MeshBin lowr = null, double trouserGap = 0.01)
+        static (int moved, double max) PullUnderTop(MeshBin m, int[] inv, int NW, KdTree top, double clear, double reach, double zmax, double side, MeshBin lowr = null, double trouserGap = 0.01, double[] sleeve = null)
         {
             if (top == null || m.T.Length == 0) return (0, 0);
             var SP = Nd.Pts(m.P); int tc = m.T.Length / 3;
@@ -592,6 +633,7 @@ namespace ArmFit.Pipe
             // neighbours a little: the smoothing carried 4-9 cm pulls into the chest and the opening (battle:13)
             double follow = Nd.Env("CUT_UNDER_FOLLOW", 0.015);
             for (int w = 0; w < NW; w++) if (!double.IsFinite(lim[w]) && pull[w] > follow) pull[w] = follow;
+            if (sleeve != null) for (int w = 0; w < NW; w++) pull[w] *= 1 - Math.Clamp((sleeve[w] - 0.2) / 0.4, 0, 1);
             int moved = 0; double max = 0;
             for (int v = 0; v < m.VC; v++)
             {
@@ -696,7 +738,7 @@ namespace ArmFit.Pipe
         /// Vertices on a cut edge (an edge with a triangle on both sides before the cut and on one side after it) slide along
         /// the edge line: Taubin smoothing of the edge as a curve, so it does not shrink. The shirt's own borders (neck, hem, sleeve ends) stay where they are; so do
         /// vertices where a cut edge meets them or branches. No vertex is added (the export's vertex map stays valid).</summary>
-        static int SmoothCutEdges(MeshBin m, int[] inv, int NW, int[] fullT, bool[] keepT, int rounds)
+        static int SmoothCutEdges(MeshBin m, int[] inv, int NW, int[] fullT, bool[] keepT, int rounds, bool[] whole)
         {
             if (rounds <= 0) return 0;
             int tc = keepT.Length;
@@ -714,6 +756,7 @@ namespace ArmFit.Pipe
                 if (full[k] >= 2) { if (!nb.ContainsKey(k.Item1)) nb[k.Item1] = new(); if (!nb.ContainsKey(k.Item2)) nb[k.Item2] = new(); nb[k.Item1].Add(k.Item2); nb[k.Item2].Add(k.Item1); }
                 else { border.Add(k.Item1); border.Add(k.Item2); }   // the shirt's own border
             }
+            for (int t = 0; whole != null && t < tc; t++) if (whole[t]) for (int k = 0; k < 3; k++) border.Add(inv[fullT[t * 3 + k]]);
             var free = nb.Where(kv => kv.Value.Count == 2 && !border.Contains(kv.Key)).Select(kv => kv.Key).ToList();
             if (free.Count == 0) return 0;
             // welded position per vertex group

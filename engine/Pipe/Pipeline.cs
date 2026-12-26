@@ -152,7 +152,7 @@ namespace ArmFit.Pipe
             SafeFile.WriteAllText(Path.Combine(C.Out, "sleeves.json"), JsonSerializer.Serialize(sleeves));
             LongSleeves = sleeves.Where(kv => kv.Value > 300).Select(kv => kv.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (C.ArmsOnly) keys = new();
-            Prog.Stage("fit"); keys = Fit(keys); if (C.ArmCheck == "all") Prog.Unplan(keys.Count, ArmKinds); Log($"fit done ({sw.Elapsed:mm\\:ss})");
+            Prog.Stage("fit"); keys = Fit(keys); if (C.ArmCheck == "all" && Body.Women) Prog.Unplan(keys.Count, ArmKinds); Log($"fit done ({sw.Elapsed:mm\\:ss})");
             if (!Body.Women) { VTorsos(keys); Log("button-up V torsos done"); }
             Prog.Stage("torso"); var picks = Torso(keys); Log($"torso done ({sw.Elapsed:mm\\:ss})");
             Prog.Stage("arms"); var arms = Arms(allTops, picks); Prog.Finish("thinarm", "body", "armgen", "armrough", "arm"); Log($"arm check done ({sw.Elapsed:mm\\:ss})");
@@ -701,7 +701,7 @@ namespace ArmFit.Pipe
             }
         }
 
-        /// <summary>Units per top of the arm check; tops with a shirt do not need it.</summary>
+        /// <summary>Units per top of the arm check; women's tops with a shirt do not need it.</summary>
         static (string kind, int per)[] ArmKinds => Body.Women ? new[] { ("thinarm", 2), ("arm", 5), ("armrough", 21) } : new[] { ("thinarm", 5), ("arm", 8) };
 
         /// <summary>Runs `work` for each key; a key whose work throws is flagged and dropped.</summary>
@@ -847,7 +847,12 @@ namespace ArmFit.Pipe
                     var inp = In(st, k); inp.SeenCalm = ShirtCut.LoadSeen(Seen(st, "seen1_calm", k)); inp.SeenAll = ShirtCut.LoadSeen(Seen(st, "seen1_all", k));
                     var o = ShirtLayer.Run(inp, out var info); Log($"{k} {st} layer 2: {info}");
                     var top = MeshBin.Load(TopBin(k));
-                    Save(f, ShirtNote(k), needed, to => ShirtTrim.Run(top, WeightXfer.Run(top, o), tpl[st], head, neckClearance: !OpenNeck(st), tuck: Tucked(k), waist: Body.Women ? lowr.P.Where((_, i) => i % 3 == 2).Max() : null).Save(to)); Prog.Done("layer2");
+                    Save(f, ShirtNote(k), needed, to =>
+                    {
+                        var made = ShirtTrim.Run(top, WeightXfer.Run(top, o), tpl[st], head, neckClearance: !OpenNeck(st), tuck: Tucked(k), waist: Body.Women ? lowr.P.Where((_, i) => i % 3 == 2).Max() : null);
+                        if (!Body.Women && (st == "b" || IsVest(top))) made = CollarKeep.Run(tpl[st], st == "b" ? cids[st] : null, top, arm15, made, IsVest(top));
+                        made.Save(to);
+                    }); Prog.Done("layer2");
                 });
             foreach (var st in Styles)
             {
@@ -1049,9 +1054,23 @@ namespace ArmFit.Pipe
         static int MaxDrawables => Math.Clamp(C.MaxPerCollection, 2, 255);
 
         // ------------------------------------------------------------------ arms without a shirt
+        /// <summary>A cropped top: all around the back its hem is above the trousers, so the body needs a back too.</summary>
+        static bool BareBack(MeshBin top, double waist)
+        {
+            var P = Nd.Pts(top.P); var hem = Enumerable.Repeat(double.PositiveInfinity, 18).ToArray();
+            for (int i = 0; i < top.T.Length; i += 3)
+            {
+                V3 a = P[top.T[i]], b = P[top.T[i + 1]], c = P[top.T[i + 2]];
+                foreach (var p in new[] { a, b, c, (a + b) * 0.5, (b + c) * 0.5, (a + c) * 0.5 })
+                    if (p.Y > 0 && Math.Abs(p.X) < 0.24) { int side = Math.Min(17, (int)(Math.Atan2(p.Y, p.X) / Math.PI * 18)); hem[side] = Math.Min(hem[side], p.Z); }
+            }
+            return hem.All(z => z > waist - 0.005);
+        }
+
         /// <summary>The top's own arm (worn when no shirt is on) for the tops listed in armCheck: tops with no arm at all
         /// (the game kept the previous top's arm: a jersey showed a hand with no forearm), tight tops (the arm came through a
-        /// slim sleeve) and flagged tops. Candidates: the current arm, the arms-only torso made thin inside the
+        /// slim sleeve) and flagged tops; with "all", every men's top (the torso made for a T-shirt leaves the upper arms and
+        /// the chest out, which shows when the shirt is off) and women's tops without a shirt. Candidates: the current arm, the arms-only torso made thin inside the
         /// sleeves (thin), that plus the neck and chest skin seen through the top's own V (thinv), hands + wrist, Rockstar 8 and arms only. Scored like the shirt torsos; a new
         /// arm replaces a current one only when clearly better. Returns key -> (candidate, mesh file or null).</summary>
         static Dictionary<string, (string c, string f)> Arms(List<string> keys, Dictionary<string, Dictionary<string, string>> picks)
@@ -1066,7 +1085,7 @@ namespace ArmFit.Pipe
             if (every)
             {
                 if (File.Exists(knownFile)) known = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(knownFile));
-                foreach (var k in keys.Where(k => !picks.ContainsKey(k)))
+                foreach (var k in keys.Where(k => !Body.Women || !picks.ContainsKey(k)))
                 {
                     mesh[k] = $"{Convert.ToHexString(System.Security.Cryptography.MD5.HashData(File.ReadAllBytes(TopBin(k))))}|{string.Join(",", PackArms())}{(Body.Women ? "|body1" : "")}|thin{ThinArm.Version}|hands3:{C.HandsOnlyWithin}:{C.ArmVChest}{(Repaired(k) ? "|repaired" : "")}";
                     if (!(Force && (Only == null || Only.Contains(k))) && known.TryGetValue(mesh[k], out var c) && (ArmFile(k, c) is not string f || File.Exists(f))) res[k] = (c, ArmFile(k, c));
@@ -1102,7 +1121,7 @@ namespace ArmFit.Pipe
                 bool hasV = !ChestSeen.TryGetValue(k, out var chest) || chest >= C.ArmVChest; string kind = hasV ? " with the V" : "";
                 bool needV = NeedThin(thinv, top, A("torso_hfu.bin")), needWv = !Body.Women && NeedThin(thinwv, top, A("torso_w4.bin"));
                 bool needW = !Body.Women && (needWv || Need(thinw, top, A("torso_w4.bin")) || !Noted(thinw, ThinArm.Version + kind));
-                var v = needV || needWv ? GloveV.VTriangles(arm15, MeshBin.Load(top)) : null;
+                var v = needV || needWv ? GloveV.VTriangles(arm15, MeshBin.Load(top), deep: !Body.Women) : null;
                 if (needV) Thin(thinv, WithV(hfu, v), top, $"{k} arm thin + V"); else Prog.Skip("thinarm");
                 // hands + wrist fitted to the top, with and without the neck and chest: a hood's opening needs the neck, a
                 // crew neck's collar lets it through. A top with a V (or not measured: tight tops) gets only the one with the chest:
@@ -1238,13 +1257,14 @@ namespace ArmFit.Pipe
                     foreach (var c in custom.Keys) yield return c;
                 }
             }
-            var showing = new Dictionary<string, string>();
+            var showing = new Dictionary<string, string>(); double waist = MeshBin.Load(A("lowr.bin")).P.Where((_, i) => i % 3 == 2).Max();
             foreach (var k in ks)
             {
                 if (!cost.TryGetValue(k, out var scored)) { Flag(k, "arms", "no arm scores: it gets no arm of its own", skipped: false); continue; }
                 bool auto = !Body.Women && C.CustomArms == null;
                 var c = auto ? scored.Where(x => !custom.ContainsKey(x.Key)).ToDictionary(x => x.Key, x => x.Value) : scored;
                 if (c.Count == 0) continue;
+                if (!Body.Women && c.ContainsKey("thinf") && BareBack(MeshBin.Load(TopBin(k)), waist)) c = c.Where(x => x.Key is "cur" or "thinf").ToDictionary(x => x.Key, x => x.Value);
                 var pk = pokes[k]; double pmin = c.Keys.Min(x => pk[x]);
                 // the least cost; a less poking one instead only when it does not leave far more body missing (Rockstar 8
                 // won that way on a short-sleeved jersey and the upper arm was gone)
