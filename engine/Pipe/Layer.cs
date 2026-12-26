@@ -9,7 +9,7 @@ namespace ArmFit.Pipe
     public static class ShirtLayer
     {
         /// <summary>Changes whenever fitted shirts come out different (layer, weights, trim or cut), so older ones are made again.</summary>
-        public const string Version = "1";
+        public const string Version = "2";
 
         public sealed class Inputs
         {
