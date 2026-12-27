@@ -2,6 +2,15 @@
 
 The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- The stores no longer sell the game's checkered placeholder colours. 98 pieces of the game's own clothing mix them in, some
+  in 15 of 16 colours; the real colours stay, a piece starts on its first real one, and a piece with nothing else is left
+  out. An admin can still show one. To get pictures without the checks, delete `pictures\m\base` and `pictures\f\base`
+  and run Item pictures again.
+
 ## [0.3.2] - 2026-12-27
 
 ### Fixed

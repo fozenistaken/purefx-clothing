@@ -175,6 +175,10 @@ function step(d) {
   change(() => { S.peek = null; setLook(S.cat, valOf(p)); });
   if (stage) stage.focus(S.cat, true);
 }
+function colourOf(p) {
+  const t = S.colour[p.id] || 0, skip = p.skip || [], n = p.tc || p.hex.length;
+  return n ? `${t + 1 - skip.filter(x => x < t).length} / ${Math.max(1, n - skip.length)}` : '1 / 1';
+}
 function tint(p, d, at) {
   const n = p.tc || p.hex.length || 1, skip = p.skip || [];
   let t = at ?? (S.colour[p.id] || 0);
@@ -367,7 +371,7 @@ function detail() {
   root.append(top, opt, b);
   const row = (label, ...e) => { const l = txt(el('b'), label), d = el('div'); d.append(...e); opt.append(l, d); return [l, d]; };
   row(T('model'), stepper(() => { const l = list(S.cat), p = cur(); return `${p ? l.indexOf(p) + 1 : 0} / ${l.length}`; }, () => step(-1), () => step(1)));
-  const dots = el('div', 'dots'), to = glider(dots), cs = stepper(() => { const p = cur(); return p ? `${(S.colour[p.id] || 0) + 1} / ${Math.max(1, p.tc || p.hex.length)}` : '0 / 0'; }, () => { const p = cur(); if (p) tint(p, -1); }, () => { const p = cur(); if (p) tint(p, 1); }), colRow = row(T('colour'), dots, cs);
+  const dots = el('div', 'dots'), to = glider(dots), cs = stepper(() => { const p = cur(); return p ? colourOf(p) : '0 / 0'; }, () => { const p = cur(); if (p) tint(p, -1); }, () => { const p = cur(); if (p) tint(p, 1); }), colRow = row(T('colour'), dots, cs);
   const db = [];
   let dotsOf = null;
   const sh = pills([['auto', T('auto')], ['tee', T('tee')], ['bu', T('shirt')], ['crop', T('crop')], ['none', T('none')]], () => S.m.gear || S.state.shirt === 'manual' ? '' : shirtShown(), v => pick('shirt', { mode: v }), 'small'), tone = el('div', 'tone'), tt2 = glider(tone);
@@ -390,7 +394,7 @@ function detail() {
       db.forEach((x, i) => { x.hidden = i >= p.hex.length; x.style.background = p.hex[i] || ''; });
     }
     if (hexes) to(db[S.colour[p.id] || 0]);
-    for (const e of colRow) e.hidden = (p.tc || p.hex.length || 1) < 2;
+    for (const e of colRow) e.hidden = (p.tc || p.hex.length || 1) - (p.skip || []).length < 2;
     const t = p.cat === 'tops', m = S.m;
     for (const r of [shRow, arRow]) for (const e of r) e.hidden = !t;
     for (const k of ['auto', 'none']) sh.b[k].disabled = !!m.gear;
@@ -739,9 +743,9 @@ function piece(c, coll, li, n) {
 async function load(c) {
   const mineS = S, r = await post('items', { cat: c.key }), l = [];
   if (S !== mineS) return;
-  const push = (coll, li) => { const p = piece(c, coll, li, l.length + 1); if (!S.P.has(p.id)) { S.P.set(p.id, p); l.push(p); } };
+  const push = (coll, li, tex) => { const p = piece(c, coll, li, l.length + 1); if (!S.P.has(p.id)) { S.P.set(p.id, p); l.push(p); if (tex) S.colour[p.id] = tex; } };
   if (r.items) { for (const x of r.items) if (!x.none) push(x.coll, x.li); }
-  else for (const col of r.collections || []) { const hid = new Set(col.hidden || []); for (let li = 0; li < col.count; li++) if (!hid.has(li)) push(col.name, li); }
+  else for (const col of r.collections || []) { const hid = new Set(col.hidden || []), first = new Map((col.first || []).map(x => [x.li, x.tex])); for (let li = 0; li < col.count; li++) if (!hid.has(li)) push(col.name, li, first.get(li)); }
   S.BY[c.key] = l;
   const cur = r.current;
   if (cur && cur.li >= 0) {

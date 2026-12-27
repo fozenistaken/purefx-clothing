@@ -166,7 +166,7 @@ H.test('api: hiding takes a piece out of the stores at once, showing brings back
   t.x('setPiece', top(6), { hidden = false })
   t.x('setPiece', top(4), { hidden = false })
   H.ok(t.ui.call('buy', 1, { buyTop(6), buyTop(4) }, 'cash', false))
-  H.eq(t.e.Pieces.listed('m', '11').hide, { ['pack_m1:1'] = true, ['pack_m1:5'] = true })
+  H.eq(t.e.Pieces.listed('m', '11').hide, { ['male_apt01:0'] = true, ['pack_m1:1'] = true, ['pack_m1:5'] = true })
   t.x('setPiece', top(5), { hidden = false })
   H.eq({ t.ui.call('buy', 1, { buyTop(5) }, 'cash', false) }, { false, 'basket' })
   t.x('resetPiece', TOP)
