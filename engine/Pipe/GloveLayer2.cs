@@ -152,7 +152,7 @@ namespace ArmFit.Pipe
                             keep.Add(ib[t]); keep.Add(ib[t + 1]); keep.Add(ib[t + 2]);
                         }
                         if (keep.Count == 0) keep.AddRange(new ushort[] { 0, 0, 0 });
-                        g.IndexBuffer.Indices = keep.ToArray();
+                        g.IndexBuffer.SetIndices(keep.ToArray());
                     }
             info = $"{hand} hand triangles, {cuff} cuff triangles kept, {skin} arm skin triangles dropped, {painted} painted skin triangles dropped, {pushed} vertices moved off the skin (most {most * 1000:F1} mm), {reweighted} bend with the arm";
             // a glove on one hand only (mp_m_security:0 paints it on the skin hand of a one-handed model): without the arm's

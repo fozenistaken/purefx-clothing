@@ -126,7 +126,7 @@ namespace ArmFit.Pipe
             var bytes = new byte[(n0 + map.Count) * st]; Array.Copy(gvd.VertexBytes, bytes, n0 * st); add.CopyTo(bytes, n0 * st);
             gvd.VertexBytes = bytes; gvd.VertexCount = n0 + map.Count;
             gg.VertexBuffer.Data1 = gvd; gg.VertexBuffer.Data2 = gvd; gg.VertexBuffer.VertexCount = (uint)gvd.VertexCount;
-            gg.IndexBuffer.Indices = idx.ToArray();
+            gg.IndexBuffer.SetIndices(idx.ToArray());
             if (gBones.Count != (gg.BoneIds?.Length ?? 0)) { gg.BoneIds = gBones.ToArray(); gg.BoneIdsCount = (ushort)gBones.Count; }
             Vector3 mn = new(float.MaxValue), mx = new(float.MinValue);
             for (int v = 0; v < gvd.VertexCount; v++) { var p = gvd.GetVector3(v, 0); mn = Vector3.Min(mn, p); mx = Vector3.Max(mx, p); }

@@ -127,7 +127,7 @@ namespace ArmFit.Pipe
                 if (below) { keep.Add(ib[t]); keep.Add(ib[t + 1]); keep.Add(ib[t + 2]); }
             }
             if (keep.Count == 0) return false;
-            g.IndexBuffer.Indices = keep.ToArray();
+            g.IndexBuffer.SetIndices(keep.ToArray());
             return true;
         }
 
