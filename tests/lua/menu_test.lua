@@ -538,3 +538,12 @@ H.test('the first outfit is tried again when it could not open, and dropped once
   e.advance(3000)
   H.eq({ e.Menu.mode, t.settled }, { 'store', 1 })
 end)
+
+H.test('the store starts a piece on its first real colour and skips the placeholders', function()
+  local t = new()
+  openStore(t)
+  for _, c in ipairs(nui(t, 'items', { cat = 'shoes' }).collections) do
+    if c.name == '' then H.ok(#c.first > 0) else H.eq(c.first, {}) end
+  end
+  H.eq(nui(t, 'wear', { cat = 'tops', coll = '', li = 5, tex = 0 }).skip, { 3 })
+end)

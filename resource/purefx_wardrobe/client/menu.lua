@@ -167,6 +167,12 @@ local function pieceCount(p, cat, name)
   return cat.prop and GetNumberOfPedCollectionPropDrawableVariations(p, cat.prop, name) or GetNumberOfPedCollectionDrawableVariations(p, cat.comp, name)
 end
 
+local function texCount(p, cat, coll, li)
+  if li == nil or li < 0 then return 0 end
+  if cat.prop then return GetNumberOfPedCollectionPropTextureVariations(p, cat.prop, coll, li) end
+  return GetNumberOfPedCollectionTextureVariations(p, cat.comp, coll, li)
+end
+
 local function listItems(p, cat)
   local g = Ped.gender(p)
   local part = Pieces.partOf(cat)
@@ -177,22 +183,20 @@ local function listItems(p, cat)
   for i = 0, GetPedCollectionsCount(p) - 1 do
     local name = GetPedCollectionName(p, i) or ''
     local count = pieceCount(p, cat, name)
-    local hidden = {}
+    local hidden, first = {}, {}
     for li = 0, (count or 0) - 1 do
       local k = Pieces.key(name, li)
       local skip
       if mine then skip = not mine[k] else skip = hide[k] or jobs[k] or off[k] end
-      if skip or (cat.comp == 10 and Match.isGlove(p, name, li)) then hidden[#hidden + 1] = li end
+      if skip or (cat.comp == 10 and Match.isGlove(p, name, li)) then
+        hidden[#hidden + 1] = li
+      elseif Pieces.placeholder(g, part, name, li, 0) then
+        first[#first + 1] = { li = li, tex = Pieces.firstColour(g, part, name, li, texCount(p, cat, name, li)) }
+      end
     end
-    if count and #hidden < count then out[#out + 1] = { name = name, count = count, hidden = hidden } end
+    if count and #hidden < count then out[#out + 1] = { name = name, count = count, hidden = hidden, first = first } end
   end
   return out
-end
-
-local function texCount(p, cat, coll, li)
-  if li == nil or li < 0 then return 0 end
-  if cat.prop then return GetNumberOfPedCollectionPropTextureVariations(p, cat.prop, coll, li) end
-  return GetNumberOfPedCollectionTextureVariations(p, cat.comp, coll, li)
 end
 
 function Menu.pieces(p, g, key)
@@ -228,7 +232,8 @@ function Menu.colours(p, cat, coll, li) return texCount(p, Pieces.CAT[cat], coll
 local function hiddenColours(p, cat, coll, li, count)
   local g, out = Ped.gender(p), {}
   for tex = 0, count - 1 do
-    if Pieces.hidden(g, Pieces.partOf(cat), coll, li, tex) then out[#out + 1] = tex end
+    local part = Pieces.partOf(cat)
+    if Pieces.hidden(g, part, coll, li, tex) or Pieces.placeholder(g, part, coll, li, tex) then out[#out + 1] = tex end
   end
   return out
 end

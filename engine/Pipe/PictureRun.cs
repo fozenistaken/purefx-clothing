@@ -87,7 +87,12 @@ namespace ArmFit.Pipe
             var orderNotes = new List<string>();
             // pack items are numbered after the game's own on this build, in the order the packs are listed (= ensure order)
             if (C.Packs.Count > 0) items.AddRange(Pictures.FromFolders(C.Packs, g, Pictures.GameCounts(game, g), orderNotes));
-            if (C.Vanilla) items.AddRange(Pictures.FromGame(game, g));
+            if (C.Vanilla)
+            {
+                var own = Pictures.FromGame(game, g);
+                foreach (var i in own) Placeholders.Drop(i);
+                items.AddRange(own);
+            }
             if (C.Gloves) items = items.Where(i => i.Comp == "decl").ToList();
             var only = C.Only == null ? null : new System.Text.RegularExpressions.Regex(C.Only, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             var flags = new List<Dictionary<string, string>>();

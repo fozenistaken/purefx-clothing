@@ -25,6 +25,7 @@
     <Reference Include="CodeWalker.Core">
       <HintPath>$(MSBuildThisFileDirectory)../third_party/CodeWalker.Core.dll</HintPath>
     </Reference>
+    <EmbeddedResource Include="../resource/purefx_wardrobe/lists/placeholders.json" LogicalName="placeholders.json" />
     <Content Include="../third_party/ShadersGen9Conversion.xml" Link="ShadersGen9Conversion.xml" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="SharpDX" Version="4.2.0" />
     <PackageReference Include="SharpDX.Mathematics" Version="4.2.0" />

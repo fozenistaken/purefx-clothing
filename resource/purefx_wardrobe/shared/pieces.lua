@@ -100,7 +100,7 @@ local function merged(e, x)
     for tex, c in pairs(x.colours) do
       local to = {}
       for k, v in pairs(colours[tex] or {}) do to[k] = v end
-      to.hidden = c.hidden or nil
+      to.hidden, to.shown = c.hidden or nil, not c.hidden or nil
       colours[tex] = to
     end
     out.colours = colours
@@ -195,10 +195,42 @@ function Pieces.hidden(g, part, coll, li, tex)
   return c ~= nil and (c.hidden or c.removed) == true
 end
 
+local function placeholders(g, part)
+  local all = once('placeholders', function()
+    local ok, d = pcall(json.decode, LoadResourceFile(RES, 'lists/placeholders.json') or '{}')
+    return ok and type(d) == 'table' and d or {}
+  end)
+  return all[g] and all[g][part] or {}
+end
+
+function Pieces.placeholder(g, part, coll, li, tex)
+  local list = placeholders(g, part)[key(coll, li)]
+  if not list then return false end
+  local e = entry(g, part, coll, li)
+  local c = e and e.colours and e.colours[tostring(tex)]
+  if c and c.shown then return false end
+  if list == true then return not (e and e.shown) end
+  for _, t in ipairs(list) do
+    if t == tex then return true end
+  end
+  return false
+end
+
+function Pieces.firstColour(g, part, coll, li, count)
+  if not placeholders(g, part)[key(coll, li)] then return 0 end
+  for tex = 0, count - 1 do
+    if not Pieces.placeholder(g, part, coll, li, tex) and not Pieces.hidden(g, part, coll, li, tex) then return tex end
+  end
+  return 0
+end
+
 function Pieces.listed(g, part)
   return once(('listed_%s_%s'):format(g, part), function()
     local out = { hide = {}, jobs = {}, off = {} }
     for k in pairs(Pieces.match(g).hide[part] or {}) do out.hide[k] = true end
+    for k, tex in pairs(placeholders(g, part)) do
+      if tex == true then out.hide[k] = true end
+    end
     for k, e in pairs(scripted(g)[part] or {}) do
       if e.hidden or e.removed then out.hide[k] = true elseif e.shown then out.hide[k] = nil end
       if e.job then out.jobs[k] = true end

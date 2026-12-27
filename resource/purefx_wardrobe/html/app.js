@@ -35,7 +35,7 @@ async function loadCat(c) {
   if (r.items) for (const x of r.items) list.push(x.none ? { none: true } : { coll: x.coll, li: x.li, group: x.group });
   else {
     if (!c.keep) list.push({ none: true });
-    for (const col of (r.collections || [])) { const hid = new Set(col.hidden || []); for (let li = 0; li < col.count; li++) if (!hid.has(li)) list.push({ coll: col.name, li }); }
+    for (const col of (r.collections || [])) { const hid = new Set(col.hidden || []), first = new Map((col.first || []).map(x => [x.li, x.tex])); for (let li = 0; li < col.count; li++) if (!hid.has(li)) list.push({ coll: col.name, li, tex: first.get(li) || 0 }); }
   }
   const cur = r.current || {};
   S.data[c.key] = { list, grouped: !!r.items, sel: { coll: cur.coll || '', li: cur.li ?? -1, tex: cur.tex || 0, texCount: cur.texCount || 0 } };
@@ -63,7 +63,7 @@ async function wearNone(key) {
 function step(key, dd) {
   const d = S.data[key]; if (!d || !d.list.length) return;
   const n = d.list.length; let i = posOf(d); i = ((i < 0 ? 0 : i + dd) + n) % n;
-  const x = d.list[i]; if (x.none) wearNone(key); else wear(key, x.coll, x.li, 0);
+  const x = d.list[i]; if (x.none) wearNone(key); else wear(key, x.coll, x.li, x.tex || 0);
   S.scrollToSel = true;
 }
 function texStep(key, dd) {
@@ -144,7 +144,7 @@ function inputRow(label, range, value, onStep, onEnter) {
 function steppers(key = S.cur, labels = true) {
   const d = S.data[key], box = el('div', 'inputs'); if (!d) return box;
   const n = realItems(d).length;
-  box.appendChild(inputRow(labels ? T('ui_model') : '', `0 - ${Math.max(0, n - 1)}`, modelNo(key), dd => { S.cur = key; step(key, dd); }, v => { const it = realItems(d)[v]; if (it) wear(key, it.coll, it.li, 0); }));
+  box.appendChild(inputRow(labels ? T('ui_model') : '', `0 - ${Math.max(0, n - 1)}`, modelNo(key), dd => { S.cur = key; step(key, dd); }, v => { const it = realItems(d)[v]; if (it) wear(key, it.coll, it.li, it.tex || 0); }));
   box.appendChild(inputRow(labels ? T('ui_colour') : '', `0 - ${Math.max(0, (d.sel.texCount || 1) - 1)}`, d.sel.li < 0 ? '-' : String(d.sel.tex || 0), dd => { S.cur = key; texStep(key, dd); },
     v => { if (v >= 0 && v < d.sel.texCount && !(d.sel.skip || []).includes(v)) wear(key, d.sel.coll, d.sel.li, v); }));
   return box;
@@ -204,12 +204,12 @@ function tileFor(key, x, items, lazy) {
   let proto = TILEPROTO.get(key); if (!proto) TILEPROTO.set(key, proto = el('button', 'tile', use('pf-' + key, 'glyph') + '<span class="pr num"></span><span class="n num"></span>'));
   const t = proto.cloneNode(true); if (d.sel.coll === x.coll && d.sel.li === x.li) t.classList.add('is-active');
   t.dataset.k = x.coll + ':' + x.li; t.lastChild.textContent = numOf(items, x);
-  if (!ST.starter && !ST.gift && !ST.locker) t.querySelector('.pr').textContent = money(priceOf(key, x.coll, x.li, 0));
+  if (!ST.starter && !ST.gift && !ST.locker) t.querySelector('.pr').textContent = money(priceOf(key, x.coll, x.li, x.tex || 0));
   const put = () => { const img = picImg(c, x.coll, x.li); if (img) { showPic(img, t); t.prepend(img); } };
   if (lazy && !pooled(c, x.coll, x.li)) t._pic = put; else put();
   t.onclick = () => {
     S.cur = key; const s = S.data[key].sel;
-    if (!c.keep && s.coll === x.coll && s.li === x.li) wearNone(key); else wear(key, x.coll, x.li, 0);
+    if (!c.keep && s.coll === x.coll && s.li === x.li) wearNone(key); else wear(key, x.coll, x.li, x.tex || 0);
   };
   return t;
 }
