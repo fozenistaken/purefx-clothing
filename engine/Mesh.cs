@@ -3,6 +3,12 @@ using SharpDX;
 
 namespace ArmFit
 {
+    public static class Indices
+    {
+        /// <summary>A new triangle list for a part, with its count: the file keeps the count apart, and the game draws by it.</summary>
+        public static void SetIndices(this IndexBuffer buffer, ushort[] indices) { buffer.Indices = indices; buffer.IndicesCount = (uint)indices.Length; }
+    }
+
     /// High-LOD triangles of one ped drawable with skinning data (4 bone indices + 4 weights per vertex).
     sealed class SkinMesh
     {

@@ -717,7 +717,7 @@ namespace ArmFit.Pipe
                         }
                         else for (int v = 0; v < n; v++) if (inCloth[v]) vd.SetVector3(v, 0, P[v] + lift[Key(P[v])]);
                         if (outIdx.Count == 0) outIdx.AddRange(new ushort[] { 0, 0, 0 });
-                        g.IndexBuffer.Indices = outIdx.ToArray();
+                        g.IndexBuffer.SetIndices(outIdx.ToArray());
                     }
             }
             if (kept < 50) { info = $"only {kept} glove triangles: not a glove of its own (left out)"; return null; }

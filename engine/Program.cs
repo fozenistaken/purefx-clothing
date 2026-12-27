@@ -796,7 +796,7 @@ switch (args[0])
             for (int k = 0; k + 2 < ib.Length; k += 3) if (keepSet.Contains((baseV + ib[k], baseV + ib[k + 1], baseV + ib[k + 2]))) { outIdx.Add(ib[k]); outIdx.Add(ib[k + 1]); outIdx.Add(ib[k + 2]); kept++; }
             baseV += n;
             if (outIdx.Count == 0) continue;
-            geo.IndexBuffer.Indices = outIdx.ToArray();
+            geo.IndexBuffer.SetIndices(outIdx.ToArray());
             geos.Add(geo); map.Add((ushort)shIdx);
             bounds.Add(new CodeWalker.GameFiles.AABB_s { Min = new SharpDX.Vector4(mn, 0), Max = new SharpDX.Vector4(mx, 0) });
         }
@@ -881,7 +881,7 @@ switch (args[0])
                 }
                 filled++; report.Add($"{per * 100:F1}cm/{loop.Count}v");
             }
-            if (add.Count > 0) geo.IndexBuffer.Indices = ib.Concat(add).ToArray();
+            if (add.Count > 0) geo.IndexBuffer.SetIndices(ib.Concat(add).ToArray());
         }
         SafeFile.WriteAllBytes(args[2], y.Save());
         var back = SkinMesh.Load(args[2]);
@@ -1105,7 +1105,7 @@ switch (args[0])
             var ib = geo.IndexBuffer.Indices; var outIdx = new List<ushort>();
             for (int k = 0; k + 2 < ib.Length; k += 3) if (keepP.Contains((baseV + ib[k], baseV + ib[k + 1], baseV + ib[k + 2]))) { outIdx.Add(ib[k]); outIdx.Add(ib[k + 1]); outIdx.Add(ib[k + 2]); }
             if (outIdx.Count == 0) outIdx.AddRange(new ushort[] { 0, 0, 0 });
-            geo.IndexBuffer.Indices = outIdx.ToArray(); baseV += n;
+            geo.IndexBuffer.SetIndices(outIdx.ToArray()); baseV += n;
         }
         ushort shader = pModel.ShaderMapping[0];
         // 2) shell: the body's geometries, shell positions and triangles, panel shader, uv from nearest panel vertex
@@ -1129,7 +1129,7 @@ switch (args[0])
             for (int k = 0; k + 2 < ib.Length; k += 3) if (keepS.Contains((baseV + ib[k], baseV + ib[k + 1], baseV + ib[k + 2]))) { outIdx.Add(ib[k]); outIdx.Add(ib[k + 1]); outIdx.Add(ib[k + 2]); added++; }
             baseV += n;
             if (outIdx.Count == 0) continue;
-            geo.IndexBuffer.Indices = outIdx.ToArray();
+            geo.IndexBuffer.SetIndices(outIdx.ToArray());
             geos.Add(geo); map.Add(shader);
             bounds.Add(new CodeWalker.GameFiles.AABB_s { Min = new SharpDX.Vector4(mn, 0), Max = new SharpDX.Vector4(mx, 0) });
         }
@@ -1152,7 +1152,7 @@ switch (args[0])
             for (int k = 0; k + 2 < ib.Length; k += 3) if (keepS.Contains((baseV + ib[k], baseV + ib[k + 1], baseV + ib[k + 2]))) { outIdx.Add(ib[k]); outIdx.Add(ib[k + 1]); outIdx.Add(ib[k + 2]); added++; }
             baseV += n;
             if (outIdx.Count == 0) continue;
-            geo.IndexBuffer.Indices = outIdx.ToArray();
+            geo.IndexBuffer.SetIndices(outIdx.ToArray());
             geos.Add(geo); map.Add(shader);
             bounds.Add(new CodeWalker.GameFiles.AABB_s { Min = new SharpDX.Vector4(mn, 0), Max = new SharpDX.Vector4(mx, 0) });
         }
@@ -2405,7 +2405,7 @@ switch (args[0])
                     outIdx.Add(ib[k]); outIdx.Add(ib[k + 1]); outIdx.Add(ib[k + 2]); kept++;
                 }
                 if (outIdx.Count == 0) outIdx.AddRange(new ushort[] { 0, 0, 0 });   // a geometry needs one (empty) triangle
-                geo.IndexBuffer.Indices = outIdx.ToArray();
+                geo.IndexBuffer.SetIndices(outIdx.ToArray());
                 baseV += n;
             }
         // lower-detail models
@@ -2434,7 +2434,7 @@ switch (args[0])
                     outIdx.Add(ib[k]); outIdx.Add(ib[k + 1]); outIdx.Add(ib[k + 2]); medKept++;
                 }
                 if (outIdx.Count == 0) outIdx.AddRange(new ushort[] { 0, 0, 0 });
-                geo.IndexBuffer.Indices = outIdx.ToArray();
+                geo.IndexBuffer.SetIndices(outIdx.ToArray());
             }
         SafeFile.WriteAllBytes(args[3], y.Save());
         // read back
@@ -2601,7 +2601,7 @@ switch (args[0])
             if (geoOf[a] != geoOf[b] || geoOf[a] != geoOf[c]) continue;
             idx[geoOf[a]].Add((ushort)local[a]); idx[geoOf[a]].Add((ushort)local[b]); idx[geoOf[a]].Add((ushort)local[c]);
         }
-        for (int gi = 0; gi < geos.Count; gi++) { if (idx[gi].Count == 0) idx[gi].AddRange(new ushort[] { 0, 0, 0 }); geos[gi].IndexBuffer.Indices = idx[gi].ToArray(); }
+        for (int gi = 0; gi < geos.Count; gi++) { if (idx[gi].Count == 0) idx[gi].AddRange(new ushort[] { 0, 0, 0 }); geos[gi].IndexBuffer.SetIndices(idx[gi].ToArray()); }
         // the game draws at most 65535 indices per geometry (16-bit count): a 22k-triangle shirt showed only its first
         // ~780 triangles in game. Split every geometry into parts of at most 60000 indices, each with only the vertices
         // it uses; extra parts are fresh copies of the source geometry (same shader, layout and bone list).
@@ -2639,7 +2639,7 @@ switch (args[0])
                 }
                 var vdn = g.VertexData; vdn.VertexBytes = bytes; vdn.VertexCount = order.Count;
                 g.VertexBuffer.Data1 = vdn; g.VertexBuffer.Data2 = vdn; g.VertexBuffer.VertexCount = (uint)order.Count;
-                g.IndexBuffer.Indices = outI;
+                g.IndexBuffer.SetIndices(outI);
                 if (slot[gi] != null) g.BoneIds = slot[gi].ToArray();
                 newGeos.Add(g); newMap.Add(hiModel.ShaderMapping[gi]);
                 newBounds.Add(new CodeWalker.GameFiles.AABB_s { Min = new SharpDX.Vector4(mn, 0), Max = new SharpDX.Vector4(mx, 0) });

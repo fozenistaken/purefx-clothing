@@ -351,7 +351,7 @@ namespace ArmFit.Pipe
                 var g = parts[pi]; var vd = g.VertexData;
                 vd.VertexBytes = c.Bytes; vd.VertexCount = c.Count;
                 g.VertexBuffer.Data1 = vd; g.VertexBuffer.Data2 = vd; g.VertexBuffer.VertexCount = (uint)c.Count;
-                g.IndexBuffer.Indices = c.Indices; g.IndexBuffer.IndicesCount = (uint)c.Indices.Length;
+                g.IndexBuffer.SetIndices(c.Indices);
                 g.BoneIds = c.BoneIds; g.BoneIdsCount = (ushort)c.BoneIds.Length; g.AABB = c.Box;
             }
             var dr = y.Drawables[0];
@@ -433,7 +433,7 @@ namespace ArmFit.Pipe
                         keep.Add(ib[k]); keep.Add(ib[k + 1]); keep.Add(ib[k + 2]);
                     }
                     if (keep.Count == 0) keep.AddRange(new ushort[] { 0, 0, 0 });
-                    g.IndexBuffer.Indices = keep.ToArray(); g.IndexBuffer.IndicesCount = (uint)keep.Count;
+                    g.IndexBuffer.SetIndices(keep.ToArray());
                 }
         }
 

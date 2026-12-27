@@ -271,7 +271,7 @@ namespace ArmFit.Pipe
                             keep.Add(ib[t]); keep.Add(ib[t + 1]); keep.Add(ib[t + 2]); kept++;
                         }
                         if (keep.Count == 0) keep.AddRange(new ushort[] { 0, 0, 0 });   // a part needs one (empty) triangle
-                        g.IndexBuffer.Indices = keep.ToArray();
+                        g.IndexBuffer.SetIndices(keep.ToArray());
                     }
             SafeFile.WriteAllBytes(outPath, y.Save());
             return (dropped, kept);

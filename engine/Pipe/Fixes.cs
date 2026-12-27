@@ -72,7 +72,7 @@ namespace ArmFit.Pipe
                                     for (int q = 0; q < order.Count; q++) Array.Copy(src, order[q] * st, bytes, q * st, st);
                                     var vdn = g.VertexData; vdn.VertexBytes = bytes; vdn.VertexCount = order.Count;
                                     g.VertexBuffer.Data1 = vdn; g.VertexBuffer.Data2 = vdn; g.VertexBuffer.VertexCount = (uint)order.Count;
-                                    g.IndexBuffer.Indices = outI;
+                                    g.IndexBuffer.SetIndices(outI);
                                 }
                                 for (int v = 0; v < g.VertexData.VertexCount; v++) { var p = g.VertexData.GetVector3(v, 0); mn = Vector3.Min(mn, p); mx = Vector3.Max(mx, p); }
                                 newGeos.Add(g); map.Add(model.ShaderMapping[gi]);
