@@ -157,6 +157,8 @@ namespace ArmFit.Pipe
             Prog.Stage("torso"); var picks = Torso(keys); Log($"torso done ({sw.Elapsed:mm\\:ss})");
             Prog.Stage("arms"); var arms = Arms(allTops, picks); Prog.Finish("thinarm", "body", "armgen", "armrough", "arm"); Log($"arm check done ({sw.Elapsed:mm\\:ss})");
             if (Only != null) keys = WithEarlierTops(all, keys, picks, arms);
+            // numbers go out in the order of the top list, whichever tops this run scored
+            arms = arms.OrderBy(a => all.FindIndex(k => k.Equals(a.Key, StringComparison.OrdinalIgnoreCase))).ToDictionary(a => a.Key, a => a.Value);
             SaveState(picks, arms);
             Prog.Stage("export"); Export(keys, picks, arms); Prog.Stage("done"); Log($"export done ({sw.Elapsed:mm\\:ss})");
             }

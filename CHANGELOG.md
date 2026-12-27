@@ -15,6 +15,7 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   stay the same.
 - Fitted arms, arms without hands, gloves and repaired pieces carry the right triangle count. It was the count from before
   the cut, so the game was told to draw past the end of the list. Run Fit, Gloves and Export again to replace them.
+- Fitting one top again before the first Export no longer swaps the arm numbers of other tops.
 
 ## [0.3.2] - 2026-12-27
 
