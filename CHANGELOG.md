@@ -10,9 +10,13 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   in 15 of 16 colours; the real colours stay, a piece starts on its first real one, and a piece with nothing else is left
   out. An admin can still show one. To get pictures without the checks, delete `pictures\m\base` and `pictures\f\base`
   and run Item pictures again.
-- The skin in the opening of a men's top meets the cloth. Along necklines and lapels it was pressed in by up to 3 cm, which
-  left a dark gap or a ragged edge, most of all seen from above. All men's arms are made again on the next Fit; numbers
-  stay the same.
+- The skin in a top's opening meets the cloth. Along necklines and lapels it was pressed in by up to 3 cm, which left a dark
+  gap or a ragged edge, most of all seen from above. All arms are made again on the next Fit; numbers stay the same.
+- Women's tops no longer get an arm without the chest their neckline shows. Many of the game's tops close the opening with a
+  hidden sheet of cloth behind the skin, and that sheet hid the missing chest from the choice of the arm.
+- A woman's fitted body no longer sticks out through closed jackets and hoodies where the chest lay more than 2.5 cm outside
+  the cloth. A few of the game's tops still show some.
+- With no undershirt picked, an open women's top shows the whole body in its opening, as men's tops do since 0.3.2.
 - Fitted arms, arms without hands, gloves and repaired pieces carry the right triangle count. It was the count from before
   the cut, so the game was told to draw past the end of the list. Run Fit, Gloves and Export again to replace them.
 - Fitting one top again before the first Export no longer swaps the arm numbers of other tops.

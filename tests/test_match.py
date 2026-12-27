@@ -51,6 +51,8 @@ class Refit(unittest.TestCase):
         for top in first["tops"].values():
             for pair in (top.get("s") or {}).values():
                 self.assertTrue(pair[0].startswith("purefx_shirts_f"), pair)
+            if top.get("s"):
+                self.assertNotEqual(top["a"], top.get("ta"), "worn without a shirt it needs an arm of its own")
 
     def test_refit_keeps_the_other_tops(self):
         self.refit("m", local_config("fit.local.json", "PUREFX_FIT_CONFIG", HELP))

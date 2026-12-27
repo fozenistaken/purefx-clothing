@@ -9,10 +9,15 @@ namespace ArmFit.Pipe
     /// the back of the sleeve with the arms down.</summary>
     public static class FitArm
     {
+        /// <summary>Goes up when Make moves the skin differently: fitted torsos of an earlier version are made again.</summary>
+        public const string Version = "2";
+
         public static (int moved, float most) Make(string armPath, string topPath, string outPath, double clear, IReadOnlyList<Pose> poses, bool keepEdges = false, MeshBin cloth = null, bool coveredEdgesMove = false)
         {
             var arm = Studio.LoadYdd(armPath, null); var top = cloth == null ? Studio.LoadYdd(topPath, null) : new List<Geo> { AsGeo(cloth, false) };
             var need = Needs(arm, top, clear, poses, keepEdges, coveredEdgesMove);
+            if (keepEdges && !coveredEdgesMove) DrawIslandsIn(arm, top, clear, poses, need);
+            if (keepEdges) KeepOpening(arm, top, poses, need);
             // into the arm model, every level of detail, by rest position (copies of one vertex move together)
             var (d, e) = Studio.ReadResource(armPath); var yd = new YddFile(); yd.Load(d, e);
             int moved = 0; float most = 0;
@@ -23,7 +28,7 @@ namespace ArmFit.Pipe
                 {
                     var p = vd.GetVector3(v, 0); if (!need.TryGetValue(RK(p.X, p.Y, p.Z), out var down)) continue;
                     var n = vd.GetVector3(v, 3); if (n.LengthSquared() < 1e-6f) continue; n.Normalize();
-                    down = Math.Min(down, 0.03f); vd.SetVector3(v, 0, p - n * down); moved++; most = Math.Max(most, down);
+                    down = Math.Min(down, coveredEdgesMove ? 0.03f : Far); vd.SetVector3(v, 0, p - n * down); moved++; most = Math.Max(most, down);
                 }
             }
             SafeFile.WriteAllBytes(outPath, yd.Save());
@@ -36,17 +41,89 @@ namespace ArmFit.Pipe
         public static MeshBin Push(MeshBin arm, MeshBin cloth, double clear, IReadOnlyList<Pose> poses, double[] free, bool[] opening, out int moved, out float most)
         {
             var ag = AsGeo(arm, true); var need = Needs(new List<Geo> { ag }, new List<Geo> { AsGeo(cloth, false) }, clear, poses, true, true);
+            return MoveIn(arm, ag, need, free, opening, out moved, out most);
+        }
+
+        static MeshBin MoveIn(MeshBin arm, Geo at, Dictionary<(int, int, int), float> need, double[] free, bool[] opening, out int moved, out float most)
+        {
             var outP = (double[])arm.P.Clone(); moved = 0; most = 0;
             for (int v = 0; v < arm.VC; v++)
             {
-                if (!need.TryGetValue(RK(ag.P[v * 3], ag.P[v * 3 + 1], ag.P[v * 3 + 2]), out var down)) continue;
-                // skin seen through an opening moves at most 4 mm: enough to stay inside a cuff that clips the arm when running,
-                // too little to open a gap inside the hem
-                if (free != null) down = (float)(free[v] * down + (1 - free[v]) * (opening[v] ? 0 : Math.Min(down, 0.004)));
+                if (!need.TryGetValue(RK(at.P[v * 3], at.P[v * 3 + 1], at.P[v * 3 + 2]), out var down)) continue;
+                if (free != null) down = Held(down, free[v], opening[v]);
                 if (down <= 1e-5f) continue;
-                down = Math.Min(down, 0.03f); for (int k = 0; k < 3; k++) outP[v * 3 + k] -= ag.N[v * 3 + k] * down; moved++; most = Math.Max(most, down);
+                down = Math.Min(down, 0.03f); for (int k = 0; k < 3; k++) outP[v * 3 + k] -= at.N[v * 3 + k] * down; moved++; most = Math.Max(most, down);
             }
             return new MeshBin { VC = arm.VC, P = outP, I = arm.I, W = arm.W, T = arm.T };
+        }
+
+        /// <summary>Skin seen through an opening moves at most 4 mm: enough to stay inside a cuff that clips the arm when
+        /// running, too little to open a gap inside the hem. The body's skin in the opening does not move.</summary>
+        static float Held(float down, double free, bool opening) => (float)(free * down + (1 - free) * (opening ? 0 : Math.Min(down, 0.004)));
+
+        /// <summary>Takes the skin of the top's opening (in idle) out of `need`. Skin that moves in can open a view on skin the
+        /// cloth hid, so it is looked at again after the move, up to three rounds. Other seen skin still moves: on a torso that
+        /// pokes through its top it is a poke.</summary>
+        static void KeepOpening(List<Geo> arm, List<Geo> top, IReadOnlyList<Pose> poses, Dictionary<(int, int, int), float> need)
+        {
+            var idle = poses.FirstOrDefault(p => p.Name == "idle"); if (idle == null) return;
+            var skin = Joined(arm); var cloth = Joined(top); var at = AsGeo(skin, true); var opening = new bool[skin.VC]; var free = Enumerable.Repeat(1.0, skin.VC).ToArray(); var now = skin;
+            for (int round = 0; round < 3; round++)
+            {
+                Free(now, cloth, idle, out var more); int known = opening.Count(x => x); for (int v = 0; v < skin.VC; v++) opening[v] |= more[v];
+                if (opening.Count(x => x) == known) break;
+                free = Away(skin, opening); now = MoveIn(skin, at, need, free, opening, out _, out _);
+            }
+            var held = new Dictionary<(int, int, int), float>();
+            for (int v = 0; v < skin.VC; v++)
+            {
+                var key = RK(at.P[v * 3], at.P[v * 3 + 1], at.P[v * 3 + 2]); if (!need.TryGetValue(key, out var down)) continue;
+                down = (float)free[v] * down; held[key] = held.TryGetValue(key, out var other) ? Math.Min(other, down) : down;
+            }
+            foreach (var (key, down) in held) need[key] = down;
+        }
+
+        /// <summary>A chest can lie further outside a closed top than the fit looks. Such skin shows as an island in the cloth:
+        /// seen in idle, apart from the neckline and the arms, cloth behind most of it. There the fit looks up to Far.</summary>
+        static void DrawIslandsIn(List<Geo> arm, List<Geo> top, double clear, IReadOnlyList<Pose> poses, Dictionary<(int, int, int), float> need)
+        {
+            var idle = poses.FirstOrDefault(p => p.Name == "idle"); if (idle == null) return;
+            var skin = Joined(arm); var cloth = Joined(top); var at = AsGeo(skin, true); var cg = AsGeo(cloth, false); Studio.Pose(new[] { at }, idle); Studio.Pose(new[] { cg }, idle);
+            var over = new RayMesh(new MeshBin { VC = cloth.VC, P = cg.PP.Select(x => (double)x).ToArray(), I = cloth.I, W = cloth.W, T = cloth.T });
+            V3 At(float[] a, int v) => new(a[v * 3], a[v * 3 + 1], a[v * 3 + 2]);
+            var P = Nd.Pts(skin.P); var weld = new Welded(P, skin.T).Inv; double height = skin.T.Max(v => P[v].Z);
+            var seen = new bool[skin.VC]; var backed = new bool[skin.VC];
+            Nd.ParallelFor(skin.VC, v =>
+            {
+                V3 p = At(at.PP, v), n = At(at.PN, v).Norm(); if (!Seen(p - n * 0.0005, n, over)) return;
+                seen[v] = true; backed[v] = !double.IsInfinity(over.Hit(p, -n, Far));
+            });
+            var near = new Dictionary<int, List<int>>();
+            for (int t = 0; t < skin.TC; t++) for (int s = 0; s < 3; s++) { int a = skin.T[t * 3 + s], b = skin.T[t * 3 + (s + 1) % 3]; if (seen[a] && seen[b]) { Link(weld[a], b); Link(weld[b], a); } }
+            void Link(int from, int to) { if (!near.TryGetValue(from, out var l)) near[from] = l = new(); l.Add(to); }
+            var island = new bool[skin.VC]; var done = new HashSet<int>();
+            foreach (int first in skin.T.Distinct().Where(v => seen[v]))
+            {
+                if (!done.Add(weld[first])) continue;
+                var part = new List<int> { first };
+                for (int k = 0; k < part.Count; k++) if (near.TryGetValue(weld[part[k]], out var l)) foreach (int v in l) if (done.Add(weld[v])) part.Add(v);
+                if (part.Any(v => P[v].Z > height - 0.15 || ArmShare(skin, v) >= 0.1) || part.Count(v => backed[v]) * 2 <= part.Count) continue;
+                foreach (int v in part) island[v] = true;
+            }
+            if (!island.Any(x => x)) return;
+            var deep = Needs(arm, top, clear, poses, true, false, Far); var apart = Away(skin, island);
+            for (int v = 0; v < skin.VC; v++)
+            {
+                var key = RK(at.P[v * 3], at.P[v * 3 + 1], at.P[v * 3 + 2]); if (apart[v] >= 1 || !deep.TryGetValue(key, out var down)) continue;
+                need[key] = Math.Max(need.GetValueOrDefault(key), (float)(1 - apart[v]) * down);
+            }
+        }
+
+        static MeshBin Joined(List<Geo> parts)
+        {
+            var m = new MeshBin { VC = parts.Sum(g => g.VC), P = parts.SelectMany(g => g.P).Select(x => (double)x).ToArray(), I = parts.SelectMany(g => g.BI).ToArray(), W = parts.SelectMany(g => g.BW).ToArray() };
+            int first = 0; var tris = new List<int>(); foreach (var g in parts) { tris.AddRange(g.T.Select(v => v + first)); first += g.VC; }
+            m.T = tris.ToArray(); return m;
         }
 
         /// <summary>A thin arm for a top: ThinArm in the bind pose, then Push over the poses. Skin seen through the top's
@@ -69,7 +146,7 @@ namespace ArmFit.Pipe
         /// <summary>Per vertex, how far (0..1) the skin may move: 0 where it is seen in the pose through an opening of the
         /// cloth (looked at level and from 40 degrees above, as people stand around), rising to 1 at 1.5 cm from such skin,
         /// so no gap opens inside a sleeve's hem. Skin lying outside the cloth (a poke) does not count as seen.</summary>
-        public static double[] Free(MeshBin arm, MeshBin cloth, Pose pose, out bool[] opening)
+        public static double[] Free(MeshBin arm, MeshBin cloth, Pose pose, out bool[] opening, List<(V3 at, V3 n, double area)> shown = null)
         {
             var ag = AsGeo(arm, true); var cg = AsGeo(cloth, false); Studio.Pose(new[] { ag }, pose); Studio.Pose(new[] { cg }, pose);
             var rm = new RayMesh(new MeshBin { VC = cloth.VC, P = cg.PP.Select(x => (double)x).ToArray(), I = cloth.I, W = cloth.W, T = cloth.T });
@@ -86,8 +163,14 @@ namespace ArmFit.Pipe
                 if (!double.IsInfinity(rm.Hit(p, -n, 0.03))) return;
                 foreach (var d in dirs) if (d.Dot(n) > 0.1 && double.IsInfinity(rm.Hit(p + n * 0.001, d, 2))) { seen[v] = true; return; }
             });
-            opening = Opening(arm, ag, rm, seen); for (int v = 0; v < arm.VC; v++) seen[v] |= opening[v];
-            var at = Enumerable.Range(0, arm.VC).Where(v => seen[v]).Select(v => new V3(arm.P[v * 3], arm.P[v * 3 + 1], arm.P[v * 3 + 2])).ToArray();
+            opening = Opening(arm, ag, rm, seen, shown); for (int v = 0; v < arm.VC; v++) seen[v] |= opening[v];
+            return Away(arm, seen);
+        }
+
+        /// <summary>Per vertex 0 on the kept skin, rising to 1 at 1.5 cm from it.</summary>
+        static double[] Away(MeshBin arm, bool[] kept)
+        {
+            var at = Enumerable.Range(0, arm.VC).Where(v => kept[v]).Select(v => new V3(arm.P[v * 3], arm.P[v * 3 + 1], arm.P[v * 3 + 2])).ToArray();
             var free = new double[arm.VC];
             Nd.ParallelFor(arm.VC, v =>
             {
@@ -103,38 +186,37 @@ namespace ArmFit.Pipe
         /// them. An opening is reached from the neck or a bare arm over open skin; what shows elsewhere is skin poking through.
         /// Cloth tucked into the skin along the opening's edge is made that way: the skin over it, up to the neck or within 3 cm
         /// of the open skin, belongs to the opening. A patch larger than the open skin is a tight top under the skin, and one
-        /// at an arm that is not bare is the fold of an armpit: both are pokes. Cloth within half a millimetre of the skin covers it.</summary>
-        static bool[] Opening(MeshBin arm, Geo posed, RayMesh cloth, bool[] seen)
+        /// at an arm that is not bare is the fold of an armpit: both are pokes. When 500 cm2 of open skin or
+        /// more has cloth up to 6 cm behind a fifth of it as well, the top is closed and the whole chest lies outside it. Many
+        /// tops close their opening with a sheet of cloth behind the skin (Sheet deep or more, from the neck, off the arms): all
+        /// the skin over it is the opening. Cloth within half a millimetre of the skin covers it.</summary>
+        static bool[] Opening(MeshBin arm, Geo posed, RayMesh cloth, bool[] seen, List<(V3 at, V3 n, double area)> shown = null)
         {
             V3 At(float[] a, int v) => new(a[v * 3], a[v * 3 + 1], a[v * 3 + 2]);
-            var views = new List<V3>();
-            foreach (var up in new[] { 0.0, 25.0, 50.0, 75.0 })
-                for (double a = 0; a < 360; a += 22.5)
-                { double r = a * Math.PI / 180, e = up * Math.PI / 180; views.Add(new V3(Math.Cos(r) * Math.Cos(e), Math.Sin(r) * Math.Cos(e), Math.Sin(e))); }
             var P = Nd.Pts(arm.P); var weld = new Welded(P, arm.T).Inv;
             double Size(int[] c) => (P[c[1]] - P[c[0]]).Cross(P[c[2]] - P[c[0]]).Len / 2;
             var onArm = Enumerable.Range(0, arm.VC).Select(v => ArmShare(arm, v) >= 0.4).ToArray();
             var all = Enumerable.Range(0, arm.TC).Select(t => new[] { arm.T[t * 3], arm.T[t * 3 + 1], arm.T[t * 3 + 2] }).ToArray();
             var body = all.Where(c => c.Any(v => !onArm[v])).ToArray(); var bareArm = BareArm(all.Where(c => c.All(v => onArm[v] && seen[v])).ToArray(), weld, Size);
-            var bare = new List<V3>[body.Length]; var tucked = new List<V3>[body.Length];
+            var bare = new List<(V3 at, V3 n)>[body.Length]; var tucked = new List<(V3 at, V3 n, double deep)>[body.Length];
             Nd.ParallelFor(body.Length, i =>
             {
                 bare[i] = new(); tucked[i] = new();
                 foreach (var w in Across)
                 {
                     V3 p = default, n = default; for (int k = 0; k < 3; k++) { p += At(posed.PP, body[i][k]) * w[k]; n += At(posed.PN, body[i][k]) * w[k]; }
-                    n = n.Norm(); if (!views.Any(d => d.Dot(n) > 0.1 && double.IsInfinity(cloth.Hit(p - n * 0.0005, d, 2)))) continue;
-                    (double.IsInfinity(cloth.Hit(p, -n, 0.03)) ? bare : tucked)[i].Add(p);
+                    n = n.Norm(); if (!Seen(p - n * 0.0005, n, cloth)) continue;
+                    double deep = cloth.Hit(p, -n, 0.03); if (double.IsInfinity(deep)) bare[i].Add((p, n)); else tucked[i].Add((p, n, deep));
                 }
             });
-            double Area(int i, List<V3> shown) => Size(body[i]) * shown.Count / Across.Length;
+            double Area(int i, int shown) => Size(body[i]) * shown / Across.Length;
             double top = arm.T.Max(v => P[v].Z); bool Neck(int v) => P[v].Z > top - 0.05 && Math.Abs(P[v].X) < 0.1;
             var around = Enumerable.Range(0, body.Length).SelectMany(i => body[i].Select(v => (i, at: weld[v]))).ToLookup(x => x.at, x => x.i);
             var reached = new bool[body.Length]; var next = new Queue<int>();
             void Reach(int i) { if (!reached[i] && bare[i].Count > 0) { reached[i] = true; next.Enqueue(i); } }
             for (int i = 0; i < body.Length; i++) if (body[i].Any(v => onArm[v] ? bareArm.Contains(weld[v]) : Neck(v))) Reach(i);
             while (next.TryDequeue(out int i)) foreach (int v in body[i]) foreach (int j in around[weld[v]]) Reach(j);
-            var open = Enumerable.Range(0, body.Length).Where(i => reached[i]).ToArray(); var skin = open.SelectMany(i => bare[i]).ToArray(); double size = open.Sum(i => Area(i, bare[i]));
+            var open = Enumerable.Range(0, body.Length).Where(i => reached[i]).ToArray(); var skin = open.SelectMany(i => bare[i]).ToArray(); double size = open.Sum(i => Area(i, bare[i].Count));
             var done = new bool[body.Length]; var edge = new bool[body.Length]; var poke = new bool[body.Length];
             for (int first = 0; first < body.Length; first++)
             {
@@ -142,13 +224,30 @@ namespace ArmFit.Pipe
                 var patch = new List<int> { first }; done[first] = true;
                 for (int k = 0; k < patch.Count; k++) foreach (int v in body[patch[k]]) foreach (int j in around[weld[v]]) if (!done[j] && tucked[j].Count > 0) { done[j] = true; patch.Add(j); }
                 var arms = patch.SelectMany(i => body[i]).Where(v => ArmShare(arm, v) >= 0.1).ToArray();
-                if (!patch.Any(i => body[i].Any(v => around[weld[v]].Any(j => reached[j]))) || patch.Sum(i => Area(i, tucked[i])) > size || arms.Length > 0 && !arms.Any(v => bareArm.Contains(weld[v]))) { foreach (int i in patch) poke[i] = true; continue; }
-                bool neckline = patch.Any(i => body[i].Any(Neck));
-                Nd.ParallelFor(patch.Count, k => { int i = patch[k]; edge[i] = neckline && body[i].Any(v => P[v].Z > top - 0.15) || tucked[i].Any(p => skin.Any(q => (q - p).Len < 0.03)); });
+                bool neckline = patch.Any(i => body[i].Any(Neck)); var deep = patch.SelectMany(i => tucked[i]).Select(x => x.deep).Order().ToArray();
+                if (neckline && arms.Length * 20 <= patch.Count && deep[deep.Length / 2] >= Sheet) { foreach (int i in patch) edge[i] = true; continue; }
+                if (size > 0.05 && patch.Sum(i => Area(i, tucked[i].Count)) > size && skin.Count(x => cloth.Hit(x.at, -x.n, 0.06) <= 0.06) * 5 > skin.Length) return new bool[arm.VC];
+                if (!patch.Any(i => body[i].Any(v => around[weld[v]].Any(j => reached[j]))) || patch.Sum(i => Area(i, tucked[i].Count)) > size || arms.Length > 0 && !arms.Any(v => bareArm.Contains(weld[v]))) { foreach (int i in patch) poke[i] = true; continue; }
+                Nd.ParallelFor(patch.Count, k => { int i = patch[k]; edge[i] = neckline && body[i].Any(v => P[v].Z > top - 0.15) || tucked[i].Any(p => skin.Any(q => (q.at - p.at).Len < 0.03)); });
             }
             var opening = new bool[arm.VC];
-            for (int i = 0; i < body.Length; i++) if (reached[i] && !poke[i] || edge[i]) foreach (int v in body[i]) if (!onArm[v]) opening[v] = true;
+            for (int i = 0; i < body.Length; i++) if (reached[i] && !poke[i] || edge[i])
+            {
+                foreach (int v in body[i]) if (!onArm[v]) opening[v] = true;
+                if (shown == null) continue;
+                if (reached[i]) shown.AddRange(bare[i].Select(x => (x.at, x.n, Area(i, 1)))); if (edge[i]) shown.AddRange(tucked[i].Select(x => (x.at, x.n, Area(i, 1))));
+            }
             return opening;
+        }
+
+        /// <summary>Per arm the skin (m2) that `body` shows in the top's opening, not hidden by the head, and the arm has not
+        /// within a centimetre of it. The arm score can't see it: a sheet of cloth behind the opening hides the hole.</summary>
+        public static double[] Missing(MeshBin body, MeshBin cloth, MeshBin head, Pose pose, IEnumerable<MeshBin> arms)
+        {
+            RayMesh Posed(MeshBin m) { var g = AsGeo(m, false); Studio.Pose(new[] { g }, pose); return new RayMesh(new MeshBin { VC = m.VC, P = g.PP.Select(x => (double)x).ToArray(), I = m.I, W = m.W, T = m.T }); }
+            var shown = new List<(V3 at, V3 n, double area)>(); Free(body, cloth, pose, out _, shown); var face = Posed(head); var top = Posed(cloth);
+            var open = shown.Where(x => Seen(x.at - x.n * 0.0005, x.n, face, top)).ToArray();
+            return arms.Select(arm => { var skin = Posed(arm); return open.Where(x => skin.Hit(x.at + x.n * 0.01, -x.n, 0.02) > 0.02).Sum(x => x.area); }).ToArray();
         }
 
         /// <summary>The corners of bare arms: seen arm skin in pieces of at least 150 cm2. A fold of the sleeve deep inside the
@@ -172,6 +271,10 @@ namespace ArmFit.Pipe
             var opening = Opening(arm, posed, new RayMesh(cloth), new bool[arm.VC]); return Enumerable.Range(0, arm.VC).Where(v => opening[v]).ToArray();
         }
 
+        const double Sheet = 0.009;
+        const float Far = 0.05f;
+        static readonly V3[] Views = (from up in new[] { 0.0, 25.0, 50.0, 75.0 } from a in Enumerable.Range(0, 16) let r = a * Math.PI / 8 let e = up * Math.PI / 180 select new V3(Math.Cos(r) * Math.Cos(e), Math.Sin(r) * Math.Cos(e), Math.Sin(e))).ToArray();
+        static bool Seen(V3 p, V3 n, params RayMesh[] behind) => Views.Any(d => d.Dot(n) > 0.1 && behind.All(m => double.IsInfinity(m.Hit(p, d, 2))));
         static readonly double[][] Across = { new[] { 1 / 3.0, 1 / 3.0, 1 / 3.0 }, new[] { 0.8, 0.1, 0.1 }, new[] { 0.1, 0.8, 0.1 }, new[] { 0.1, 0.1, 0.8 }, new[] { 0.45, 0.45, 0.1 }, new[] { 0.45, 0.1, 0.45 }, new[] { 0.1, 0.45, 0.45 } };
 
         /// <summary>How much of a vertex follows the arm (upper arm to hand), 0..1.</summary>
@@ -195,7 +298,7 @@ namespace ArmFit.Pipe
         static (int, int, int) RK(float x, float y, float z) => ((int)MathF.Round(x * 5000), (int)MathF.Round(y * 5000), (int)MathF.Round(z * 5000));
 
         /// <summary>Rest position -> how far in that skin must move.</summary>
-        static Dictionary<(int, int, int), float> Needs(List<Geo> arm, List<Geo> top, double clear, IReadOnlyList<Pose> poses, bool keepEdges, bool coveredEdgesMove)
+        static Dictionary<(int, int, int), float> Needs(List<Geo> arm, List<Geo> top, double clear, IReadOnlyList<Pose> poses, bool keepEdges, bool coveredEdgesMove, float reach = 0.025f)
         {
             var need = new Dictionary<(int, int, int), float>();
             var under = new HashSet<(int, int, int)>(); 
@@ -220,9 +323,9 @@ namespace ArmFit.Pipe
                         var p = V(g, v); var n = V(g, v, true); if (n.LengthSquared() < 1e-12f) continue; n.Normalize();
                         // the cloth along this skin's normal: the nearest crossing of the line within 2.5 cm either way
                         float best = float.NaN; var seen = new HashSet<int>(); bool covered = false;
-                        foreach (var reach in keepEdges && pose == null ? new[] { 0f, 0.03f, 0.06f } : new[] { 0f })
+                        foreach (var ahead in keepEdges && pose == null ? new[] { 0f, 0.03f, 0.06f } : new[] { 0f })
                         {
-                            var (cx, cy, cz) = GK(p + n * reach);
+                            var (cx, cy, cz) = GK(p + n * ahead);
                             for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) for (int k = -1; k <= 1; k++)
                                 if (grid.TryGetValue((cx + i, cy + j, cz + k), out var l))
                                     foreach (var t in l)
@@ -233,8 +336,8 @@ namespace ArmFit.Pipe
                                         if (keepEdges && Vector3.Dot(Vector3.Cross(e1, e2), n) <= 0) continue;
                                         float f = 1 / det; var sv = p - a; float u = f * Vector3.Dot(sv, h); if (u < 0 || u > 1) continue;
                                         var qv = Vector3.Cross(sv, e1); float w = f * Vector3.Dot(n, qv); if (w < 0 || u + w > 1) continue;
-                                        float tt = f * Vector3.Dot(e2, qv); if (tt >= -0.025f && tt <= 0.08f) covered = true;
-                                        if (tt < -0.025f || tt > 0.025f) continue;
+                                        float tt = f * Vector3.Dot(e2, qv); if (tt >= -reach && tt <= 0.08f) covered = true;
+                                        if (tt < -reach || tt > 0.025f) continue;
                                         if (float.IsNaN(best) || MathF.Abs(tt) < MathF.Abs(best)) best = tt;
                                     }
                         }
