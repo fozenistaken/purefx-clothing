@@ -8,7 +8,7 @@ namespace ArmFit.Pipe
     public static class ThinArm
     {
         /// <summary>Changes whenever thin arms come out different, so fitted ones are made again.</summary>
-        public const string Version = "5";
+        public const string Version = "6";
         // skeleton bone indices (male and female freemode share them): upper arm, arm roll, elbow; forearm, forearm roll
         static readonly int[][] Upper = { new[] { 40, 66, 67 }, new[] { 69, 95, 96 } };
         static readonly int[][] Fore = { new[] { 41, 65 }, new[] { 70, 94 } };
@@ -175,37 +175,76 @@ namespace ArmFit.Pipe
 
 namespace ArmFit.Pipe
 {
-    /// <summary>Ray queries against one mesh (bounding-box rejected brute force; fine for a few thousand rays).</summary>
+    /// <summary>Ray queries against one mesh: the triangles in a tree of bounding boxes, halved along the longest side.</summary>
     public sealed class RayMesh
     {
-        readonly V3[] P; readonly int[] T; readonly V3[] lo, hi;
+        const int Leaf = 4;
+        readonly V3[] P; readonly int[] T, order; readonly V3[] lo, hi; readonly List<(V3 lo, V3 hi, int from, int to, int left, int right)> nodes = new();
+
         public RayMesh(MeshBin m)
         {
-            P = Nd.Pts(m.P); T = m.T; int tc = m.TC; lo = new V3[tc]; hi = new V3[tc];
+            P = Nd.Pts(m.P); T = m.T; int tc = m.TC; lo = new V3[tc]; hi = new V3[tc]; order = Enumerable.Range(0, tc).ToArray();
             for (int t = 0; t < tc; t++)
             {
                 V3 a = P[T[t * 3]], b = P[T[t * 3 + 1]], c = P[T[t * 3 + 2]];
-                lo[t] = new V3(Math.Min(a.X, Math.Min(b.X, c.X)), Math.Min(a.Y, Math.Min(b.Y, c.Y)), Math.Min(a.Z, Math.Min(b.Z, c.Z)));
-                hi[t] = new V3(Math.Max(a.X, Math.Max(b.X, c.X)), Math.Max(a.Y, Math.Max(b.Y, c.Y)), Math.Max(a.Z, Math.Max(b.Z, c.Z)));
+                lo[t] = Min(a, Min(b, c)); hi[t] = Max(a, Max(b, c));
             }
+            if (tc > 0) Split(0, tc);
         }
+
+        static V3 Min(V3 a, V3 b) => new(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Min(a.Z, b.Z));
+        static V3 Max(V3 a, V3 b) => new(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y), Math.Max(a.Z, b.Z));
+
+        int Split(int from, int to)
+        {
+            V3 l = lo[order[from]], h = hi[order[from]]; for (int i = from + 1; i < to; i++) { l = Min(l, lo[order[i]]); h = Max(h, hi[order[i]]); }
+            int me = nodes.Count; nodes.Add((l, h, from, to, -1, -1)); if (to - from <= Leaf) return me;
+            var s = h - l; int axis = s.X >= s.Y && s.X >= s.Z ? 0 : s.Y >= s.Z ? 1 : 2;
+            var keys = order.Skip(from).Take(to - from).Select(t => { var c = lo[t] + hi[t]; return axis == 0 ? c.X : axis == 1 ? c.Y : c.Z; }).ToArray();
+            var part = order.AsSpan(from, to - from); keys.AsSpan().Sort(part);
+            int mid = (from + to) / 2; int left = Split(from, mid), right = Split(mid, to);
+            nodes[me] = (l, h, from, to, left, right); return me;
+        }
+
         /// <summary>Distance to the first triangle along the ray (unit d) within max, or +infinity.</summary>
         public double Hit(V3 o, V3 d, double max) => Hit(o, d, max, out _);
 
         public double Hit(V3 o, V3 d, double max, out bool along)
         {
-            along = false;
-            V3 e = o + d * max; var blo = new V3(Math.Min(o.X, e.X), Math.Min(o.Y, e.Y), Math.Min(o.Z, e.Z)); var bhi = new V3(Math.Max(o.X, e.X), Math.Max(o.Y, e.Y), Math.Max(o.Z, e.Z));
-            double best = double.PositiveInfinity;
-            for (int t = 0; t < lo.Length; t++)
+            along = false; double best = double.PositiveInfinity; int first = -1; if (nodes.Count == 0) return best;
+            V3 e = o + d * max, blo = Min(o, e), bhi = Max(o, e);
+            Span<int> stack = stackalloc int[64]; int n = 0; stack[n++] = 0;
+            while (n > 0)
             {
-                if (hi[t].X < blo.X || lo[t].X > bhi.X || hi[t].Y < blo.Y || lo[t].Y > bhi.Y || hi[t].Z < blo.Z || lo[t].Z > bhi.Z) continue;
-                V3 a = P[T[t * 3]], e1 = P[T[t * 3 + 1]] - a, e2 = P[T[t * 3 + 2]] - a, pp = d.Cross(e2); double det = e1.Dot(pp);
-                if (Math.Abs(det) <= 1e-12) continue; double inv = 1 / det; var t0 = o - a; double u = t0.Dot(pp) * inv; if (u < 0 || u > 1) continue;
-                var q = t0.Cross(e1); double v = q.Dot(d) * inv; if (v < 0 || u + v > 1) continue;
-                double tt = e2.Dot(q) * inv; if (tt > 1e-4 && tt < best) { best = tt; along = e1.Cross(e2).Dot(d) > 0; }
+                var b = nodes[stack[--n]]; if (Apart(b.lo, b.hi, blo, bhi) || !Crosses(b.lo, b.hi, o, d, best)) continue;
+                if (b.left >= 0) { stack[n++] = b.right; stack[n++] = b.left; continue; }
+                for (int i = b.from; i < b.to; i++)
+                {
+                    int t = order[i];
+                    if (Apart(lo[t], hi[t], blo, bhi)) continue;
+                    V3 a = P[T[t * 3]], e1 = P[T[t * 3 + 1]] - a, e2 = P[T[t * 3 + 2]] - a, pp = d.Cross(e2); double det = e1.Dot(pp);
+                    if (Math.Abs(det) <= 1e-12) continue; double inv = 1 / det; var t0 = o - a; double u = t0.Dot(pp) * inv; if (u < 0 || u > 1) continue;
+                    var q = t0.Cross(e1); double v = q.Dot(d) * inv; if (v < 0 || u + v > 1) continue;
+                    double tt = e2.Dot(q) * inv; if (tt > 1e-4 && (tt < best || tt == best && t < first)) { best = tt; first = t; along = e1.Cross(e2).Dot(d) > 0; }
+                }
             }
             return best;
+        }
+
+        static bool Apart(V3 lo, V3 hi, V3 lo2, V3 hi2) => hi.X < lo2.X || lo.X > hi2.X || hi.Y < lo2.Y || lo.Y > hi2.Y || hi.Z < lo2.Z || lo.Z > hi2.Z;
+
+        /// <summary>Whether the ray from o along d meets the box within reach (a millimetre of room for rounding).</summary>
+        static bool Crosses(V3 lo, V3 hi, V3 o, V3 d, double reach)
+        {
+            double near = -1e-3, far = reach + 1e-3;
+            return Side(lo.X, hi.X, o.X, d.X, ref near, ref far) && Side(lo.Y, hi.Y, o.Y, d.Y, ref near, ref far) && Side(lo.Z, hi.Z, o.Z, d.Z, ref near, ref far);
+        }
+
+        static bool Side(double lo, double hi, double o, double d, ref double near, ref double far)
+        {
+            if (Math.Abs(d) < 1e-12) return o >= lo - 1e-6 && o <= hi + 1e-6;
+            double a = (lo - 1e-6 - o) / d, b = (hi + 1e-6 - o) / d; if (a > b) (a, b) = (b, a);
+            near = Math.Max(near, a); far = Math.Min(far, b); return near <= far;
         }
     }
 

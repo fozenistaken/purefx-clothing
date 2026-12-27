@@ -10,6 +10,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   in 15 of 16 colours; the real colours stay, a piece starts on its first real one, and a piece with nothing else is left
   out. An admin can still show one. To get pictures without the checks, delete `pictures\m\base` and `pictures\f\base`
   and run Item pictures again.
+- The skin in the opening of a men's top meets the cloth. Along necklines and lapels it was pressed in by up to 3 cm, which
+  left a dark gap or a ragged edge, most of all seen from above. All men's arms are made again on the next Fit; numbers
+  stay the same.
+- Fitted arms, arms without hands, gloves and repaired pieces carry the right triangle count. It was the count from before
+  the cut, so the game was told to draw past the end of the list. Run Fit, Gloves and Export again to replace them.
 
 ## [0.3.2] - 2026-12-27
 

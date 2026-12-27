@@ -3578,6 +3578,9 @@ switch (args[0])
             o.Save(args[3]); Console.WriteLine($"{args[3]}: {inf}");
         }
         break;
+    case "opening":
+        // opening <arm.bin> <top.bin> : the skin vertices that belong to the top's opening (FitArm.Opening), one line of numbers
+        Console.WriteLine("opening: " + string.Join(" ", ArmFit.Pipe.FitArm.Opening(ArmFit.Pipe.MeshBin.Load(args[1]), ArmFit.Pipe.MeshBin.Load(args[2])))); break;
     case "slimsleeve":
         // slimsleeve <arm15.bin> <top.bin...> : the slim-sleeve test of the torso choice
         { var arm = ArmFit.Pipe.MeshBin.Load(args[1]); foreach (var f in args.Skip(2)) Console.WriteLine($"{Path.GetFileName(f)}	{ArmFit.Pipe.Pipeline.IsSlimSleeve(ArmFit.Pipe.MeshBin.Load(f), arm)}"); }
