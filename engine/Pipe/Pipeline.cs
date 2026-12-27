@@ -152,7 +152,7 @@ namespace ArmFit.Pipe
             SafeFile.WriteAllText(Path.Combine(C.Out, "sleeves.json"), JsonSerializer.Serialize(sleeves));
             LongSleeves = sleeves.Where(kv => kv.Value > 300).Select(kv => kv.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (C.ArmsOnly) keys = new();
-            Prog.Stage("fit"); keys = Fit(keys); if (C.ArmCheck == "all" && Body.Women) Prog.Unplan(keys.Count, ArmKinds); Log($"fit done ({sw.Elapsed:mm\\:ss})");
+            Prog.Stage("fit"); keys = Fit(keys); Log($"fit done ({sw.Elapsed:mm\\:ss})");
             if (!Body.Women) { VTorsos(keys); Log("button-up V torsos done"); }
             Prog.Stage("torso"); var picks = Torso(keys); Log($"torso done ({sw.Elapsed:mm\\:ss})");
             Prog.Stage("arms"); var arms = Arms(allTops, picks); Prog.Finish("thinarm", "body", "armgen", "armrough", "arm"); Log($"arm check done ({sw.Elapsed:mm\\:ss})");
@@ -943,12 +943,14 @@ namespace ArmFit.Pipe
                     if (Need(f, TopBin(k), F(st, "shirt", k))) { Prog.Start("merge"); MeshBin.Merge(MeshBin.Load(TopBin(k)), MeshBin.Load(F(st, "shirt", k))).Save(f); Prog.Done("merge"); }
                     else Prog.Skip("merge");
                     var tf = ThinFile(st, k); var tb = A(st == "t" ? "torso_hfu.bin" : "torso_hfun.bin");
-                    if (Body.Women && !Need(InFile(st, k), f)) Prog.Skip("body");
+                    if (Body.Women && !Need(InFile(st, k), f) && Noted(InFile(st, k), FitArm.Version)) Prog.Skip("body");
                     else if (Body.Women)
                     {
                         Prog.Start("body");
-                        var (moved, most) = FitArm.Make(Catalog.Resolve(G, "", "uppr", 15), null, Path.ChangeExtension(InFile(st, k), ".ydd"), 0.004, moves, keepEdges: true, cloth: MeshBin.Load(f));
-                        SaveSkin(SkinMesh.Load(Path.ChangeExtension(InFile(st, k), ".ydd")), InFile(st, k));
+                        string body = Path.ChangeExtension(InFile(st, k), ".ydd"), fresh = Path.ChangeExtension(InFile(st, k), ".new.ydd");
+                        var (moved, most) = FitArm.Make(Catalog.Resolve(G, "", "uppr", 15), null, fresh, 0.004, moves, keepEdges: true, cloth: MeshBin.Load(f));
+                        bool changed = Save(InFile(st, k), FitArm.Version, Need(InFile(st, k), f), to => SaveSkin(SkinMesh.Load(fresh), to));
+                        if (changed || !File.Exists(body)) File.Move(fresh, body, true); else File.Delete(fresh);
                         Log($"{k} {st} body under the top and the shirt: {moved} vertices pushed in (at most {most * 1000:F1} mm)"); Prog.Done("body");
                     }
                     if (!Body.Women && NeedThin(tf, f, tb)) Thin(tf, MeshBin.Load(tb), f, $"{k} {st} thin arm");
@@ -1071,8 +1073,8 @@ namespace ArmFit.Pipe
 
         /// <summary>The top's own arm (worn when no shirt is on) for the tops listed in armCheck: tops with no arm at all
         /// (the game kept the previous top's arm: a jersey showed a hand with no forearm), tight tops (the arm came through a
-        /// slim sleeve) and flagged tops; with "all", every men's top (the torso made for a T-shirt leaves the upper arms and
-        /// the chest out, which shows when the shirt is off) and women's tops without a shirt. Candidates: the current arm, the arms-only torso made thin inside the
+        /// slim sleeve) and flagged tops; with "all", every top (the torso made for a shirt leaves the upper arms and the
+        /// chest out, or pushes them in behind the shirt, which shows when the shirt is off). Candidates: the current arm, the arms-only torso made thin inside the
         /// sleeves (thin), that plus the neck and chest skin seen through the top's own V (thinv), hands + wrist, Rockstar 8 and arms only. Scored like the shirt torsos; a new
         /// arm replaces a current one only when clearly better. Returns key -> (candidate, mesh file or null).</summary>
         static Dictionary<string, (string c, string f)> Arms(List<string> keys, Dictionary<string, Dictionary<string, string>> picks)
@@ -1087,9 +1089,9 @@ namespace ArmFit.Pipe
             if (every)
             {
                 if (File.Exists(knownFile)) known = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(knownFile));
-                foreach (var k in keys.Where(k => !Body.Women || !picks.ContainsKey(k)))
+                foreach (var k in keys)
                 {
-                    mesh[k] = $"{Convert.ToHexString(System.Security.Cryptography.MD5.HashData(File.ReadAllBytes(TopBin(k))))}|{string.Join(",", PackArms())}{(Body.Women ? "|body1" : "")}|thin{ThinArm.Version}|hands3:{C.HandsOnlyWithin}:{C.ArmVChest}{(Repaired(k) ? "|repaired" : "")}";
+                    mesh[k] = $"{Convert.ToHexString(System.Security.Cryptography.MD5.HashData(File.ReadAllBytes(TopBin(k))))}|{string.Join(",", PackArms())}{(Body.Women ? $"|body{FitArm.Version}" : "")}|thin{ThinArm.Version}|hands3:{C.HandsOnlyWithin}:{C.ArmVChest}{(Repaired(k) ? "|repaired" : "")}";
                     if (!(Force && (Only == null || Only.Contains(k))) && known.TryGetValue(mesh[k], out var c) && (ArmFile(k, c) is not string f || File.Exists(f))) res[k] = (c, ArmFile(k, c));
                     else cur[k] = null;
                 }
@@ -1197,7 +1199,9 @@ namespace ArmFit.Pipe
                 if (g.bin == null) return run.Sum(c => c == "cur" ? withCur.Count : g.keys.Count);
                 return Math.Min(run.Count(c => c != "cur"), 7) * g.keys.Count + (run.Contains("cur") ? withCur.Count : 0);
             }
-            Prog.Left("armrough", groups.Where(g => g.bin != null).Sum(g => Run(g).Count(c => c != "cur") * g.keys.Count));
+            var whole = Body.Women ? Whole(ks, bodyOf, c => c == "cur" ? null : k => ArmFile(k, c) ?? CandFile(c), cands) : null;
+            List<string> Fits(string c, IEnumerable<string> from) => from.Where(k => c == "cur" || whole == null || whole[k].Contains(c)).ToList();
+            Prog.Left("armrough", groups.Where(g => g.bin != null).Sum(g => Run(g).Where(c => c != "cur").Sum(c => Fits(c, g.keys).Count)));
             Prog.Left("arm", groups.Sum(Guess));
             List<(string key, double hole, double poke, double edge)> Scores(string c, (string name, string bin, List<string> keys) group, List<string> keysHere, string kj, string poses, string tag)
             {
@@ -1225,12 +1229,12 @@ namespace ArmFit.Pipe
                 var wanted = mine.ToDictionary(c => c, c => c == "cur" ? withCur : group.keys);
                 if (group.bin != null)
                 {
-                    var all = Kj(group.keys, $"keys{group.name}{only}.json"); var rough = new Dictionary<string, Dictionary<string, double>>();
+                    var rough = new Dictionary<string, Dictionary<string, double>>();
                     foreach (var c in mine.Where(c => c != "cur"))
-                        foreach (var (key, hole, poke, _) in Scores(c, group, group.keys, all, C.PosesCalm, "rough_"))
+                        foreach (var (key, hole, poke, _) in Scores(c, group, Fits(c, group.keys), Kj(Fits(c, group.keys), $"keys_rough_{c.Replace(':', '_')}{group.name}{only}.json"), C.PosesCalm, "rough_"))
                         { if (!rough.TryGetValue(key, out var r)) rough[key] = r = new(); r[c] = hole + 3 * poke; }
                     var best = rough.ToDictionary(x => x.Key, x => x.Value.OrderBy(y => y.Value).Take(5).Select(y => y.Key).Append("body").Append("thinv").ToHashSet());
-                    foreach (var c in mine.Where(c => c != "cur")) wanted[c] = group.keys.Where(k => best.TryGetValue(k, out var f) && f.Contains(c)).ToList();
+                    foreach (var c in mine.Where(c => c != "cur")) wanted[c] = Fits(c, group.keys.Where(k => best.TryGetValue(k, out var f) && f.Contains(c)));
                     Prog.Plan("arm", mine.Where(c => c != "cur").Sum(c => wanted[c].Count) - Math.Min(mine.Count(c => c != "cur"), 7) * group.keys.Count);
                 }
                 foreach (var c in Run(group).Concat(Tried()))
@@ -1344,6 +1348,20 @@ namespace ArmFit.Pipe
             return res;
         }
 
+        /// <summary>Per top the arms that fill its opening about as well as the best one does (within 10 cm2 of skin). The rest is
+        /// not scored: a sheet of cloth behind the opening hides their hole from the score, and they won with it.</summary>
+        static Dictionary<string, HashSet<string>> Whole(List<string> ks, Dictionary<string, BodyPick.BodyModel> bodyOf, Func<string, Func<string, string>> fileOf, string[] cands)
+        {
+            var idle = CalmSet.First(p => p.Name == "idle"); var head = MeshBin.Load(A("head.bin")); var res = new System.Collections.Concurrent.ConcurrentDictionary<string, HashSet<string>>();
+            Nd.ParallelFor(ks.Count, i =>
+            {
+                var k = ks[i]; var arms = cands.Select(c => (c, f: fileOf(c)?.Invoke(k))).Where(x => x.f != null && File.Exists(x.f)).ToList();
+                var lacks = FitArm.Missing(bodyOf[k].Mesh, MeshBin.Load(TopBin(k)), head, idle, arms.Select(x => MeshBin.Load(x.f))); double least = lacks.Min();
+                res[k] = arms.Where((_, a) => lacks[a] <= least + 0.001).Select(x => x.c).ToHashSet();
+            });
+            return new(res);
+        }
+
         static bool TorsoBin(string bin, string file)
         {
             bool needed = !File.Exists(bin);
@@ -1380,7 +1398,7 @@ namespace ArmFit.Pipe
             foreach (var k in ks)
             {
                 string ydd = Path.ChangeExtension(ArmFile(k, "body"), ".ydd"), bin = ArmFile(k, "body"); var body = chosen[k];
-                var note = $"{body.Name}|{SourceNote(body.Ydd)}{(Repaired(k) ? "|repaired" : "")}";
+                var note = $"{body.Name}|{SourceNote(body.Ydd)}{(Repaired(k) ? "|repaired" : "")}|{FitArm.Version}";
                 if ((!Need(bin, TopBin(k)) && Noted(bin, note)) || !files.TryGetValue(k, out var top) || top == null) { Prog.Skip("body"); continue; }
                 Prog.Start("body");
                 try

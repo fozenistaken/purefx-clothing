@@ -48,6 +48,16 @@ class Opening(unittest.TestCase):
         seen = self.heights(top(lambda a, z: 0.115, upto=0.46))
         self.assertTrue(all(p[2] > 0.34 for p in seen), sorted({round(p[2], 2) for p in seen}))
 
+    def test_a_sheet_behind_the_opening_is_no_top(self):
+        shirt = top(lambda a, z: 0.125 if z < 0.2 else 0.1, upto=0.49)
+        seen = self.heights(shirt)
+        self.assertTrue(any(0.24 < p[2] < 0.31 for p in seen), sorted({round(p[2], 2) for p in seen}))
+        self.assertTrue(all(p[2] > 0.14 for p in seen), sorted({round(p[2], 2) for p in seen}))
+
+    def test_a_chest_outside_a_closed_top_is_no_opening(self):
+        shirt = top(lambda a, z: 0.065 if abs(a - math.pi / 2) < 1.2 and z > 0.2 else 0.112, upto=0.495)
+        self.assertEqual(self.heights(shirt), [])
+
     def test_a_shirt_that_lies_on_the_skin_covers_it(self):
         pts, tris = tube(0.1202)
         seen = self.heights((pts, [t for t in tris if max(pts[i][2] for i in t) < 0.351]))
