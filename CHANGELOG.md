@@ -12,6 +12,10 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and run Item pictures again.
 - The skin in a top's opening meets the cloth. Along necklines and lapels it was pressed in by up to 3 cm, which left a dark
   gap or a ragged edge, most of all seen from above. All arms are made again on the next Fit; numbers stay the same.
+- Skin no longer comes through the shoulders and shoulder blades of closed tops when the hands are up. The fit looked at
+  standing, walking and running only; it now looks at hands up too, for men and women.
+- Off-the-shoulder dresses keep smooth shoulders. Where bare skin crosses from the back to the upper arm, some corners were
+  pressed in and left dents.
 - Women's tops no longer get an arm without the chest their neckline shows. Many of the game's tops close the opening with a
   hidden sheet of cloth behind the skin, and that sheet hid the missing chest from the choice of the arm.
 - A woman's fitted body no longer sticks out through closed jackets and hoodies where the chest lay more than 2.5 cm outside

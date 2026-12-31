@@ -32,11 +32,11 @@ def merge(*meshes):
     return pts, tris
 
 
-def write_bin(path, mesh):
+def write_bin(path, mesh, bone=lambda p: 0):
     pts, tris = mesh
     flat = [i for t in tris for i in t]
     data = struct.pack("<II", len(pts), len(flat)) + b"".join(struct.pack("<fff", *p) for p in pts)
-    data += bytes([0, 0, 0, 0] * len(pts)) + bytes([255, 0, 0, 0] * len(pts)) + struct.pack(f"<{len(flat)}I", *flat)
+    data += b"".join(bytes([bone(p), 0, 0, 0]) for p in pts) + bytes([255, 0, 0, 0] * len(pts)) + struct.pack(f"<{len(flat)}I", *flat)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
 
