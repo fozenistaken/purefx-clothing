@@ -4,6 +4,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-31
+
 ### Fixed
 
 - The stores no longer sell the game's checkered placeholder colours. 98 pieces of the game's own clothing mix them in, some
@@ -30,6 +32,7 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   inside the sleeve; they now end 3 cm inside it, as the game's own arms do. The next Fit exports all arms again; numbers
   stay the same.
 - The arm fills a loose short sleeve. It was made thin right behind the hem, so from below the sleeve looked empty.
+- Skin no longer comes through jackets and shirts at the armpits when the arms go up or forward.
 
 ## [0.3.2] - 2026-12-27
 
