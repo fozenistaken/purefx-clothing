@@ -65,20 +65,28 @@ namespace ArmFit.Pipe
                 string ped = Paths.Ped(g), gen = Paths.Gender(g);
                 // 1. the game's arms, tops and undershirts
                 var folders = game.Folders().Where(f => (f == ped || f.StartsWith(ped + "_")) && f != ped + "_p" && !f.StartsWith(ped + "_p_")).OrderBy(f => f).ToList();
-                int nFiles = 0, fi = 0;
+                int nFiles = 0, fi = 0; var looked = Path.Combine(C.Out, "rock", gen, "see-through.v"); bool look = !File.Exists(looked) || File.ReadAllText(looked) != SeeThrough.Version;
+                // the colours of a top whose shader can leave cloth out: the fit reads from them where skin shows through
+                void Colours(string folder, string dir, string top)
+                {
+                    if (!top.StartsWith("jbib_", StringComparison.OrdinalIgnoreCase) || !Studio.LoadYdd(Archives.PathIn(dir, top), null).Any(x => x.AlphaShader && x.UsesVariant)) return;
+                    foreach (var t in game.Files(folder).Where(t => t.StartsWith($"jbib_diff_{top.Split('_')[1]}_", StringComparison.OrdinalIgnoreCase) && t.EndsWith(".ytd", StringComparison.OrdinalIgnoreCase)))
+                    { var to = Archives.PathIn(dir, t); if (!File.Exists(to) && game.Load(folder, t) is { data: not null } x) Write(to, x.data, x.entry); }
+                }
                 foreach (var folder in folders)
                 {
                     string dir = Archives.PathIn(Path.Combine(C.Out, "rock", gen), folder == ped ? "base" : folder);
                     foreach (var f in game.Files(folder).Where(f => Clothing.IsMatch(f)))
                     {
                         string to = Archives.PathIn(dir, f);
-                        if (File.Exists(to)) { nFiles++; continue; }
-                        var (d, e) = game.Load(folder, f); if (d == null) continue;
-                        Write(to, d, e); nFiles++;
+                        bool there = File.Exists(to);
+                        if (!there) { var (d, e) = game.Load(folder, f); if (d == null) continue; Write(to, d, e); }
+                        nFiles++; if (!there || look) Colours(folder, dir, f);
                     }
                     fi++;
                     Console.WriteLine($"progress: game clothing {(gi * 100 + fi * 60 / Math.Max(1, folders.Count)) / genders.Count}%");
                 }
+                SafeFile.WriteAllText(looked, SeeThrough.Version);
                 // the skeleton: not in a clothing folder; the copy the game loads (highest priority)
                 var yft = game.FindByName(ped + ".yft");
                 if (yft.data != null) Write(Path.Combine(C.Out, "rock", gen, "base", ped + ".yft"), yft.data, yft.entry);

@@ -1210,7 +1210,7 @@ async function optPacks() {
 // ---- game data: read once from the user's GTA folder and packs (PureFX engine extract), again when they change
 let gameDataReady = false;
 // raise GAME_DATA when extract writes new or different files
-const GAME_DATA = 3;
+const GAME_DATA = 4;
 const gameStamp = packs => JSON.stringify({ data: GAME_DATA, gta: S.gta, packs, build: +S.gameBuild || 0, genders: genders().join('') });
 async function checkGameData() {
   gameDataReady = false;

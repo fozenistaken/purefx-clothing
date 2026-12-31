@@ -119,7 +119,7 @@ namespace ArmFit.Pipe
             }
         }
 
-        static MeshBin Joined(List<Geo> parts)
+        internal static MeshBin Joined(List<Geo> parts)
         {
             var m = new MeshBin { VC = parts.Sum(g => g.VC), P = parts.SelectMany(g => g.P).Select(x => (double)x).ToArray(), I = parts.SelectMany(g => g.BI).ToArray(), W = parts.SelectMany(g => g.BW).ToArray() };
             int first = 0; var tris = new List<int>(); foreach (var g in parts) { tris.AddRange(g.T.Select(v => v + first)); first += g.VC; }
@@ -245,13 +245,19 @@ namespace ArmFit.Pipe
         }
 
         /// <summary>Per arm the skin (m2) that `body` shows in the top's opening, not hidden by the head, and the arm has not
-        /// within a centimetre of it. The arm score can't see it: a sheet of cloth behind the opening hides the hole.</summary>
-        public static double[] Missing(MeshBin body, MeshBin cloth, MeshBin head, Pose pose, IEnumerable<MeshBin> arms)
+        /// within a centimetre of it. The arm score can't see it: a sheet of cloth behind the opening hides the hole. `solid`
+        /// is the cloth without its see-through parts: skin behind those counts too, up to Under below its place, because a
+        /// fitted body is pressed in there.</summary>
+        public static double[] Missing(MeshBin body, MeshBin cloth, MeshBin head, Pose pose, IEnumerable<MeshBin> arms, MeshBin solid = null)
         {
             RayMesh Posed(MeshBin m) { var g = AsGeo(m, false); Studio.Pose(new[] { g }, pose); return new RayMesh(new MeshBin { VC = m.VC, P = g.PP.Select(x => (double)x).ToArray(), I = m.I, W = m.W, T = m.T }); }
             var shown = new List<(V3 at, V3 n, double area)>(); Free(body, cloth, pose, out _, shown); var face = Posed(head); var top = Posed(cloth);
-            var open = shown.Where(x => Seen(x.at - x.n * 0.0005, x.n, face, top)).ToArray();
-            return arms.Select(arm => { var skin = Posed(arm); return open.Where(x => skin.Hit(x.at + x.n * 0.01, -x.n, 0.02) > 0.02).Sum(x => x.area); }).ToArray();
+            var open = shown.Where(x => Seen(x.at - x.n * 0.0005, x.n, face, top)).ToArray(); var behind = solid == null ? open[..0] : Behind(body, pose, face, top, Posed(solid));
+            return arms.Select(arm =>
+            {
+                var skin = Posed(arm); double Lacks((V3 at, V3 n, double area)[] of, double deep) => of.Where(x => skin.Hit(x.at + x.n * 0.01, -x.n, 0.01 + deep) > 0.01 + deep).Sum(x => x.area);
+                return Lacks(open, 0.01) + Lacks(behind, Under);
+            }).ToArray();
         }
 
         /// <summary>The corners of bare arms: seen arm skin in pieces of at least 150 cm2. A fold of the sleeve deep inside the
@@ -275,7 +281,21 @@ namespace ArmFit.Pipe
             var opening = Opening(arm, posed, new RayMesh(cloth), new bool[arm.VC]); return Enumerable.Range(0, arm.VC).Where(v => opening[v]).ToArray();
         }
 
+        /// <summary>The body's skin that shows only through see-through cloth.</summary>
+        static (V3 at, V3 n, double area)[] Behind(MeshBin body, Pose pose, RayMesh face, RayMesh top, RayMesh solid)
+        {
+            var g = AsGeo(body, true); Studio.Pose(new[] { g }, pose); V3 At(float[] a, int v) => new(a[v * 3], a[v * 3 + 1], a[v * 3 + 2]);
+            var found = new (V3 at, V3 n, double area)[body.TC];
+            Nd.ParallelFor(body.TC, t =>
+            {
+                V3 a = At(g.PP, body.T[t * 3]), b = At(g.PP, body.T[t * 3 + 1]), c = At(g.PP, body.T[t * 3 + 2]), p = (a + b + c) * (1 / 3.0), n = (At(g.PN, body.T[t * 3]) + At(g.PN, body.T[t * 3 + 1]) + At(g.PN, body.T[t * 3 + 2])).Norm();
+                if (!Seen(p - n * 0.0005, n, face, top) && Seen(p - n * 0.0005, n, face, solid)) found[t] = (p, n, (b - a).Cross(c - a).Len / 2);
+            });
+            return found.Where(x => x.area > 0).ToArray();
+        }
+
         const double Sheet = 0.009;
+        const double Under = 0.04;
         const float Far = 0.05f;
         static readonly V3[] Views = (from up in new[] { 0.0, 25.0, 50.0, 75.0 } from a in Enumerable.Range(0, 16) let r = a * Math.PI / 8 let e = up * Math.PI / 180 select new V3(Math.Cos(r) * Math.Cos(e), Math.Sin(r) * Math.Cos(e), Math.Sin(e))).ToArray();
         static bool Seen(V3 p, V3 n, params RayMesh[] behind) => Views.Any(d => d.Dot(n) > 0.1 && behind.All(m => double.IsInfinity(m.Hit(p, d, 2))));
