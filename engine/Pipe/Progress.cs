@@ -16,7 +16,7 @@ namespace ArmFit.Pipe
         {
             ["assets"] = 0.5, ["top"] = 0.1, ["layer"] = 0.9, ["seen"] = 1.1, ["layer2"] = 1.6, ["cut"] = 0.6,
             ["merge"] = 0.05, ["rockcut"] = 2.0, ["score"] = 1.4, ["export"] = 1.0, ["arm"] = 0.8,
-            ["armrough"] = 0.2, ["thinarm"] = 7.0, ["body"] = 10.0, ["armgen"] = 2.0,
+            ["armrough"] = 0.2, ["thinarm"] = 7.0, ["body"] = 10.0, ["armgen"] = 2.0, ["sleeve"] = 4.0,
         };
         const double Prior = 3;
         sealed class Kind { public int Total, Done, Timed; public double Busy; public long Since = -1; }

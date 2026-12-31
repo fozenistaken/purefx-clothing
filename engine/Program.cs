@@ -2375,6 +2375,14 @@ switch (args[0])
         }
         break;
     }
+    case "sleevecut":
+    {
+        // sleevecut <skeleton.yft> <poses.json> <arm.ydd> <out.ydd> <top.ydd|top.bin>[+<shirt.ydd>]...|@<list.txt> : the arm without the skin deep inside the sleeves of all these tops
+        var poses = Skel.Load(args[1]).FromGameCapture(args[2]).poses;
+        var (dropped, of) = ArmFit.Pipe.SleeveCut.Make(args[3], args[4], args.Skip(5).SelectMany(f => f[0] == '@' ? File.ReadAllLines(f[1..]) : new[] { f }).Select(f => f.EndsWith(".bin", StringComparison.OrdinalIgnoreCase) ? ArmFit.Pipe.MeshBin.Load(f) : ArmFit.Pipe.FitArm.Joined(f.Split('+').SelectMany(x => ArmFit.Pipe.Studio.LoadYdd(x, null)).ToList())), poses);
+        Console.WriteLine($"{Path.GetFileName(args[4])}: {dropped} of {of} triangles cut");
+        break;
+    }
     case "yddexport":
     {
         // yddexport <src.ydd> <arm.bin> <out.ydd> : writes a generated arm as a real GTA drawable. The source is the Rockstar
@@ -3595,6 +3603,13 @@ switch (args[0])
         // lacks <body.bin> <top.bin> <the top's solid part.bin> <head.bin> <arm.bin>... : cm2 of skin each arm misses in the bind pose (FitArm.Missing)
         Console.WriteLine("lacks: " + string.Join(" ", ArmFit.Pipe.FitArm.Missing(ArmFit.Pipe.MeshBin.Load(args[1]), ArmFit.Pipe.MeshBin.Load(args[2]), ArmFit.Pipe.MeshBin.Load(args[4]), new Pose { Name = "bind", Skin = Array.Empty<SharpDX.Matrix>() },
             args.Skip(5).Select(ArmFit.Pipe.MeshBin.Load), ArmFit.Pipe.MeshBin.Load(args[3])).Select(x => (x * 1e4).ToString("F0")))); break;
+    case "sleevehidden":
+    {
+        // sleevehidden <arm.bin> <top.bin>... : the skin vertices deep inside the sleeves of all these tops, in the bind pose (SleeveCut.Hidden), one line of numbers
+        var rest = new Pose { Name = "rest", Skin = Enumerable.Repeat(SharpDX.Matrix.Identity, 256).ToArray(), Joint = new SharpDX.Vector3[256] };
+        var gone = ArmFit.Pipe.SleeveCut.Hidden(ArmFit.Pipe.MeshBin.Load(args[1]), args.Skip(2).Select(ArmFit.Pipe.MeshBin.Load), new[] { rest });
+        Console.WriteLine("hidden: " + string.Join(" ", Enumerable.Range(0, gone.Length).Where(v => gone[v]))); break;
+    }
     case "slimsleeve":
         // slimsleeve <arm15.bin> <top.bin...> : the slim-sleeve test of the torso choice
         { var arm = ArmFit.Pipe.MeshBin.Load(args[1]); foreach (var f in args.Skip(2)) Console.WriteLine($"{Path.GetFileName(f)}	{ArmFit.Pipe.Pipeline.IsSlimSleeve(ArmFit.Pipe.MeshBin.Load(f), arm)}"); }
