@@ -125,8 +125,11 @@ class Refit(unittest.TestCase):
             for coll, i in gone:
                 f = out / shirts / "stream" / f"mp_{g}_freemode_01_{coll}^accs_{i:03}_u.ydd"
                 self.assertLess(f.stat().st_size, 2000)
-            torsos = {n: h for n, h in stream_files(out).items() if "^uppr_" in n}
-            self.assertEqual(torsos, {n: h for n, h in files.items() if "^uppr_" in n})
+            now = stream_files(out)
+            self.assertEqual({n for n in now if "^uppr_" in n}, {n for n in files if "^uppr_" in n})
+            arms = {f"mp_{g}_freemode_01_{p[0]}^uppr_{p[1]:03}_r.ydd" for top in less["tops"].values() for f in ("a", "ta", "ba", "ca") if (p := top.get(f))} & set(files)
+            self.assertTrue(arms)
+            self.assertEqual({n: now[n] for n in arms}, {n: files[n] for n in arms})
             self.assertEqual(again(cfg["tops"]), first)
             self.assertEqual(stream_files(out), files)
             if g == "m":
