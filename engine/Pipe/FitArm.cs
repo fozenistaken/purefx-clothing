@@ -260,16 +260,16 @@ namespace ArmFit.Pipe
             }).ToArray();
         }
 
-        /// <summary>The corners of bare arms: seen arm skin in pieces of at least 150 cm2. A fold of the sleeve deep inside the
-        /// arm shows skin too, a few square centimetres of it.</summary>
-        static HashSet<int> BareArm(int[][] shown, int[] weld, Func<int[], double> size)
+        /// <summary>The corners of bare arms: seen arm skin in pieces of at least `least` (m2). A fold of the sleeve deep inside
+        /// the arm shows skin too, a few square centimetres of it.</summary>
+        internal static HashSet<int> BareArm(int[][] shown, int[] weld, Func<int[], double> size, double least = 0.015)
         {
             var bare = new HashSet<int>(); var around = Enumerable.Range(0, shown.Length).SelectMany(i => shown[i].Select(v => (i, at: weld[v]))).ToLookup(x => x.at, x => x.i); var done = new bool[shown.Length];
             for (int first = 0; first < shown.Length; first++)
             {
                 if (done[first]) continue; var piece = new List<int> { first }; done[first] = true;
                 for (int k = 0; k < piece.Count; k++) foreach (int v in shown[piece[k]]) foreach (int j in around[weld[v]]) if (!done[j]) { done[j] = true; piece.Add(j); }
-                if (piece.Sum(i => size(shown[i])) >= 0.015) bare.UnionWith(piece.SelectMany(i => shown[i]).Select(v => weld[v]));
+                if (piece.Sum(i => size(shown[i])) >= least) bare.UnionWith(piece.SelectMany(i => shown[i]).Select(v => weld[v]));
             }
             return bare;
         }
@@ -302,13 +302,13 @@ namespace ArmFit.Pipe
         static readonly double[][] Across = { new[] { 1 / 3.0, 1 / 3.0, 1 / 3.0 }, new[] { 0.8, 0.1, 0.1 }, new[] { 0.1, 0.8, 0.1 }, new[] { 0.1, 0.1, 0.8 }, new[] { 0.45, 0.45, 0.1 }, new[] { 0.45, 0.1, 0.45 }, new[] { 0.1, 0.45, 0.45 } };
 
         /// <summary>How much of a vertex follows the arm (upper arm to hand), 0..1.</summary>
-        static double ArmShare(MeshBin m, int v)
+        internal static double ArmShare(MeshBin m, int v)
         {
             double s = 0; for (int k = 0; k < 4; k++) if (m.I[v * 4 + k] is >= 40 and <= 66 or >= 69 and <= 96) s += m.W[v * 4 + k];
             return s / 255;
         }
 
-        static Geo AsGeo(MeshBin m, bool normals)
+        internal static Geo AsGeo(MeshBin m, bool normals)
         {
             var g = new Geo { P = m.P.Select(x => (float)x).ToArray(), N = new float[m.VC * 3], BI = m.I, BW = m.W, T = m.T };
             if (!normals) return g;

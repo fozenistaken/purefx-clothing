@@ -1551,7 +1551,8 @@ namespace ArmFit.Pipe
                 if (f != null && c != "r8" && c != "cur" && !c.StartsWith("cust:") && !c.StartsWith("game:")) torsos.Want(TorsoUse("arm", k), FilesOf(k), f);
             torsos.Place();
             FitSlots.Spot Fixed(string c) => torsos.Of(FitSlots.Id("torso", "fixed", c, c));
-            var torsoMap = new Dictionary<string, object>();
+            var torsoMap = new Dictionary<string, object>(); var worn = new Dictionary<FitSlots.Spot, SortedSet<string>>();
+            void Wears(FitSlots.Spot spot, string cloth) { if (!worn.TryGetValue(spot, out var l)) worn[spot] = l = new(StringComparer.Ordinal); l.Add(cloth); }
             foreach (var k in keys)
             {
                 var m = new Dictionary<string, object>();
@@ -1560,7 +1561,7 @@ namespace ArmFit.Pipe
                     if (st != "t" && OneShirt(k)) continue;   // optional and T-shirt-only tops
                     var c = picks[k][st];
                     if (game8(c)) { m[kind] = new object[] { "", 8, "Rockstar 8" }; continue; }
-                    var spot = TorsoMesh(st, k) == null ? Fixed(c) : torsos.Of(TorsoUse(kind, k));
+                    var spot = TorsoMesh(st, k) == null ? Fixed(c) : torsos.Of(TorsoUse(kind, k)); Wears(spot, Path.Combine(W, "torso", st, $"top_{N(k)}.bin"));
                     m[kind] = new object[] { spot.Coll, spot.Index, c == "gen" ? "generated for this top + shirt" : c == "in" ? "whole body, pushed in under this top + shirt" : c == "thin" ? names[c] + " for this top + shirt" : st == "b" ? names[c].Replace(" (generated)", "") + " + this shirt's V" : names[c] };
                 }
                 torsoMap[k] = m;
@@ -1574,13 +1575,25 @@ namespace ArmFit.Pipe
                 if (c.StartsWith("game:")) { armMap[k] = new object[] { "", int.Parse(c[5..]), "game torso" }; continue; }
                 if (c.StartsWith("cust:")) { var p = c.Split(':'); armMap[k] = new object[] { p[1], int.Parse(p[2]), "custom torso" }; continue; }
                 if (f == null && !fixedOnes.Contains(c)) continue;
-                var spot = f != null ? torsos.Of(TorsoUse("arm", k)) : Fixed(c);
+                var spot = f != null ? torsos.Of(TorsoUse("arm", k)) : Fixed(c); Wears(spot, TopBin(k));
                 armMap[k] = new object[] { spot.Coll, spot.Index, c == "thin" ? "thin arms for this top" : c == "thinv" ? "thin arms + chest in the V, for this top" : c == "thinw" ? "hands + wrist, for this top" : c == "thinwv" ? "hands + wrist + neck and chest in the V, for this top" : c == "thinf" ? "thin arms + body, covered skin pushed in, for this top" : c == "body" ? Body.Women ? "whole body, covered skin pushed in, for this top" : "custom torso, covered skin pushed in, for this top" : c == "gen" ? "skin this top shows" : names.GetValueOrDefault(c, c) };
             }
             var torsoColls = torsos.Slots.Names.Where(n => torsos.Slots.Size(n) > 0).ToList();
             torsos.KeepOld(hash => File.Exists(Made(hash)));
             Prog.Left("export", torsoColls.SelectMany(coll => Enumerable.Range(0, torsos.Slots.Size(coll)).Select(i => torsos.At(new(coll, i))))
                 .Where(x => x.hash != null && !File.Exists(Made(x.hash)) && !File.Exists(Path.ChangeExtension(x.mesh, ".ydd"))).Select(x => x.hash).Distinct().Count());
+            var calm = new Lazy<List<Pose>>(() => Skel.Load(Paths.Yft(G)).FromGameCapture(C.PosesCalm).poses);
+            string Sleeved(string hash, FitSlots.Spot spot)
+            {
+                if (!worn.TryGetValue(spot, out var tops)) return Made(hash);
+                var id = string.Join("|", tops.Select(f => Convert.ToHexString(System.Security.Cryptography.MD5.HashData(File.ReadAllBytes(f)))).Prepend($"{SleeveCut.Version}|{hash}"));
+                var cut = Path.Combine(W, "export", "torso", "cut", Convert.ToHexString(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(id))) + ".ydd");
+                if (File.Exists(cut)) { Prog.Skip("sleeve"); return cut; }
+                Directory.CreateDirectory(Path.GetDirectoryName(cut)); Prog.Start("sleeve");
+                SleeveCut.Make(Made(hash), cut, tops.Select(MeshBin.Load), calm.Value); Prog.Done("sleeve");
+                return cut;
+            }
+            Prog.Left("sleeve", worn.Count);
             foreach (var coll in torsoColls)
             {
                 string tb = $"{ped}_{coll}"; int cnt = torsos.Slots.Size(coll);
@@ -1599,7 +1612,7 @@ namespace ArmFit.Pipe
                             else { Prog.Start("export"); Self($"export_torso_{coll}_{i}", null, "yddexport", Base("uppr", 15), bin, made); Prog.Done("export"); }
                             if (File.Exists(bin + ".tex")) SafeFile.Copy(File.ReadAllText(bin + ".tex"), made + ".ytd", true);
                         }
-                        if (File.Exists(made)) SafeFile.Copy(made, o, true);
+                        if (File.Exists(made)) SafeFile.Copy(Sleeved(hash, new(coll, i)), o, true);
                         if (!File.Exists(o) || new FileInfo(o).Length == 0) throw new Exception($"torso drawable {i} of {coll} was not written ({bin})");
                     }
                     SafeFile.Copy(hash != null && File.Exists(Made(hash) + ".ytd") ? Made(hash) + ".ytd" : Path.Combine(C.Textures, "arm.ytd"), Path.Combine(tstream, $"{tb}^uppr_diff_{i:000}_a_whi.ytd"), true);
