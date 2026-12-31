@@ -2379,8 +2379,13 @@ switch (args[0])
     {
         // sleevecut <skeleton.yft> <poses.json> <arm.ydd> <out.ydd> <top.ydd|top.bin>[+<shirt.ydd>]...|@<list.txt> (ARMFIT_FULLARM=<arm.ydd>: the arm the fit started from) : the arm without the skin deep inside the sleeves of all these tops
         var poses = Skel.Load(args[1]).FromGameCapture(args[2]).poses;
-        var (dropped, of) = ArmFit.Pipe.SleeveCut.Make(args[3], args[4], args.Skip(5).SelectMany(f => f[0] == '@' ? File.ReadAllLines(f[1..]) : new[] { f }).Select(f => f.EndsWith(".bin", StringComparison.OrdinalIgnoreCase) ? ArmFit.Pipe.MeshBin.Load(f) : ArmFit.Pipe.FitArm.Joined(f.Split('+').SelectMany(x => ArmFit.Pipe.Studio.LoadYdd(x, null)).ToList())), poses,
-            Environment.GetEnvironmentVariable("ARMFIT_FULLARM") is string fullArm ? ArmFit.Pipe.FitArm.Joined(ArmFit.Pipe.Studio.LoadYdd(fullArm, null)) : null);
+        var worn = args.Skip(5).SelectMany(f => f[0] == '@' ? File.ReadAllLines(f[1..]) : new[] { f }).ToList();
+        ArmFit.Pipe.MeshBin Cloth(string f, bool solid) => f.EndsWith(".bin", StringComparison.OrdinalIgnoreCase) ? ArmFit.Pipe.MeshBin.Load(f) : ArmFit.Pipe.MeshBin.Merge(f.Split('+').Select(x =>
+        {
+            var part = ArmFit.Pipe.FitArm.Joined(ArmFit.Pipe.Studio.LoadYdd(x, null)); return solid ? ArmFit.Pipe.SeeThrough.Solid(part, x, ArmFit.Pipe.SeeThrough.Textures(x)) ?? part : part;
+        }).ToArray());
+        var (dropped, of) = ArmFit.Pipe.SleeveCut.Make(args[3], args[4], worn.Select(f => Cloth(f, false)), poses,
+            Environment.GetEnvironmentVariable("ARMFIT_FULLARM") is string fullArm ? ArmFit.Pipe.FitArm.Joined(ArmFit.Pipe.Studio.LoadYdd(fullArm, null)) : null, worn.Select(f => Cloth(f, true)).ToList());
         Console.WriteLine($"{Path.GetFileName(args[4])}: {dropped} of {of} triangles cut");
         break;
     }

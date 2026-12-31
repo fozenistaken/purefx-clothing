@@ -61,9 +61,9 @@ namespace ArmFit.Pipe
 
         /// <summary>The arm with the size of `full` (the same vertices, not fitted) as deep as its skin stays, then pressed in
         /// where a top touches it. The shoulder keeps its fit.</summary>
-        public static MeshBin Filled(MeshBin arm, MeshBin full, IReadOnlyList<MeshBin> tops, IReadOnlyList<Pose> poses)
+        public static MeshBin Filled(MeshBin arm, MeshBin full, IReadOnlyList<MeshBin> tops, IReadOnlyList<Pose> poses, IReadOnlyList<MeshBin> solid = null)
         {
-            var bare = Bare(arm, tops, poses); var deep = Depth(arm, bare, 1); var grown = new double[arm.VC]; var P = (double[])arm.P.Clone();
+            var bare = Bare(arm, solid ?? tops, poses); var deep = Depth(arm, bare, 1); var grown = new double[arm.VC]; var P = (double[])arm.P.Clone();
             for (int v = 0; v < arm.VC; v++)
             {
                 double back = Math.Clamp((Inside + 0.04 - deep[v]) / 0.02, 0, 1) * Math.Clamp((FitArm.ArmShare(arm, v) - 0.7) / 0.25, 0, 1);
@@ -78,13 +78,14 @@ namespace ArmFit.Pipe
         }
 
         /// <summary>The finished arm model, every level of detail. An arm several tops wear loses only what all of them hide.
-        /// `full` is the arm the fit started from; null, or an arm with other vertices, leaves the size alone.
+        /// `full` is the arm the fit started from; null, or an arm with other vertices, leaves the size alone. `solid` holds the
+        /// tops without their see-through cloth, which hides no skin.
         /// Returns the triangles dropped from the finest level and their number before.</summary>
-        public static (int dropped, int of) Make(string armPath, string outPath, IEnumerable<MeshBin> tops, IReadOnlyList<Pose> poses, MeshBin full = null)
+        public static (int dropped, int of) Make(string armPath, string outPath, IEnumerable<MeshBin> tops, IReadOnlyList<Pose> poses, MeshBin full = null, IReadOnlyList<MeshBin> solid = null)
         {
             var arm = FitArm.Joined(Studio.LoadYdd(armPath, null)); var worn = tops.ToList();
-            var now = full != null && full.VC == arm.VC && full.W.AsSpan().SequenceEqual(arm.W) ? Filled(arm, full, worn, poses) : arm;
-            return Apply(armPath, outPath, arm, now, Hidden(now, worn, poses));
+            var now = full != null && full.VC == arm.VC && full.W.AsSpan().SequenceEqual(arm.W) ? Filled(arm, full, worn, poses, solid) : arm;
+            return Apply(armPath, outPath, arm, now, Hidden(now, solid ?? worn, poses));
         }
 
         static (int dropped, int of) Apply(string armPath, string outPath, MeshBin arm, MeshBin now, bool[] gone)

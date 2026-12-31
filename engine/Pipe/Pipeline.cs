@@ -662,6 +662,9 @@ namespace ArmFit.Pipe
         static string SolidBin(string key) => Path.Combine(W, "tops", $"solid_{N(key)}.bin");
         static MeshBin Solid(string key) => File.Exists(SolidBin(key)) ? MeshBin.Load(SolidBin(key)) : null;
 
+        /// <summary>The solid part beside a top_ file, or the file itself when the top has no see-through cloth.</summary>
+        static string SolidBeside(string top) => Path.Combine(Path.GetDirectoryName(top), "solid_" + Path.GetFileName(top)["top_".Length..]) is var f && File.Exists(f) ? f : top;
+
         static void SaveSolid(string k, string ydd)
         {
             var f = SolidBin(k); var textures = SeeThrough.Textures(ydd); var note = $"{SeeThrough.Version}{(Repaired(k) ? " repaired" : "")}|{string.Join(",", textures.Prepend(ydd).Select(SourceNote))}";
@@ -1587,11 +1590,12 @@ namespace ArmFit.Pipe
             string Sleeved(string hash, FitSlots.Spot spot)
             {
                 if (!worn.TryGetValue(spot, out var tops)) return Made(hash);
-                var id = string.Join("|", tops.Select(f => Convert.ToHexString(System.Security.Cryptography.MD5.HashData(File.ReadAllBytes(f)))).Prepend($"{SleeveCut.Version}|{hash}"));
+                var solid = tops.Select(SolidBeside).ToList();
+                var id = string.Join("|", tops.Concat(solid.Except(tops)).Select(f => Convert.ToHexString(System.Security.Cryptography.MD5.HashData(File.ReadAllBytes(f)))).Prepend($"{SleeveCut.Version}|{hash}"));
                 var cut = Path.Combine(W, "export", "torso", "cut", Convert.ToHexString(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(id))) + ".ydd");
                 if (File.Exists(cut)) { Prog.Skip("sleeve"); return cut; }
                 Directory.CreateDirectory(Path.GetDirectoryName(cut)); Prog.Start("sleeve");
-                SleeveCut.Make(Made(hash), cut, tops.Select(MeshBin.Load), calm.Value, full.Value); Prog.Done("sleeve");
+                SleeveCut.Make(Made(hash), cut, tops.Select(MeshBin.Load), calm.Value, full.Value, solid.Select(MeshBin.Load).ToList()); Prog.Done("sleeve");
                 return cut;
             }
             Prog.Left("sleeve", worn.Count);
