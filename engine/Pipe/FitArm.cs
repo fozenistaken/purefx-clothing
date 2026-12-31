@@ -10,7 +10,7 @@ namespace ArmFit.Pipe
     public static class FitArm
     {
         /// <summary>Goes up when Make moves the skin differently: fitted torsos of an earlier version are made again.</summary>
-        public const string Version = "2";
+        public const string Version = "3";
 
         public static (int moved, float most) Make(string armPath, string topPath, string outPath, double clear, IReadOnlyList<Pose> poses, bool keepEdges = false, MeshBin cloth = null, bool coveredEdgesMove = false)
         {
@@ -189,7 +189,9 @@ namespace ArmFit.Pipe
         /// at an arm that is not bare is the fold of an armpit: both are pokes. When 500 cm2 of open skin or
         /// more has cloth up to 6 cm behind a fifth of it as well, the top is closed and the whole chest lies outside it. Many
         /// tops close their opening with a sheet of cloth behind the skin (Sheet deep or more, from the neck, off the arms): all
-        /// the skin over it is the opening. Cloth within half a millimetre of the skin covers it.</summary>
+        /// the skin over it is the opening. A dress with bare shoulders has such a sheet under the upper arms too: there the
+        /// triangles that show half or more, with the sheet at least half of Sheet behind them, belong to the opening with all
+        /// their corners. Cloth within half a millimetre of the skin covers it.</summary>
         static bool[] Opening(MeshBin arm, Geo posed, RayMesh cloth, bool[] seen, List<(V3 at, V3 n, double area)> shown = null)
         {
             V3 At(float[] a, int v) => new(a[v * 3], a[v * 3 + 1], a[v * 3 + 2]);
@@ -217,7 +219,7 @@ namespace ArmFit.Pipe
             for (int i = 0; i < body.Length; i++) if (body[i].Any(v => onArm[v] ? bareArm.Contains(weld[v]) : Neck(v))) Reach(i);
             while (next.TryDequeue(out int i)) foreach (int v in body[i]) foreach (int j in around[weld[v]]) Reach(j);
             var open = Enumerable.Range(0, body.Length).Where(i => reached[i]).ToArray(); var skin = open.SelectMany(i => bare[i]).ToArray(); double size = open.Sum(i => Area(i, bare[i].Count));
-            var done = new bool[body.Length]; var edge = new bool[body.Length]; var poke = new bool[body.Length];
+            var done = new bool[body.Length]; var edge = new bool[body.Length]; var poke = new bool[body.Length]; var shoulder = new bool[body.Length];
             for (int first = 0; first < body.Length; first++)
             {
                 if (done[first] || tucked[first].Count == 0) continue;
@@ -225,15 +227,17 @@ namespace ArmFit.Pipe
                 for (int k = 0; k < patch.Count; k++) foreach (int v in body[patch[k]]) foreach (int j in around[weld[v]]) if (!done[j] && tucked[j].Count > 0) { done[j] = true; patch.Add(j); }
                 var arms = patch.SelectMany(i => body[i]).Where(v => ArmShare(arm, v) >= 0.1).ToArray();
                 bool neckline = patch.Any(i => body[i].Any(Neck)); var deep = patch.SelectMany(i => tucked[i]).Select(x => x.deep).Order().ToArray();
-                if (neckline && arms.Length * 20 <= patch.Count && deep[deep.Length / 2] >= Sheet) { foreach (int i in patch) edge[i] = true; continue; }
-                if (size > 0.05 && patch.Sum(i => Area(i, tucked[i].Count)) > size && skin.Count(x => cloth.Hit(x.at, -x.n, 0.06) <= 0.06) * 5 > skin.Length) return new bool[arm.VC];
-                if (!patch.Any(i => body[i].Any(v => around[weld[v]].Any(j => reached[j]))) || patch.Sum(i => Area(i, tucked[i].Count)) > size || arms.Length > 0 && !arms.Any(v => bareArm.Contains(weld[v]))) { foreach (int i in patch) poke[i] = true; continue; }
+                bool sheet = neckline && deep[deep.Length / 2] >= Sheet, touches = patch.Any(i => body[i].Any(v => around[weld[v]].Any(j => reached[j]))); double under = patch.Sum(i => Area(i, tucked[i].Count));
+                if (sheet && arms.Length * 20 <= patch.Count) { foreach (int i in patch) edge[i] = true; continue; }
+                if (sheet && touches && under <= size) { foreach (int i in patch) if ((bare[i].Count + tucked[i].Count) * 2 >= Across.Length && tucked[i].Average(x => x.deep) >= Sheet / 2) edge[i] = shoulder[i] = true; continue; }
+                if (size > 0.05 && under > size && skin.Count(x => cloth.Hit(x.at, -x.n, 0.06) <= 0.06) * 5 > skin.Length) return new bool[arm.VC];
+                if (!touches || under > size || arms.Length > 0 && !arms.Any(v => bareArm.Contains(weld[v]))) { foreach (int i in patch) poke[i] = true; continue; }
                 Nd.ParallelFor(patch.Count, k => { int i = patch[k]; edge[i] = neckline && body[i].Any(v => P[v].Z > top - 0.15) || tucked[i].Any(p => skin.Any(q => (q.at - p.at).Len < 0.03)); });
             }
             var opening = new bool[arm.VC];
             for (int i = 0; i < body.Length; i++) if (reached[i] && !poke[i] || edge[i])
             {
-                foreach (int v in body[i]) if (!onArm[v]) opening[v] = true;
+                foreach (int v in body[i]) if (!onArm[v] || shoulder[i]) opening[v] = true;
                 if (shown == null) continue;
                 if (reached[i]) shown.AddRange(bare[i].Select(x => (x.at, x.n, Area(i, 1)))); if (edge[i]) shown.AddRange(tucked[i].Select(x => (x.at, x.n, Area(i, 1))));
             }

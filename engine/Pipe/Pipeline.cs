@@ -236,6 +236,15 @@ namespace ArmFit.Pipe
             return file;
         }
 
+        /// <summary>The poses a body is fitted to: the calm ones, and hands up, which lifts the shoulders through a top that
+        /// covers them in every calm pose.</summary>
+        static List<Pose> BodyPoses()
+        {
+            var sk = Skel.Load(Paths.Yft(G)); var list = sk.FromGameCapture(C.PosesCalm).poses;
+            if (!list.Any(p => p.Name == "handsup")) list.AddRange(sk.FromGameCapture(C.Poses).poses.Where(p => p.Name == "handsup"));
+            return list;
+        }
+
         static string TopKey(string key)
         {
             var p = key.Trim().Split(':');
@@ -440,28 +449,28 @@ namespace ArmFit.Pipe
             Log($"button-up V parts: {n} of {keys.Count} tops measured");
         }
 
-        /// <summary>A thin arm written to f (FitArm.Thin over the calm poses and the jump frames).</summary>
+        /// <summary>A thin arm written to f (FitArm.Thin over the body poses and the jump frames).</summary>
         static void Thin(string f, MeshBin arm, string cloth, string what)
         {
             Prog.Start("thinarm");
-            FitArm.Thin(arm, MeshBin.Load(cloth), CalmSet, out var info).Save(f); SafeFile.WriteAllText(f + ".v", ThinArm.Version);
+            FitArm.Thin(arm, MeshBin.Load(cloth), ThinSet, out var info).Save(f); SafeFile.WriteAllText(f + ".v", ThinArm.Version);
             Log($"{what}: {info}"); Prog.Done("thinarm");
         }
 
         static bool NeedThin(string f, params string[] inputs) => Need(f, inputs) || !Noted(f, ThinArm.Version);
 
-        static readonly object calmLock = new();
-        static IReadOnlyList<Pose> calmSet;
-        static IReadOnlyList<Pose> CalmSet
+        static readonly object thinLock = new();
+        static IReadOnlyList<Pose> thinSet;
+        static IReadOnlyList<Pose> ThinSet
         {
             get
             {
-                lock (calmLock)
+                lock (thinLock)
                 {
-                    if (calmSet != null) return calmSet;
-                    var sk = Skel.Load(Paths.Yft(G)); var list = sk.FromGameCapture(C.PosesCalm).poses;
-                    if (ArmPoses != C.Poses) list.AddRange(sk.FromGameCapture(ArmPoses).poses.Where(p => p.Name.StartsWith("jump_")));
-                    return calmSet = list;
+                    if (thinSet != null) return thinSet;
+                    var list = BodyPoses();
+                    if (ArmPoses != C.Poses) list.AddRange(Skel.Load(Paths.Yft(G)).FromGameCapture(ArmPoses).poses.Where(p => p.Name.StartsWith("jump_")));
+                    return thinSet = list;
                 }
             }
         }
@@ -1312,7 +1321,7 @@ namespace ArmFit.Pipe
             if (showing.Count > 0)
             {
                 var files = Catalog.Tops(G).GroupBy(x => x.Key).ToDictionary(x => x.Key, x => x.First().File); var textures = Catalog.TorsoTextures(G);
-                var poses = Skel.Load(Paths.Yft(G)).FromGameCapture(C.PosesCalm).poses; var made = new List<string>();
+                var poses = BodyPoses(); var made = new List<string>();
                 Prog.Left("body", showing.Count);
                 foreach (var (k, pick) in showing)
                 {
@@ -1352,7 +1361,7 @@ namespace ArmFit.Pipe
         /// not scored: a sheet of cloth behind the opening hides their hole from the score, and they won with it.</summary>
         static Dictionary<string, HashSet<string>> Whole(List<string> ks, Dictionary<string, BodyPick.BodyModel> bodyOf, Func<string, Func<string, string>> fileOf, string[] cands)
         {
-            var idle = CalmSet.First(p => p.Name == "idle"); var head = MeshBin.Load(A("head.bin")); var res = new System.Collections.Concurrent.ConcurrentDictionary<string, HashSet<string>>();
+            var idle = ThinSet.First(p => p.Name == "idle"); var head = MeshBin.Load(A("head.bin")); var res = new System.Collections.Concurrent.ConcurrentDictionary<string, HashSet<string>>();
             Nd.ParallelFor(ks.Count, i =>
             {
                 var k = ks[i]; var arms = cands.Select(c => (c, f: fileOf(c)?.Invoke(k))).Where(x => x.f != null && File.Exists(x.f)).ToList();
@@ -1386,7 +1395,7 @@ namespace ArmFit.Pipe
             Log($"bodies: {string.Join(", ", bodies.Select(b => b.Name))}");
             foreach (var b in bodies) b.Mesh.Save(Path.Combine(dir, $"ref_{b.Name.Replace(':', '_').Replace(' ', '_')}.bin"));
             var files = Catalog.Tops(G).GroupBy(x => x.Key).ToDictionary(x => x.Key, x => x.First().File);
-            var poses = Skel.Load(Paths.Yft(G)).FromGameCapture(C.PosesCalm).poses;
+            var poses = BodyPoses();
             var chosen = new System.Collections.Concurrent.ConcurrentDictionary<string, BodyPick.BodyModel>();
             var rows = new System.Collections.Concurrent.ConcurrentDictionary<string, object>();
             Nd.ParallelFor(ks.Count, i =>
