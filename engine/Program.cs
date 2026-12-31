@@ -2939,6 +2939,9 @@ switch (args[0])
             var topM = WebExport.LoadMesh(tf);
             var (armM, A, AId, nrm, armReg, cutTri) = fixedArm ? (shared ??= ArmOf(af)) : ArmOf(af);
             var T = gp.Render(topM);
+            // what hides the body: the top without its see-through cloth
+            var sfile = Path.Combine(args[4], $"solid_{nm}.bin"); var S = T;
+            if (File.Exists(sfile)) { var solid = WebExport.LoadMesh(sfile); S = solid.TriCount > 0 ? gp.Render(solid) : Enumerable.Repeat(float.PositiveInfinity, T.Length).ToArray(); }
             // covered skin: in the bind pose the garment lies within 6 cm along the skin normal (either side). Skin poking
             // through its own cover is counted at any depth (the 2 cm window missed the big patches on tight tops).
             var tv = new SharpDX.Vector3[topM.VertexCount]; for (int v = 0; v < tv.Length; v++) tv[v] = new SharpDX.Vector3(topM.P[v * 3], topM.P[v * 3 + 1], topM.P[v * 3 + 2]);
@@ -2961,8 +2964,8 @@ switch (args[0])
                 // where the body was, the cloth covers it (tight tops press deeper than Rockstar's chest) and it is not a gap
                 bool Hole(int i)
                 {
-                    float occ = Math.Min(T[i], C[i]); float r = Math.Min(B[i], occ); bool dent = A[i] < occ && A[i] <= r + 0.04f;
-                    bool clothShown = T[i] <= A[i] && T[i] <= C[i] && T[i] <= B[i] + 0.04f;
+                    float occ = Math.Min(S[i], C[i]); float r = Math.Min(B[i], occ); bool dent = A[i] < occ && A[i] <= r + 0.04f;
+                    bool clothShown = S[i] <= A[i] && S[i] <= C[i] && S[i] <= B[i] + 0.04f;
                     return B[i] < occ && Math.Min(A[i], occ) > r + 0.02f && !dent && !clothShown;
                 }
                 // skin seen through a thin slit in the top: arm visible here, the top's cloth visible on both sides within 3 px
@@ -3581,6 +3584,17 @@ switch (args[0])
     case "opening":
         // opening <arm.bin> <top.bin> : the skin vertices that belong to the top's opening (FitArm.Opening), one line of numbers
         Console.WriteLine("opening: " + string.Join(" ", ArmFit.Pipe.FitArm.Opening(ArmFit.Pipe.MeshBin.Load(args[1]), ArmFit.Pipe.MeshBin.Load(args[2])))); break;
+    case "seethrough":
+    {
+        // seethrough <top.ydd> <out.bin> : the top without its see-through cloth (SeeThrough.Solid), with the colour textures beside it
+        var top = ArmFit.Pipe.FitArm.Joined(ArmFit.Pipe.Studio.LoadYdd(args[1], null)); var solid = ArmFit.Pipe.SeeThrough.Solid(top, args[1], ArmFit.Pipe.SeeThrough.Textures(args[1])) ?? top;
+        solid.Save(args[2]); Console.WriteLine($"{solid.TC} of {top.TC} triangles are solid");
+        break;
+    }
+    case "lacks":
+        // lacks <body.bin> <top.bin> <the top's solid part.bin> <head.bin> <arm.bin>... : cm2 of skin each arm misses in the bind pose (FitArm.Missing)
+        Console.WriteLine("lacks: " + string.Join(" ", ArmFit.Pipe.FitArm.Missing(ArmFit.Pipe.MeshBin.Load(args[1]), ArmFit.Pipe.MeshBin.Load(args[2]), ArmFit.Pipe.MeshBin.Load(args[4]), new Pose { Name = "bind", Skin = Array.Empty<SharpDX.Matrix>() },
+            args.Skip(5).Select(ArmFit.Pipe.MeshBin.Load), ArmFit.Pipe.MeshBin.Load(args[3])).Select(x => (x * 1e4).ToString("F0")))); break;
     case "slimsleeve":
         // slimsleeve <arm15.bin> <top.bin...> : the slim-sleeve test of the torso choice
         { var arm = ArmFit.Pipe.MeshBin.Load(args[1]); foreach (var f in args.Skip(2)) Console.WriteLine($"{Path.GetFileName(f)}	{ArmFit.Pipe.Pipeline.IsSlimSleeve(ArmFit.Pipe.MeshBin.Load(f), arm)}"); }

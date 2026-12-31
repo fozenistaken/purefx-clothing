@@ -33,6 +33,7 @@ EnhancedRules();
 Torsos();
 Strides();
 Creature();
+SeeThrough();
 BlockTextures.Write(Path.Combine(root, "dxt"));
 foreach (var (name, shape) in new[] { ("hoodie", Shapes.Hoodie()), ("open", Shapes.OpenVest()), ("crop", Shapes.Crop()), ("stiff", Shapes.Stiff(0.55f)), ("gear", Shapes.Stiff(0.3f)) }) Save(Path.Combine(root, "tags", name + ".ydd"), shape.Ydd(name, "cloth"));
 Save(Path.Combine(root, "legs.ydd"), Shapes.Legs().Ydd("legs", "legs"));
@@ -107,6 +108,20 @@ void Strides()
     var y = new CodeWalker.GameFiles.YtdFile { TextureDict = new CodeWalker.GameFiles.TextureDictionary() };
     y.TextureDict.BuildFromTextureList(new List<CodeWalker.GameFiles.Texture> { plain.TextureDict.Textures.data_items[0], t });
     Save(Path.Combine(dir, "mixed.ytd"), y.Save());
+}
+
+void SeeThrough()
+{
+    // a shirt whose second colour is a mesh on one half, once on a shader that can leave cloth out and once on one that can't
+    var dir = Path.Combine(root, "seethrough"); var mesh = (byte[])Colours.Green.Clone();
+    for (int i = 0; i < 256; i++) mesh[i * 4 + 3] = (byte)(i % 16 >= 8 && (i % 16 + i / 16) % 2 == 0 ? 0 : 255);
+    foreach (var (n, shader) in new[] { (0, "ped_alpha.sps"), (1, "ped.sps") })
+    {
+        var y = new CodeWalker.GameFiles.YddFile(); y.Load(Shapes.Shirt(0.01f).Ydd("see", "diff"));
+        foreach (var s in y.Drawables.SelectMany(d => d.ShaderGroup.Shaders.data_items)) s.FileName = CodeWalker.GameFiles.JenkHash.GenHash(shader);
+        Save(Path.Combine(dir, $"jbib_{n:000}_u.ydd"), y.Save());
+        Save(Path.Combine(dir, $"jbib_diff_{n:000}_a_uni.ytd"), PedModel.Ytd("diff", Colours.Green, 16, 16)); Save(Path.Combine(dir, $"jbib_diff_{n:000}_b_uni.ytd"), PedModel.Ytd("diff", mesh, 16, 16));
+    }
 }
 
 void Torsos()

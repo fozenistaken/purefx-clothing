@@ -117,6 +117,7 @@ namespace ArmFit.Pipe
         public Tex Bump;           // tangent-space normal map (null = none)
         public bool[] ArmTri;      // body triangles on the arms and hands (kept below the low cut)
         public bool Body, Cutout, Decal;
+        public bool AlphaShader;   // its shader can leave parts of the texture out
         public bool UsesVariant;   // the colour texture goes here (changes per colour)
         public bool Palette;       // hair: the colour texture holds masks (green = shade, red = highlight) that the game
                                    // looks up in the player's hair colour palette, so it is not drawn as it is
@@ -234,7 +235,7 @@ namespace ArmFit.Pipe
                         uint fh = g.Shader?.FileName.Hash ?? 0;
                         if (HairShaders.Contains(fh)) geo.Palette = true;
                         colourOf.Add((geo, ownName));
-                        geo.Decal = DecalShaders.Contains(fh);
+                        geo.Decal = DecalShaders.Contains(fh); geo.AlphaShader = CutoutShaders.Contains(fh) && !geo.Decal;
                         geo.Cutout = geo.Diffuse != null && geo.Diffuse.HasAlpha && CutoutShaders.Contains(fh);
                     }
                     list.Add(geo);

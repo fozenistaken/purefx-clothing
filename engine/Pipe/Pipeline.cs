@@ -658,6 +658,26 @@ namespace ArmFit.Pipe
 
         static string TopBin(string key) => Path.Combine(W, "tops", $"top_{N(key)}.bin");
 
+        /// <summary>The top without its see-through cloth. A top that is solid has no such file.</summary>
+        static string SolidBin(string key) => Path.Combine(W, "tops", $"solid_{N(key)}.bin");
+        static MeshBin Solid(string key) => File.Exists(SolidBin(key)) ? MeshBin.Load(SolidBin(key)) : null;
+
+        static void SaveSolid(string k, string ydd)
+        {
+            var f = SolidBin(k); var textures = SeeThrough.Textures(ydd); var note = $"{SeeThrough.Version}{(Repaired(k) ? " repaired" : "")}|{string.Join(",", textures.Prepend(ydd).Select(SourceNote))}";
+            if (Noted(f, note)) return;
+            if (SeeThrough.Solid(MeshBin.Load(TopBin(k)), ydd, textures) is { } solid) { solid.Save(f); Log($"{k}: {(1 - solid.TC / (double)MeshBin.Load(TopBin(k)).TC) * 100:F0}% see-through"); } else File.Delete(f);
+            SafeFile.WriteAllText(f + ".v", note);
+        }
+
+        /// <summary>Puts the top's solid part beside `top`, the copy the scores read, with the shirt when one is worn.</summary>
+        static void CarrySolid(string k, string top, string shirt = null)
+        {
+            var f = Path.Combine(Path.GetDirectoryName(top), $"solid_{N(k)}.bin");
+            if (Solid(k) is { } solid) { if (Need(f, SolidBin(k), top)) (shirt == null ? solid : MeshBin.Merge(solid, MeshBin.Load(shirt))).Save(f); }
+            else if (File.Exists(f)) { File.Delete(f); File.SetLastWriteTimeUtc(top, DateTime.UtcNow); }
+        }
+
         /// <summary>The top's mesh per key. Tops with no usable drawable are flagged and left out (empty placeholder
         /// models, missing or unreadable files, meshes with no triangles).</summary>
         static List<string> Tops(List<string> keys)
@@ -668,7 +688,7 @@ namespace ArmFit.Pipe
             {
                 bool repair = Repaired(k); var repaired = TopBin(k) + ".repaired";
                 bool needed = Need(TopBin(k)) || repair != File.Exists(repaired); tops.TryGetValue(k, out var t);
-                if (!needed && t?.File != null && Noted(TopBin(k), SourceNote(t.File))) { Prog.Skip("top"); ok.Add(k); continue; }
+                if (!needed && t?.File != null && Noted(TopBin(k), SourceNote(t.File))) { SaveSolid(k, t.File); Prog.Skip("top"); ok.Add(k); continue; }
                 Prog.Start("top");
                 try
                 {
@@ -678,7 +698,7 @@ namespace ArmFit.Pipe
                     if (m == null || m.TriCount == 0) { Empty.Add(k); Flag(k, "tops", "the model has no triangles"); continue; }
                     if (repair) Rerig.Fix(m, body ??= MeshBin.Merge(MeshBin.Load(A("arm15.bin")), MeshBin.Load(A("lowr.bin"))));
                     if (Save(TopBin(k), SourceNote(t.File), needed, f => SaveSkin(m, f)) && !needed) Log($"{k}: its model changed, fitted again");
-                    ok.Add(k);
+                    SaveSolid(k, t.File); ok.Add(k);
                     if (repair) SafeFile.WriteAllText(repaired, ""); else File.Delete(repaired);
                 }
                 catch (Exception e) { Flag(k, "tops", "unreadable model: " + e.Message); }
@@ -951,6 +971,7 @@ namespace ArmFit.Pipe
                     var f = Path.Combine(dir, $"top_{N(k)}.bin");
                     if (Need(f, TopBin(k), F(st, "shirt", k))) { Prog.Start("merge"); MeshBin.Merge(MeshBin.Load(TopBin(k)), MeshBin.Load(F(st, "shirt", k))).Save(f); Prog.Done("merge"); }
                     else Prog.Skip("merge");
+                    CarrySolid(k, f, F(st, "shirt", k));
                     var tf = ThinFile(st, k); var tb = A(st == "t" ? "torso_hfu.bin" : "torso_hfun.bin");
                     if (Body.Women && !Need(InFile(st, k), f) && Noted(InFile(st, k), FitArm.Version)) Prog.Skip("body");
                     else if (Body.Women)
@@ -980,7 +1001,7 @@ namespace ArmFit.Pipe
                 {
                     var sf = ScoreFile(dir, c);
                     bool perTop = c is "gen" or "in" || c.StartsWith("thin");
-                    if (Only != null || !ScoresFor(sf, keys) || Need(sf, keys.Select(k => Path.Combine(dir, perTop ? $"{c}_{N(k)}.bin" : $"top_{N(k)}.bin")).Append(kj).Concat(perTop ? Array.Empty<string>() : new[] { A($"torso_{c}.bin") }).ToArray()))
+                    if (Only != null || !ScoresFor(sf, keys) || Need(sf, keys.SelectMany(k => new[] { perTop ? $"{c}_{N(k)}.bin" : $"top_{N(k)}.bin", $"solid_{N(k)}.bin" }).Select(x => Path.Combine(dir, x)).Append(kj).Concat(perTop ? Array.Empty<string>() : new[] { A($"torso_{c}.bin") }).ToArray()))
                     {
                         try { SelfP($"score_{st}_{c}", null, "score", "blobscore", G.ToString(), C.Poses, kj, dir, perTop ? c : "file:" + A($"torso_{c}.bin"), sf); }
                         catch (Exception e) { Flag("*", "torso", $"scoring torso {c} ({st}) failed, left out of the choice: {e.Message}", skipped: false); unsure = true; continue; }
@@ -1100,7 +1121,7 @@ namespace ArmFit.Pipe
                 if (File.Exists(knownFile)) known = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(knownFile));
                 foreach (var k in keys)
                 {
-                    mesh[k] = $"{Convert.ToHexString(System.Security.Cryptography.MD5.HashData(File.ReadAllBytes(TopBin(k))))}|{string.Join(",", PackArms())}{(Body.Women ? $"|body{FitArm.Version}" : "")}|thin{ThinArm.Version}|hands3:{C.HandsOnlyWithin}:{C.ArmVChest}{(Repaired(k) ? "|repaired" : "")}";
+                    mesh[k] = $"{Convert.ToHexString(System.Security.Cryptography.MD5.HashData(File.ReadAllBytes(TopBin(k))))}|{string.Join(",", PackArms())}{(Body.Women ? $"|body{FitArm.Version}" : "")}|thin{ThinArm.Version}|hands3:{C.HandsOnlyWithin}:{C.ArmVChest}{(Repaired(k) ? "|repaired" : "")}{(File.Exists(SolidBin(k)) ? $"|solid{Convert.ToHexString(System.Security.Cryptography.MD5.HashData(File.ReadAllBytes(SolidBin(k))))}" : "")}";
                     if (!(Force && (Only == null || Only.Contains(k))) && known.TryGetValue(mesh[k], out var c) && (ArmFile(k, c) is not string f || File.Exists(f))) res[k] = (c, ArmFile(k, c));
                     else cur[k] = null;
                 }
@@ -1128,6 +1149,7 @@ namespace ArmFit.Pipe
             {
                 var top = Path.Combine(dir, $"top_{N(k)}.bin");
                 if (Need(top, TopBin(k))) SafeFile.Copy(TopBin(k), top, true);
+                CarrySolid(k, top);
                 var thin = Path.Combine(dir, $"thin_{N(k)}.bin"); var thinv = Path.Combine(dir, $"thinv_{N(k)}.bin"); var thinw = Path.Combine(dir, $"thinw_{N(k)}.bin");
                 if (NeedThin(thin, top, A("torso_hfu.bin"))) Thin(thin, hfu, top, $"{k} arm thin"); else Prog.Skip("thinarm");
                 var thinwv = Path.Combine(dir, $"thinwv_{N(k)}.bin");
@@ -1217,7 +1239,7 @@ namespace ArmFit.Pipe
                 var list = new List<(string, double, double, double)>(); if (keysHere.Count == 0) return list;
                 bool perTop = c is "cur" or "thin" or "thinv" or "thinw" or "thinwv" or "thinf" or "gen" or "body"; string name = tag + c + group.name; var sf = ScoreFile(dir, name);
                 var kind = tag == "" ? "arm" : "armrough";
-                if (Only != null || !ScoresFor(sf, keysHere) || Need(sf, keysHere.Select(k => Path.Combine(dir, perTop ? $"{c}_{N(k)}.bin" : $"top_{N(k)}.bin")).Append(kj).Append(poses).Concat(perTop ? Array.Empty<string>() : new[] { CandFile(c) }).ToArray()))
+                if (Only != null || !ScoresFor(sf, keysHere) || Need(sf, keysHere.SelectMany(k => new[] { perTop ? $"{c}_{N(k)}.bin" : $"top_{N(k)}.bin", $"solid_{N(k)}.bin" }).Select(x => Path.Combine(dir, x)).Append(kj).Append(poses).Concat(perTop ? Array.Empty<string>() : new[] { CandFile(c) }).ToArray()))
                 {
                     try { SelfP($"armscore_{name.Replace(':', '_')}", group.bin == null ? null : new Dictionary<string, string> { ["ARMFIT_BODY"] = group.bin }, kind, "blobscore", G.ToString(), poses, kj, dir, perTop ? c : "file:" + CandFile(c), sf); }
                     catch (Exception e) { Flag("*", "arms", $"scoring arm {c} failed, left out: {e.Message}", skipped: false); unsure.UnionWith(keysHere); return list; }
@@ -1365,7 +1387,7 @@ namespace ArmFit.Pipe
             Nd.ParallelFor(ks.Count, i =>
             {
                 var k = ks[i]; var arms = cands.Select(c => (c, f: fileOf(c)?.Invoke(k))).Where(x => x.f != null && File.Exists(x.f)).ToList();
-                var lacks = FitArm.Missing(bodyOf[k].Mesh, MeshBin.Load(TopBin(k)), head, idle, arms.Select(x => MeshBin.Load(x.f))); double least = lacks.Min();
+                var lacks = FitArm.Missing(bodyOf[k].Mesh, MeshBin.Load(TopBin(k)), head, idle, arms.Select(x => MeshBin.Load(x.f)), Solid(k)); double least = lacks.Min();
                 res[k] = arms.Where((_, a) => lacks[a] <= least + 0.001).Select(x => x.c).ToHashSet();
             });
             return new(res);
