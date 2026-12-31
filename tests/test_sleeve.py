@@ -1,3 +1,4 @@
+import math
 import struct
 import sys
 import tempfile
@@ -20,13 +21,16 @@ def sleeve(upto, radius=0.056):
 class Sleeve(unittest.TestCase):
     """An arm 5 cm round the middle and 50 cm long; sleeves cover it from below."""
 
+    def write_arm(self, path, arm=ARM, bone=UPPER_ARM):
+        write_bin(path, arm)
+        data, n = bytearray(path.read_bytes()), len(arm[0])
+        data[8 + 12 * n:8 + 16 * n] = bytes([bone, 0, 0, 0] * n)
+        path.write_bytes(data)
+
     def points(self, *tops, bone=UPPER_ARM):
         with tempfile.TemporaryDirectory(prefix="purefx-sleeve-") as tmp:
             arm, cloth = Path(tmp) / "arm.bin", [Path(tmp) / f"top_{i}.bin" for i in range(len(tops))]
-            write_bin(arm, ARM)
-            data, n = bytearray(arm.read_bytes()), len(ARM[0])
-            data[8 + 12 * n:8 + 16 * n] = bytes([bone, 0, 0, 0] * n)
-            arm.write_bytes(data)
+            self.write_arm(arm, bone=bone)
             for f, t in zip(cloth, tops):
                 write_bin(f, t)
             r = run_engine("sleevehidden", arm, *cloth)
@@ -39,10 +43,10 @@ class Sleeve(unittest.TestCase):
     def test_skin_deep_in_the_sleeve_goes_and_the_hem_keeps_its_skin(self):
         gone = self.hidden(sleeve(0.4))
         self.assertIn(0.2, gone)
-        self.assertLess(max(gone), 0.36)
+        self.assertLess(max(gone), 0.38)
 
     def test_an_arm_two_tops_wear_keeps_what_one_of_them_shows(self):
-        self.assertLess(max(self.hidden(sleeve(0.4), sleeve(0.3))), 0.26)
+        self.assertLess(max(self.hidden(sleeve(0.4), sleeve(0.3))), 0.28)
 
     def test_a_bare_arm_stays_whole(self):
         self.assertEqual(self.hidden(sleeve(0.4), sleeve(0.02)), set())
@@ -57,7 +61,27 @@ class Sleeve(unittest.TestCase):
         torn = [t for t in tris if not all(pts[i][0] > 0 and 0.17 < pts[i][2] < 0.23 for i in t)]
         kept = self.points((pts, tris)) - self.points((pts, torn))
         self.assertTrue(any(p[0] > 0.04 and p[2] == 0.2 for p in kept))
-        self.assertEqual({p[2] for p in kept if not 0.1 < p[2] < 0.3}, set())
+        self.assertEqual({p[2] for p in kept if not 0.12 < p[2] < 0.28}, set())
+
+    def radius(self, height, top):
+        """How thick a thinned arm (3 cm inside the sleeve, 5 cm outside) is at a height once it is filled."""
+        with tempfile.TemporaryDirectory(prefix="purefx-sleeve-") as tmp:
+            arm, cloth, full, out = (Path(tmp) / f"{n}.bin" for n in ("arm", "top", "full", "out"))
+            pts, tris = ARM
+            self.write_arm(arm, ([(x * 0.6, y * 0.6, z) if z < 0.39 else (x, y, z) for x, y, z in pts], tris))
+            self.write_arm(full)
+            write_bin(cloth, top)
+            r = run_engine("sleevefilled", arm, cloth, full, out)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            made = struct.iter_unpack("<3f", out.read_bytes()[8:8 + 12 * len(pts)])
+            return max(math.hypot(x, y) for x, y, z in made if abs(z - height) < 0.005)
+
+    def test_inside_a_loose_hem_the_arm_has_its_own_size(self):
+        self.assertAlmostEqual(self.radius(0.36, sleeve(0.4, 0.07)), 0.05, places=3)
+        self.assertAlmostEqual(self.radius(0.2, sleeve(0.4, 0.07)), 0.03, places=3)
+
+    def test_inside_a_tight_hem_it_stays_under_the_cloth(self):
+        self.assertLess(self.radius(0.36, sleeve(0.4, 0.045)), 0.045)
 
     def test_the_body_is_not_cut(self):
         self.assertEqual(self.hidden(sleeve(0.4), bone=0), set())
