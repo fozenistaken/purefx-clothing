@@ -2377,9 +2377,10 @@ switch (args[0])
     }
     case "sleevecut":
     {
-        // sleevecut <skeleton.yft> <poses.json> <arm.ydd> <out.ydd> <top.ydd|top.bin>[+<shirt.ydd>]...|@<list.txt> : the arm without the skin deep inside the sleeves of all these tops
+        // sleevecut <skeleton.yft> <poses.json> <arm.ydd> <out.ydd> <top.ydd|top.bin>[+<shirt.ydd>]...|@<list.txt> (ARMFIT_FULLARM=<arm.ydd>: the arm the fit started from) : the arm without the skin deep inside the sleeves of all these tops
         var poses = Skel.Load(args[1]).FromGameCapture(args[2]).poses;
-        var (dropped, of) = ArmFit.Pipe.SleeveCut.Make(args[3], args[4], args.Skip(5).SelectMany(f => f[0] == '@' ? File.ReadAllLines(f[1..]) : new[] { f }).Select(f => f.EndsWith(".bin", StringComparison.OrdinalIgnoreCase) ? ArmFit.Pipe.MeshBin.Load(f) : ArmFit.Pipe.FitArm.Joined(f.Split('+').SelectMany(x => ArmFit.Pipe.Studio.LoadYdd(x, null)).ToList())), poses);
+        var (dropped, of) = ArmFit.Pipe.SleeveCut.Make(args[3], args[4], args.Skip(5).SelectMany(f => f[0] == '@' ? File.ReadAllLines(f[1..]) : new[] { f }).Select(f => f.EndsWith(".bin", StringComparison.OrdinalIgnoreCase) ? ArmFit.Pipe.MeshBin.Load(f) : ArmFit.Pipe.FitArm.Joined(f.Split('+').SelectMany(x => ArmFit.Pipe.Studio.LoadYdd(x, null)).ToList())), poses,
+            Environment.GetEnvironmentVariable("ARMFIT_FULLARM") is string fullArm ? ArmFit.Pipe.FitArm.Joined(ArmFit.Pipe.Studio.LoadYdd(fullArm, null)) : null);
         Console.WriteLine($"{Path.GetFileName(args[4])}: {dropped} of {of} triangles cut");
         break;
     }
@@ -3604,9 +3605,15 @@ switch (args[0])
         Console.WriteLine("lacks: " + string.Join(" ", ArmFit.Pipe.FitArm.Missing(ArmFit.Pipe.MeshBin.Load(args[1]), ArmFit.Pipe.MeshBin.Load(args[2]), ArmFit.Pipe.MeshBin.Load(args[4]), new Pose { Name = "bind", Skin = Array.Empty<SharpDX.Matrix>() },
             args.Skip(5).Select(ArmFit.Pipe.MeshBin.Load), ArmFit.Pipe.MeshBin.Load(args[3])).Select(x => (x * 1e4).ToString("F0")))); break;
     case "sleevehidden":
+    case "sleevefilled":
     {
         // sleevehidden <arm.bin> <top.bin>... : the skin vertices deep inside the sleeves of all these tops, in the bind pose (SleeveCut.Hidden), one line of numbers
+        // sleevefilled <arm.bin> <top.bin> <full arm.bin> <out.bin> : the arm with its own size back inside the hem (SleeveCut.Filled), in the bind pose
         var rest = new Pose { Name = "rest", Skin = Enumerable.Repeat(SharpDX.Matrix.Identity, 256).ToArray(), Joint = new SharpDX.Vector3[256] };
+        if (args[0] == "sleevefilled")
+        {
+            ArmFit.Pipe.SleeveCut.Filled(ArmFit.Pipe.MeshBin.Load(args[1]), ArmFit.Pipe.MeshBin.Load(args[3]), new[] { ArmFit.Pipe.MeshBin.Load(args[2]) }, new[] { rest }).Save(args[4]); break;
+        }
         var gone = ArmFit.Pipe.SleeveCut.Hidden(ArmFit.Pipe.MeshBin.Load(args[1]), args.Skip(2).Select(ArmFit.Pipe.MeshBin.Load), new[] { rest });
         Console.WriteLine("hidden: " + string.Join(" ", Enumerable.Range(0, gone.Length).Where(v => gone[v]))); break;
     }

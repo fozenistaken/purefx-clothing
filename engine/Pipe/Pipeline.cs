@@ -1583,6 +1583,7 @@ namespace ArmFit.Pipe
             Prog.Left("export", torsoColls.SelectMany(coll => Enumerable.Range(0, torsos.Slots.Size(coll)).Select(i => torsos.At(new(coll, i))))
                 .Where(x => x.hash != null && !File.Exists(Made(x.hash)) && !File.Exists(Path.ChangeExtension(x.mesh, ".ydd"))).Select(x => x.hash).Distinct().Count());
             var calm = new Lazy<List<Pose>>(() => Skel.Load(Paths.Yft(G)).FromGameCapture(C.PosesCalm).poses);
+            var full = new Lazy<MeshBin>(() => FitArm.Joined(Studio.LoadYdd(Base("uppr", 15), null)));
             string Sleeved(string hash, FitSlots.Spot spot)
             {
                 if (!worn.TryGetValue(spot, out var tops)) return Made(hash);
@@ -1590,7 +1591,7 @@ namespace ArmFit.Pipe
                 var cut = Path.Combine(W, "export", "torso", "cut", Convert.ToHexString(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(id))) + ".ydd");
                 if (File.Exists(cut)) { Prog.Skip("sleeve"); return cut; }
                 Directory.CreateDirectory(Path.GetDirectoryName(cut)); Prog.Start("sleeve");
-                SleeveCut.Make(Made(hash), cut, tops.Select(MeshBin.Load), calm.Value); Prog.Done("sleeve");
+                SleeveCut.Make(Made(hash), cut, tops.Select(MeshBin.Load), calm.Value, full.Value); Prog.Done("sleeve");
                 return cut;
             }
             Prog.Left("sleeve", worn.Count);
