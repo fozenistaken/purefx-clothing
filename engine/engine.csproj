@@ -20,7 +20,7 @@
     <PackageReference Include="SharpDX.Direct3D11" Version="4.2.0" />
     <PackageReference Include="SharpDX.DXGI" Version="4.2.0" />
     <!-- 0.50.12 is the newest stable release on NuGet; the 1.0.0 on NuGet was published by mistake and is unlisted -->
-    <PackageReference Include="SharpCompress" Version="0.50.12" />
+    <PackageReference Include="SharpCompress" Version="0.51.0" />
     <PackageReference Include="SkiaSharp" Version="4.159.0" />
     <Reference Include="CodeWalker.Core">
       <HintPath>$(MSBuildThisFileDirectory)../third_party/CodeWalker.Core.dll</HintPath>
